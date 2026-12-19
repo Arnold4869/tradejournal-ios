@@ -60,13 +60,17 @@ struct HomeView: View {
                                title: "还没有进行中的计划",
                                message: "立项后在这里跟进进场、加减仓和平仓。",
                                actionTitle: "去计划列表",
-                               action: { router.selected = .plans })
+                               action: {
+                                   Haptics.tap()
+                                   router.selected = .plans
+                               })
             } else {
                 ForEach(dashboard.activePlans) { plan in
                     NavigationLink(destination: PlanDetailView(planID: plan.id)) {
                         PlanRow(plan: plan)
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .hapticTap()
                 }
             }
         }
@@ -77,13 +81,17 @@ struct HomeView: View {
                                title: "没有在关注的标的",
                                message: "把想等的机会记下来，到点再决定要不要立项。",
                                actionTitle: "去关注",
-                               action: { router.selected = .watches })
+                               action: {
+                                   Haptics.tap()
+                                   router.selected = .watches
+                               })
             } else {
                 ForEach(sortedWatches(dashboard.watchTodos)) { watch in
                     NavigationLink(destination: WatchDetailView(watchID: watch.id)) {
                         WatchRow(watch: watch)
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .hapticTap()
                 }
             }
         }
@@ -94,7 +102,10 @@ struct HomeView: View {
                                title: "还没有复盘记录",
                                message: "平仓后写下执行偏差和教训，下次立项才有参照。",
                                actionTitle: "去写复盘",
-                               action: { router.selected = .plans })
+                               action: {
+                                   Haptics.tap()
+                                   router.selected = .plans
+                               })
             } else {
                 FloatingCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -126,6 +137,7 @@ struct HomeView: View {
                     .font(.system(size: 12))
                     .foregroundColor(theme.ink2)
                 Button(action: {
+                    Haptics.tap()
                     router.selected = .plans
                 }) {
                     Text("去复盘")
@@ -137,7 +149,7 @@ struct HomeView: View {
 
     private func sortedWatches(_ watches: [Watch]) -> [Watch] {
         return watches.sorted { lhs, rhs in
-            if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+            if lhs.priorityRank != rhs.priorityRank { return lhs.priorityRank < rhs.priorityRank }
             return lhs.createdAt > rhs.createdAt
         }
     }
@@ -251,8 +263,8 @@ struct WatchRow: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     QuoteLine(watch.quote, label: "", size: 13)
-                    if watch.priority > 0 {
-                        Pill("\(watch.priorityLabel) · \(watch.priority)", tint: priorityColor(watch.priority))
+                    if PriorityLevel(rawValue: watch.priority) != nil {
+                        Pill(watch.priorityLabel, tint: priorityColor(watch.priority))
                     }
                 }
                 if !watch.triggerCondition.isEmpty {
@@ -276,7 +288,7 @@ struct WatchRow: View {
 
     private func priorityColor(_ priority: Int) -> Color {
         switch priority {
-        case 3: return theme.up
+        case 1: return theme.up
         case 2: return theme.accent
         default: return theme.ink2
         }

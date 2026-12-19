@@ -64,6 +64,7 @@ struct ReviewEditView: View {
                                 }
                             }
                             .pickerStyle(SegmentedPickerStyle())
+                            .onChange(of: result) { _ in Haptics.select() }
                             Text("「未结束」表示这笔交易还没走完，不会计入胜率。")
                                 .font(.system(size: 11))
                                 .foregroundColor(theme.ink3)
@@ -74,6 +75,7 @@ struct ReviewEditView: View {
                 TJSection(SectionHeader(2, "偏差标签", subtitle: "多选，用于统计")) {
                     FloatingCard {
                         TagPicker(tags: DeviationVocabulary.all, selection: tags, onToggle: { tag in
+                            Haptics.select()
                             if let index = tags.firstIndex(of: tag) {
                                 tags.remove(at: index)
                             } else {
@@ -186,11 +188,13 @@ struct ReviewEditView: View {
                               lesson: lesson,
                               followedPlan: followedPlan)
         isSaving = true
+        Haptics.commit()
         Task {
             do {
                 _ = try await session.api.saveReview(planID: plan.id, body: body)
                 await MainActor.run {
                     isSaving = false
+                    Haptics.success()
                     presentationMode.wrappedValue.dismiss()
                 }
             } catch {
@@ -198,6 +202,7 @@ struct ReviewEditView: View {
                 await MainActor.run {
                     isSaving = false
                     errorMessage = message
+                    Haptics.error()
                 }
             }
         }

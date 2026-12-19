@@ -11,8 +11,8 @@ struct StrategyListView: View {
     @State private var strategies: [StrategyTemplate] = []
     @State private var loading = true
     @State private var errorText: String?
-    @State private var editing: StrategyTemplate?
-    @State private var creating = false
+    /// 新建 / 编辑策略共用一个 sheet 槽位（同一视图只能有一个 `.sheet`）。
+    @State private var sheet: StrategySheet?
     @State private var pendingDelete: StrategyTemplate?
     @State private var busy = false
 
@@ -41,7 +41,10 @@ struct StrategyListView: View {
         .navigationTitle("策略")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: { creating = true }) {
+                Button(action: {
+                    sheet = .create
+                    Haptics.tap()
+                }) {
                     Image(systemName: "plus")
                         .font(.system(size: 15, weight: .semibold))
                 }
@@ -50,18 +53,20 @@ struct StrategyListView: View {
         }
         .task { await load() }
         .refreshable { await load() }
-        .sheet(item: $editing) { tpl in
-            StrategyEditView(mode: .edit(tpl)) { saved in
-                replace(saved)
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .create:
+                StrategyEditView(mode: .create) { saved in
+                    strategies.append(saved)
+                    strategies.sort { $0.id < $1.id }
+                }
+                .environmentObject(session)
+            case .edit(let tpl):
+                StrategyEditView(mode: .edit(tpl)) { saved in
+                    replace(saved)
+                }
+                .environmentObject(session)
             }
-            .environmentObject(session)
-        }
-        .sheet(isPresented: $creating) {
-            StrategyEditView(mode: .create) { saved in
-                strategies.append(saved)
-                strategies.sort { $0.id < $1.id }
-            }
-            .environmentObject(session)
         }
         .alert(item: $pendingDelete) { tpl in
             Alert(title: Text("删除「\(tpl.name)」？"),
@@ -121,7 +126,10 @@ struct StrategyListView: View {
     }
 
     private func row(_ tpl: StrategyTemplate) -> some View {
-        Button(action: { editing = tpl }) {
+        Button(action: {
+            sheet = .edit(tpl)
+            Haptics.tap()
+        }) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -162,14 +170,23 @@ struct StrategyListView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button(action: { editing = tpl }) {
+            Button(action: {
+                Haptics.tap()
+                sheet = .edit(tpl)
+            }) {
                 Label("编辑", systemImage: "pencil")
             }
-            Button(action: { duplicate(tpl) }) {
+            Button(action: {
+                Haptics.tap()
+                duplicate(tpl)
+            }) {
                 Label("复制一份", systemImage: "doc.on.doc")
             }
             if !tpl.isBuiltin {
-                Button(role: .destructive, action: { pendingDelete = tpl }) {
+                Button(role: .destructive, action: {
+                    Haptics.tap()
+                    pendingDelete = tpl
+                }) {
                     Label("删除", systemImage: "trash")
                 }
             }
@@ -215,7 +232,10 @@ struct StrategyListView: View {
     }
 
     private var createButton: some View {
-        Button(action: { creating = true }) {
+        Button(action: {
+            Haptics.tap()
+            sheet = .create
+        }) {
             Text("新建策略")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(theme.accent)
@@ -281,5 +301,18 @@ struct StrategyListView: View {
 
     private func describe(_ error: Error) -> String {
         return (error as? APIError)?.errorDescription ?? error.localizedDescription
+    }
+}
+
+/// 新建 / 编辑策略共用一张表单，共用一个 sheet 槽位。
+enum StrategySheet: Identifiable {
+    case create
+    case edit(StrategyTemplate)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let tpl): return "edit-\(tpl.id)"
+        }
     }
 }

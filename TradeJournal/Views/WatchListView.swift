@@ -8,9 +8,10 @@ struct WatchListView: View {
 
     @State private var watches: [Watch] = []
     @State private var state: LoadState = .loading
-    @State private var showCreate = false
     @State private var showDropped = false
-    @State private var editing: Watch?
+    /// One sheet slot: 新建 and 编辑 share the same form, and stacking two
+    /// `.sheet` modifiers on one view makes only the last one presentable.
+    @State private var sheet: WatchEditSheet?
 
     var body: some View {
         NavigationView {
@@ -40,7 +41,8 @@ struct WatchListView: View {
             }
             .navigationBarTitle("关注", displayMode: .large)
             .navigationBarItems(trailing: Button(action: {
-                showCreate = true
+                sheet = .create
+                Haptics.tap()
             }) {
                 Image(systemName: "plus")
                     .foregroundColor(theme.accent)
@@ -53,17 +55,17 @@ struct WatchListView: View {
                     reload()
                 }
             }
-            .sheet(isPresented: $showCreate, onDismiss: {
+            .sheet(item: $sheet, onDismiss: {
                 reload()
-            }) {
-                WatchEditView(mode: .create)
-                    .environmentObject(session)
-            }
-            .sheet(item: $editing, onDismiss: {
-                reload()
-            }) { watch in
-                WatchEditView(mode: .edit(watch))
-                    .environmentObject(session)
+            }) { which in
+                switch which {
+                case .create:
+                    WatchEditView(mode: .create)
+                        .environmentObject(session)
+                case .edit(let watch):
+                    WatchEditView(mode: .edit(watch))
+                        .environmentObject(session)
+                }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
@@ -77,7 +79,7 @@ struct WatchListView: View {
     private var visible: [Watch] {
         let filtered = watches.filter { showDropped ? $0.status == "dropped" : $0.status == "watching" }
         return filtered.sorted { lhs, rhs in
-            if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+            if lhs.priorityRank != rhs.priorityRank { return lhs.priorityRank < rhs.priorityRank }
             return lhs.createdAt > rhs.createdAt
         }
     }
@@ -95,7 +97,10 @@ struct WatchListView: View {
                                title: "还没有在关注的标的",
                                message: "去关注一只：写下触发条件，等它到位再决定要不要立项。",
                                actionTitle: "新增关注",
-                               action: { showCreate = true })
+                               action: {
+                                   Haptics.tap()
+                                   sheet = .create
+                               })
             }
         } else {
             ForEach(rows) { watch in
@@ -103,14 +108,17 @@ struct WatchListView: View {
                     WatchRow(watch: watch)
                 }
                 .buttonStyle(PlainButtonStyle())
+                .hapticTap()
                 .contextMenu {
                     Button(action: {
-                        editing = watch
+                        Haptics.tap()
+                        sheet = .edit(watch)
                     }) {
                         Label("编辑", systemImage: "pencil")
                     }
                     if watch.status == "dropped" {
                         Button(action: {
+                            Haptics.tap()
                             restore(watch)
                         }) {
                             Label("恢复关注", systemImage: "arrow.uturn.backward")
@@ -122,7 +130,10 @@ struct WatchListView: View {
     }
 
     private func segmentButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(action: {
+            if !selected { Haptics.select() }
+            action()
+        }) {
             Text(title)
                 .font(.system(size: 13, weight: selected ? .semibold : .regular))
                 .foregroundColor(selected ? theme.card : theme.ink2)
@@ -170,6 +181,19 @@ struct WatchListView: View {
                     state = .failed(message)
                 }
             }
+        }
+    }
+}
+
+/// 新建 / 编辑关注共用同一张表单，因此共用一个 sheet 槽位。
+enum WatchEditSheet: Identifiable {
+    case create
+    case edit(Watch)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let watch): return "edit-\(watch.id)"
         }
     }
 }

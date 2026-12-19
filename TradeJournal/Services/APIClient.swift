@@ -181,6 +181,12 @@ final class APIClient {
         return try await send("POST", "/api/v1/plans/\(planID)/trades", body: body, as: Plan.self)
     }
 
+    /// Fixes a fill entered wrong. Same body as create: the server treats this
+    /// as "the fill is exactly these numbers now", not a partial merge.
+    func updateTrade(planID: Int, tradeID: Int, body: TradeBody) async throws -> Plan {
+        return try await send("PATCH", "/api/v1/plans/\(planID)/trades/\(tradeID)", body: body, as: Plan.self)
+    }
+
     func deleteTrade(planID: Int, tradeID: Int) async throws -> Plan {
         let request = try makeRequest(method: "DELETE", path: "/api/v1/plans/\(planID)/trades/\(tradeID)", query: [])
         return try await perform(request, as: Plan.self)
@@ -245,6 +251,17 @@ final class APIClient {
 
     func addWatchLog(id: Int, body: WatchLogBody) async throws -> Watch {
         return try await send("POST", "/api/v1/watches/\(id)/logs", body: body, as: Watch.self)
+    }
+
+    /// Rewrites one observation. A log typed in wrong used to be unfixable:
+    /// there was no edit and no delete path in either client.
+    func updateWatchLog(watchID: Int, logID: Int, body: WatchLogBody) async throws -> Watch {
+        return try await send("PATCH", "/api/v1/watches/\(watchID)/logs/\(logID)", body: body, as: Watch.self)
+    }
+
+    func deleteWatchLog(watchID: Int, logID: Int) async throws -> Watch {
+        let request = try makeRequest(method: "DELETE", path: "/api/v1/watches/\(watchID)/logs/\(logID)", query: [])
+        return try await perform(request, as: Watch.self)
     }
 
     func convertWatch(id: Int, body: PlanBody) async throws -> Plan {

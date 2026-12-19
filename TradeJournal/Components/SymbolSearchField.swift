@@ -16,13 +16,35 @@ struct SymbolSearchField: View {
 
     @State private var hits: [SymbolHit] = []
     @State private var searchTask: DispatchWorkItem?
+    /// True while `apply` is writing the picked hit back into the bound fields.
+    /// Without it the code field's onChange fires a fresh search for the code we
+    /// just filled in, and the list the user picked from pops back up.
+    @State private var applyingHit = false
+    /// "搜索中…" / "没有匹配" only while the user is actually typing, so the
+    /// field does not look frozen while the request is in flight.
+    @State private var searching = false
+    @State private var searched = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             FormField("代码", placeholder: "600519 / rb2701 / 00700", text: $symbol, multiline: false)
                 .onChange(of: symbol) { newValue in
+                    if applyingHit { return }
                     scheduleSearch(newValue)
                 }
+
+            if searching {
+                Text("搜索中…")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.ink3)
+                    .padding(.leading, 2)
+            } else if hits.isEmpty, !searched.isEmpty,
+                      symbol.trimmingCharacters(in: .whitespacesAndNewlines) == searched {
+                Text("没有匹配「\(searched)」，可以直接手填")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.ink3)
+                    .padding(.leading, 2)
+            }
 
             if !hits.isEmpty {
                 VStack(spacing: 0) {
@@ -66,23 +88,40 @@ struct SymbolSearchField: View {
     private func scheduleSearch(_ keyword: String) {
         searchTask?.cancel()
         let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.count < 1 {
+        if trimmed.isEmpty {
             hits = []
+            searching = false
+            searched = ""
             return
         }
+        // Show the spinner immediately rather than after the debounce, so a
+        // slow keystroke does not look like a dead field.
+        searching = true
+        searched = ""
         let task = DispatchWorkItem {
             Task {
                 do {
                     let found = try await session.api.searchSymbols(trimmed)
                     await MainActor.run {
                         // Ignore a stale response that lost the race.
-                        if symbol.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed {
-                            hits = found
+                        guard symbol.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else { return }
+                        // Tick only on the transition from nothing to hits: once
+                        // the list is already on screen, more typing that lands
+                        // on the same set must not keep buzzing.
+                        let wasEmpty = hits.isEmpty
+                        hits = found
+                        searching = false
+                        searched = trimmed
+                        if wasEmpty && !found.isEmpty {
+                            Haptics.found()
                         }
                     }
                 } catch {
                     await MainActor.run {
+                        guard symbol.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else { return }
                         hits = []
+                        searching = false
+                        searched = trimmed
                     }
                 }
             }
@@ -92,6 +131,9 @@ struct SymbolSearchField: View {
     }
 
     private func apply(_ hit: SymbolHit) {
+        Haptics.picked()
+        // Suppress the search that the symbol assignment below would trigger.
+        applyingHit = true
         symbol = hit.symbol
         if !hit.name.isEmpty {
             name = hit.name
@@ -100,5 +142,10 @@ struct SymbolSearchField: View {
             market = hit.market
         }
         hits = []
+        searching = false
+        searched = ""
+        // Release on the next runloop turn: onChange fires after the assignment,
+        // so clearing the flag synchronously would let the search through.
+        DispatchQueue.main.async { applyingHit = false }
     }
 }

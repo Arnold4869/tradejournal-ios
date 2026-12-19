@@ -168,7 +168,30 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(5, "版本")) {
+                TJSection(SectionHeader(5, "触感")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Toggle(isOn: Binding(
+                                get: { Haptics.isEnabled },
+                                set: { value in
+                                    Haptics.isEnabled = value
+                                    // Confirm the new state with the thing being
+                                    // confirmed, so "off" also feels off.
+                                    if value { Haptics.select() }
+                                })) {
+                                Text("操作震动反馈")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(theme.ink)
+                            }
+                            Text("搜索到标的、保存、失败、切换选项时都会有一记轻震。关掉后整个 App 都不再震。")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
+                TJSection(SectionHeader(6, "版本")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .firstTextBaseline) {
@@ -200,7 +223,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(6, "关于")) {
+                TJSection(SectionHeader(7, "关于")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("交易日志")

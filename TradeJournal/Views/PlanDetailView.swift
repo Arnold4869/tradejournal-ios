@@ -16,9 +16,9 @@ struct PlanDetailView: View {
     @State private var templates: [StrategyTemplate] = []
     @State private var state: LoadState = .loading
     @State private var notice: Notice?
-    @State private var showTradeEntry = false
-    @State private var showReview = false
-    @State private var showEdit = false
+    /// One presentation slot for every sheet on this screen (see WatchDetailView
+    /// for why several `.sheet` modifiers on one view cannot be relied on).
+    @State private var sheet: PlanSheet?
     @State private var pendingAlert: PlanAlert?
     @State private var busy = false
 
@@ -52,28 +52,24 @@ struct PlanDetailView: View {
                 reload()
             }
         }
-        .sheet(isPresented: $showTradeEntry, onDismiss: {
+        .sheet(item: $sheet, onDismiss: {
             reload()
-        }) {
+        }) { which in
             if let plan = plan {
-                TradeEntryView(planID: plan.id, defaultSide: suggestedSide(plan))
-                    .environmentObject(session)
-            }
-        }
-        .sheet(isPresented: $showReview, onDismiss: {
-            reload()
-        }) {
-            if let plan = plan {
-                ReviewEditView(plan: plan)
-                    .environmentObject(session)
-            }
-        }
-        .sheet(isPresented: $showEdit, onDismiss: {
-            reload()
-        }) {
-            if let plan = plan {
-                PlanEditView(mode: .edit(plan))
-                    .environmentObject(session)
+                switch which {
+                case .addTrade:
+                    TradeEntryView(planID: plan.id, defaultSide: suggestedSide(plan))
+                        .environmentObject(session)
+                case .editTrade(let trade):
+                    TradeEntryView(planID: plan.id, defaultSide: suggestedSide(plan), editing: trade)
+                        .environmentObject(session)
+                case .review:
+                    ReviewEditView(plan: plan)
+                        .environmentObject(session)
+                case .editPlan:
+                    PlanEditView(mode: .edit(plan))
+                        .environmentObject(session)
+                }
             }
         }
         // One alert slot for the whole screen: iOS 16 only honours the last
@@ -138,7 +134,10 @@ struct PlanDetailView: View {
                                title: "还没有复盘",
                                message: plan.isLocked ? "已经平仓，趁记忆还清楚写下执行偏差和教训。" : "平仓后再复盘；也可以先记下未结束的想法。",
                                actionTitle: "写复盘",
-                               action: { showReview = true })
+                               action: {
+                                   sheet = .review
+                                   Haptics.tap()
+                               })
             }
             actionsCard(plan)
         }
@@ -283,17 +282,20 @@ struct PlanDetailView: View {
                         .foregroundColor(theme.ink3)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(plan.trades.enumerated()), id: \.offset) { pair in
+                        // Keyed by fill id: rows can now be edited and deleted,
+                        // and an offset-based id renumbers every later row.
+                        ForEach(Array(plan.trades.enumerated()), id: \.element.id) { pair in
                             if pair.offset > 0 {
                                 Hairline()
                             }
-                            tradeRow(pair.element)
+                            tradeRow(pair.element, locked: plan.isLocked)
                         }
                     }
                 }
 
                 Button(action: {
-                    showTradeEntry = true
+                    sheet = .addTrade
+                    Haptics.tap()
                 }) {
                     Text("＋ 加成交")
                 }
@@ -302,7 +304,10 @@ struct PlanDetailView: View {
         }
     }
 
-    private func tradeRow(_ trade: Trade) -> some View {
+    /// `locked` mirrors the server rule (store.tradeGuard): once a plan is closed
+    /// the fills it was scored on cannot be rewritten, so the edit entry would
+    /// only produce a 400 after the user retyped everything.
+    private func tradeRow(_ trade: Trade, locked: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Text(trade.sideLabel)
                 .font(.system(size: 11, weight: .semibold))
@@ -336,14 +341,30 @@ struct PlanDetailView: View {
 
             Spacer(minLength: 0)
 
-            Button(action: {
-                pendingAlert = .deleteTrade(trade)
-            }) {
-                Image(systemName: "trash")
-                    .font(.system(size: 13))
+            // Fills were delete-only: a wrong price meant deleting the row and
+            // retyping it, which also reset its position in the ledger.
+            Menu {
+                if !locked {
+                    Button(action: {
+                        Haptics.tap()
+                        sheet = .editTrade(trade)
+                    }) {
+                        Label("改", systemImage: "pencil")
+                    }
+                }
+                Button(role: .destructive, action: {
+                    Haptics.tap()
+                    pendingAlert = .deleteTrade(trade)
+                }) {
+                    Label("删", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(theme.ink3)
+                    .frame(width: 32, height: 28)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PlainButtonStyle())
         }
     }
 
@@ -411,7 +432,8 @@ struct PlanDetailView: View {
                 }
 
                 Button(action: {
-                    showReview = true
+                    sheet = .review
+                    Haptics.tap()
                 }) {
                     Text("编辑复盘")
                 }
@@ -467,7 +489,8 @@ struct PlanDetailView: View {
                     .disabled(busy)
                 }
                 Button(action: {
-                    showEdit = true
+                    sheet = .editPlan
+                    Haptics.tap()
                 }) {
                     Text(plan.isLocked ? "编辑备注与复盘" : "编辑计划")
                 }
@@ -487,7 +510,8 @@ struct PlanDetailView: View {
     private var menu: some View {
         Menu {
             Button(action: {
-                showEdit = true
+                sheet = .editPlan
+                Haptics.tap()
             }) {
                 Label("编辑", systemImage: "pencil")
             }
@@ -595,6 +619,7 @@ struct PlanDetailView: View {
 
     private func setStatus(_ status: String) {
         busy = true
+        Haptics.commit()
         Task {
             do {
                 let updated = try await session.api.setPlanStatus(id: planID, status: status)
@@ -602,6 +627,7 @@ struct PlanDetailView: View {
                     plan = updated
                     busy = false
                     notice = .info(status == "closed" ? "已平仓，交易逻辑已锁定" : "状态已更新")
+                    Haptics.success()
                 }
             } catch {
                 let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -679,6 +705,24 @@ struct FlowTags: View {
 }
 
 // MARK: - Confirmations
+
+/// Every sheet this screen can present, so it needs exactly one `.sheet`
+/// modifier (same reason as `PlanAlert`).
+enum PlanSheet: Identifiable {
+    case addTrade
+    case editTrade(Trade)
+    case review
+    case editPlan
+
+    var id: String {
+        switch self {
+        case .addTrade: return "add-trade"
+        case .editTrade(let trade): return "edit-trade-\(trade.id)"
+        case .review: return "review"
+        case .editPlan: return "edit-plan"
+        }
+    }
+}
 
 /// Every destructive or state-changing action on the detail page, so the
 /// screen needs exactly one `.alert` modifier (iOS 16 limitation).

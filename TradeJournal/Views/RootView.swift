@@ -59,7 +59,12 @@ private struct MainTabs: View {
     @StateObject private var router = TabRouter()
 
     var body: some View {
-        TabView(selection: $router.selected) {
+        TabView(selection: Binding(
+            get: { router.selected },
+            set: { newValue in
+                if newValue != router.selected { Haptics.select() }
+                router.selected = newValue
+            })) {
             HomeView()
                 .tabItem {
                     Label("首页", systemImage: "house")

@@ -158,6 +158,7 @@ struct PlanEditView: View {
                             }
                             .pickerStyle(MenuPickerStyle())
                             .disabled(locked)
+                            .onChange(of: market) { _ in Haptics.select() }
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -171,6 +172,7 @@ struct PlanEditView: View {
                             }
                             .pickerStyle(SegmentedPickerStyle())
                             .disabled(locked)
+                            .onChange(of: direction) { _ in Haptics.select() }
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -500,6 +502,7 @@ struct PlanEditView: View {
 
     /// Keeps template-derived answer dictionaries in sync with the template.
     private func selectStrategy(_ id: Int?) {
+        if strategyID != id { Haptics.select() }
         strategyID = id
         guard let id = id, let template = templates.first(where: { $0.id == id }) else {
             return

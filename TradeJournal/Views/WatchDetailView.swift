@@ -12,10 +12,15 @@ struct WatchDetailView: View {
     @State private var watch: Watch?
     @State private var state: LoadState = .loading
     @State private var notice: Notice?
-    @State private var showLog = false
-    @State private var showConvert = false
+    /// Every sheet on this screen goes through ONE binding. Stacking several
+    /// `.sheet` modifiers on the same view is the same class of bug as stacking
+    /// `.alert`s: SwiftUI keeps only the last one and the others silently stop
+    /// presenting.
+    @State private var sheet: WatchSheet?
     @State private var pendingAlert: WatchAlert?
     @State private var busy = false
+    /// Which log row is mid-delete, so only that row shows a spinner.
+    @State private var busyLogID: Int?
 
     var body: some View {
         PageScroll {
@@ -42,27 +47,40 @@ struct WatchDetailView: View {
                 reload()
             }
         }
-        .sheet(isPresented: $showLog, onDismiss: {
+        .sheet(item: $sheet, onDismiss: {
             reload()
-        }) {
+        }) { which in
             if let watch = watch {
-                WatchLogEntryView(watchID: watch.id)
-                    .environmentObject(session)
+                switch which {
+                case .addLog:
+                    WatchLogEntryView(watchID: watch.id)
+                        .environmentObject(session)
+                case .editLog(let log):
+                    WatchLogEntryView(watchID: watch.id, editing: log)
+                        .environmentObject(session)
+                case .editWatch:
+                    WatchEditView(mode: .edit(watch))
+                        .environmentObject(session)
+                case .convert:
+                    PlanEditView(mode: .convert(watch))
+                        .environmentObject(session)
+                }
             }
         }
-        .sheet(isPresented: $showConvert, onDismiss: {
-            reload()
+        .navigationBarItems(trailing: Button(action: {
+            sheet = .editWatch
+            Haptics.tap()
         }) {
-            if let watch = watch {
-                PlanEditView(mode: .convert(watch))
-                    .environmentObject(session)
-            }
+            Text("编辑")
+                .foregroundColor(theme.accent)
         }
+        .disabled(watch == nil || busy))
         .alert(item: $pendingAlert) { alert in
             alert.build(watch: watch,
                         onDrop: { reason in drop(reason) },
                         onRestore: { restore() },
-                        onDelete: { deleteWatch() })
+                        onDelete: { deleteWatch() },
+                        onDeleteLog: { log in deleteLog(log) })
         }
     }
 
@@ -85,10 +103,22 @@ struct WatchDetailView: View {
                     HStack(spacing: 6) {
                         Pill(watch.directionLabel, tint: watch.direction == "long" ? theme.up : theme.down)
                         Pill(watch.marketLabel, tint: theme.ink2)
-                        if watch.priority > 0 {
-                            Pill("\(watch.priorityLabel) · \(watch.priority)", tint: theme.up)
+                        if PriorityLevel(rawValue: watch.priority) != nil {
+                            Pill(watch.priorityLabel, tint: theme.up)
                         }
                         Spacer(minLength: 0)
+                    }
+                    // The strategy is picked while it is still an idea, so it
+                    // belongs up here with the identity, not buried in the form.
+                    if !watch.strategyName.isEmpty {
+                        HStack(spacing: 5) {
+                            Text("想怎么做")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                            Text(watch.strategyName)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(theme.accent)
+                        }
                     }
                     Hairline()
                     HStack(alignment: .top, spacing: 8) {
@@ -158,16 +188,20 @@ struct WatchDetailView: View {
                             .foregroundColor(theme.ink3)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        ForEach(Array(sortedLogs(watch.logs).enumerated()), id: \.offset) { pair in
+                        // Keyed by log id, not enumeration offset: after a
+                        // delete every later row would otherwise renumber and
+                        // SwiftUI animates the wrong ones.
+                        ForEach(Array(sortedLogs(watch.logs).enumerated()), id: \.element.id) { pair in
                             if pair.offset > 0 {
                                 Hairline()
                             }
-                            logRow(pair.element)
+                            logRow(pair.element, editable: watch.status != "dropped")
                         }
                     }
                     if watch.status != "dropped" {
                         Button(action: {
-                            showLog = true
+                            sheet = .addLog
+                            Haptics.tap()
                         }) {
                             Text("＋ 加日志")
                         }
@@ -197,7 +231,8 @@ struct WatchDetailView: View {
                         .buttonStyle(SecondaryButtonStyle())
                     } else if watch.status == "watching" {
                         Button(action: {
-                            showConvert = true
+                            sheet = .convert
+                            Haptics.tap()
                         }) {
                             Text("转为计划")
                         }
@@ -261,7 +296,9 @@ struct WatchDetailView: View {
         }
     }
 
-    private func logRow(_ log: WatchLog) -> some View {
+    /// `editable` mirrors the "＋ 加日志" rule: a dropped watch is a closed
+    /// record, so its logs cannot be changed either.
+    private func logRow(_ log: WatchLog, editable: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(log.date)
@@ -281,6 +318,37 @@ struct WatchDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
+
+            // Logs were append-only: a typo in the price or the date was
+            // permanent. Edit reuses the same form; delete asks first.
+            if !editable {
+                EmptyView()
+            } else if busyLogID != log.id {
+                Menu {
+                    Button(action: {
+                        Haptics.tap()
+                        sheet = .editLog(log)
+                    }) {
+                        Label("改", systemImage: "pencil")
+                    }
+                    Button(role: .destructive, action: {
+                        Haptics.tap()
+                        pendingAlert = .deleteLog(log)
+                    }) {
+                        Label("删", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.ink3)
+                        .frame(width: 32, height: 28)
+                        .contentShape(Rectangle())
+                }
+            } else {
+                ProgressView()
+                    .scaleEffect(0.7)
+                    .frame(width: 32, height: 28)
+            }
         }
     }
 
@@ -356,6 +424,28 @@ struct WatchDetailView: View {
         }
     }
 
+    private func deleteLog(_ log: WatchLog) {
+        busyLogID = log.id
+        Task {
+            do {
+                let updated = try await session.api.deleteWatchLog(watchID: watchID, logID: log.id)
+                await MainActor.run {
+                    watch = updated
+                    busyLogID = nil
+                    notice = .info("已删除这条日志")
+                    Haptics.success()
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    busyLogID = nil
+                    notice = .error(message)
+                    Haptics.error()
+                }
+            }
+        }
+    }
+
     private func deleteWatch() {
         busy = true
         Task {
@@ -378,23 +468,44 @@ struct WatchDetailView: View {
 
 // MARK: - Confirmations
 
+/// Everything this screen can present, in one enum, because only one `.sheet`
+/// is allowed per view.
+enum WatchSheet: Identifiable {
+    case addLog
+    case editLog(WatchLog)
+    case editWatch
+    case convert
+
+    var id: String {
+        switch self {
+        case .addLog: return "add-log"
+        case .editLog(let log): return "edit-log-\(log.id)"
+        case .editWatch: return "edit-watch"
+        case .convert: return "convert"
+        }
+    }
+}
+
 enum WatchAlert: Identifiable {
     case drop
     case restore
     case delete
+    case deleteLog(WatchLog)
 
     var id: String {
         switch self {
         case .drop: return "drop"
         case .restore: return "restore"
         case .delete: return "delete"
+        case .deleteLog(let log): return "delete-log-\(log.id)"
         }
     }
 
     func build(watch: Watch?,
                onDrop: @escaping (String) -> Void,
                onRestore: @escaping () -> Void,
-               onDelete: @escaping () -> Void) -> Alert {
+               onDelete: @escaping () -> Void,
+               onDeleteLog: @escaping (WatchLog) -> Void) -> Alert {
         switch self {
         case .drop:
             return Alert(title: Text("作废这条关注？"),
@@ -414,6 +525,14 @@ enum WatchAlert: Identifiable {
             return Alert(title: Text("删除关注 \(symbol)？"),
                          message: Text("将连同 \(logs) 条观察日志一起删除，不可恢复。"),
                          primaryButton: .destructive(Text("删除"), action: onDelete),
+                         secondaryButton: .cancel(Text("取消")))
+        case .deleteLog(let log):
+            let what = log.price.map { "\(log.date) · \(TJFormat.price($0))" } ?? log.date
+            return Alert(title: Text("删除这条日志？"),
+                         message: Text("\(what)\n删除后不可恢复。"),
+                         primaryButton: .destructive(Text("删除"), action: {
+                             onDeleteLog(log)
+                         }),
                          secondaryButton: .cancel(Text("取消")))
         }
     }

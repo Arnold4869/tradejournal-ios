@@ -65,6 +65,7 @@ struct PlanListView: View {
                     }
                     .pickerStyle(SegmentedPickerStyle())
                     .padding(8)
+                    .onChange(of: segment) { _ in Haptics.select() }
                 }
 
                 if case .loading = state {
@@ -81,6 +82,7 @@ struct PlanListView: View {
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "代码 / 名称 / 策略")
             .navigationBarItems(trailing: Button(action: {
                 showCreate = true
+                Haptics.tap()
             }) {
                 Image(systemName: "plus")
                     .foregroundColor(theme.accent)
@@ -139,6 +141,7 @@ struct PlanListView: View {
                     PlanRow(plan: plan)
                 }
                 .buttonStyle(PlainButtonStyle())
+                .hapticTap()
             }
         }
     }

@@ -180,6 +180,7 @@ struct StrategyEditView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 4)
                             Button(action: {
+                                Haptics.tap()
                                 items.wrappedValue.remove(at: index)
                                 // The key list must shrink in lockstep, or the
                                 // surviving rows would inherit their neighbour's
@@ -256,9 +257,11 @@ struct StrategyEditView: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             errorText = "策略名称不能为空"
+            Haptics.warning()
             return
         }
         saving = true
+        Haptics.commit()
         errorText = nil
 
         // Labels are the only editable thing per row, so the key is derived from
@@ -283,6 +286,7 @@ struct StrategyEditView: View {
                 } else {
                     saved = try await session.api.createTemplate(body)
                 }
+                Haptics.success()
                 onSaved(saved)
                 dismiss()
             } catch {

@@ -123,11 +123,13 @@ struct LoginView: View {
         guard !password.isEmpty else { return }
         guard session.serverURL != nil else {
             errorMessage = "服务器地址格式不正确，需要 http://主机:端口"
+            Haptics.warning()
             return
         }
         focused = nil
         isSubmitting = true
         errorMessage = nil
+        Haptics.commit()
         let entered = password
         let longLived = session.prefersLongLived
         Task {
@@ -136,11 +138,13 @@ struct LoginView: View {
                 await MainActor.run {
                     password = ""
                     isSubmitting = false
+                    Haptics.success()
                 }
             } catch {
                 await MainActor.run {
                     errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                     isSubmitting = false
+                    Haptics.error()
                 }
             }
         }

@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Record one fill. The server accepts `traded_at` as "yyyy-MM-ddTHH:mm" or
-/// RFC3339, so the form sends the compact local form.
+/// Record one fill, or edit an existing one. The server accepts `traded_at` as
+/// "yyyy-MM-ddTHH:mm" or RFC3339, so the form sends the compact local form.
+/// Passing `editing` seeds the form and saves through PATCH; without it the
+/// sheet is a plain "new fill" form.
 struct TradeEntryView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
@@ -9,6 +11,8 @@ struct TradeEntryView: View {
 
     var planID: Int
     var defaultSide: TradeSide
+    /// nil = 新增成交；非 nil = 改这条。
+    var editing: Trade? = nil
 
     @State private var side: TradeSide = .buy
     @State private var qty = ""
@@ -19,6 +23,8 @@ struct TradeEntryView: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var didSeed = false
+
+    private var isEditing: Bool { editing != nil }
 
     var body: some View {
         NavigationView {
@@ -66,7 +72,7 @@ struct TradeEntryView: View {
                                 ProgressView()
                                     .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
                             }
-                            Text(isSaving ? "保存中…" : "保存成交")
+                            Text(isSaving ? "保存中…" : (isEditing ? "保存修改" : "保存成交"))
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle())
@@ -80,7 +86,7 @@ struct TradeEntryView: View {
                     .buttonStyle(SecondaryButtonStyle())
                 }
             }
-            .navigationBarTitle("录入成交", displayMode: .inline)
+            .navigationBarTitle(isEditing ? "改成交" : "录入成交", displayMode: .inline)
             .navigationBarItems(trailing: Button("取消") {
                 presentationMode.wrappedValue.dismiss()
             })
@@ -88,10 +94,30 @@ struct TradeEntryView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
             if !didSeed {
-                side = defaultSide
+                seed()
                 didSeed = true
             }
         }
+    }
+
+    /// Existing rows fill the form; a new row starts on the suggested side.
+    private func seed() {
+        guard let trade = editing else {
+            side = defaultSide
+            return
+        }
+        if let parsedSide = TradeSide(rawValue: trade.side) {
+            side = parsedSide
+        } else {
+            side = defaultSide
+        }
+        qty = TJFormat.inputText(trade.qty)
+        price = TJFormat.inputText(trade.price)
+        fee = trade.fee == 0 ? "" : TJFormat.inputText(trade.fee)
+        if let parsedDate = TJDate.parse(trade.tradedAt) {
+            tradedAt = parsedDate
+        }
+        note = trade.note
     }
 
     private func save() {
@@ -100,16 +126,19 @@ struct TradeEntryView: View {
 
         guard let quantity = TJFormat.parseNumber(qty), quantity > 0 else {
             errorMessage = "数量必须大于 0"
+            Haptics.warning()
             return
         }
         guard let priceValue = TJFormat.parseNumber(price), priceValue > 0 else {
             errorMessage = "成交价必须大于 0"
+            Haptics.warning()
             return
         }
         var feeValue = 0.0
         if !fee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let parsed = TJFormat.parseNumber(fee), parsed >= 0 else {
                 errorMessage = "手续费不能为负"
+                Haptics.warning()
                 return
             }
             feeValue = parsed
@@ -122,11 +151,17 @@ struct TradeEntryView: View {
                              tradedAt: TJDate.minute(tradedAt),
                              note: note)
         isSaving = true
+        Haptics.commit()
         Task {
             do {
-                _ = try await session.api.addTrade(planID: planID, body: body)
+                if let trade = editing {
+                    _ = try await session.api.updateTrade(planID: planID, tradeID: trade.id, body: body)
+                } else {
+                    _ = try await session.api.addTrade(planID: planID, body: body)
+                }
                 await MainActor.run {
                     isSaving = false
+                    Haptics.success()
                     presentationMode.wrappedValue.dismiss()
                 }
             } catch {
@@ -134,6 +169,7 @@ struct TradeEntryView: View {
                 await MainActor.run {
                     isSaving = false
                     errorMessage = message
+                    Haptics.error()
                 }
             }
         }
