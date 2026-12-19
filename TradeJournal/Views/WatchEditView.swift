@@ -247,7 +247,7 @@ struct WatchEditView: View {
     /// the user's edit away. Show the same freeze on this side.
     private var identityLocked: Bool {
         guard case .edit(let watch) = mode else { return false }
-        return watch.status == .converted
+        return watch.statusEnum == .converted
     }
 
     private var selectedTemplate: StrategyTemplate? {
