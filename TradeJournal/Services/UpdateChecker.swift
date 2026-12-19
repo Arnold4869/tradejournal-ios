@@ -159,12 +159,23 @@ final class UpdateChecker: ObservableObject {
 
     private let session: URLSession
     private var inFlight = false
+    private let defaults: UserDefaults
 
-    init() {
+    /// The last tag the user acknowledged. Persisted, because an in-memory flag
+    /// resets on every cold start and would re-announce the same release forever.
+    private static let seenTagKey = "tj.update.seenTag"
+
+    init(defaults: UserDefaults = .standard) {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 25
         self.session = URLSession(configuration: config)
+        self.defaults = defaults
+    }
+
+    /// Tag the user already said "later" to. Used to keep the red dot off.
+    private var seenTag: String {
+        return defaults.string(forKey: UpdateChecker.seenTagKey) ?? ""
     }
 
     /// The `VERSION` file is written into CFBundleShortVersionString by the
@@ -194,8 +205,22 @@ final class UpdateChecker: ObservableObject {
         await run(silent: false)
     }
 
-    func markUpdateSeen() {
+    /// Records the tag so the same release is not announced again after a
+    /// relaunch. Passing nil clears it (used by tests and by "check again").
+    func markUpdateSeen(tag: String? = nil) {
         hasUnseenUpdate = false
+        let resolved = tag ?? currentAvailableTag
+        if !resolved.isEmpty {
+            defaults.set(resolved, forKey: UpdateChecker.seenTagKey)
+        }
+    }
+
+    /// Tag of the release currently on offer, or "" when there is none.
+    private var currentAvailableTag: String {
+        if case .available(let info) = status {
+            return info.tag
+        }
+        return ""
     }
 
     private func run(silent: Bool) async {
@@ -236,9 +261,10 @@ final class UpdateChecker: ObservableObject {
                                       notes: release.body,
                                       downloadURL: release.ipaURL,
                                       releaseURL: URL(string: release.htmlURL))
+                let alreadySeen = self.seenTag == info.tag
                 await MainActor.run {
                     self.status = .available(info)
-                    self.hasUnseenUpdate = true
+                    self.hasUnseenUpdate = !alreadySeen
                 }
             } else {
                 await setStatus(.upToDate(current))

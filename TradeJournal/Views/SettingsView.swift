@@ -214,7 +214,7 @@ struct SettingsView: View {
             .sheet(item: $showUpdateSheet) { info in
                 UpdatePromptView(info: info) {
                     showUpdateSheet = nil
-                    updates.markUpdateSeen()
+                    updates.markUpdateSeen(tag: info.tag)
                 }
             }
         }
@@ -394,7 +394,6 @@ struct SettingsView: View {
 /// cannot update itself, so the user must re-sideload the new IPA.
 struct UpdatePromptView: View {
     @Environment(\.theme) private var theme
-    @Environment(\.presentationMode) private var presentationMode
     @EnvironmentObject private var updates: UpdateChecker
 
     var info: UpdateInfo
@@ -461,8 +460,10 @@ struct UpdatePromptView: View {
                             }
                         }
                         Button(action: {
+                            // Only the callback dismisses. Mixing it with
+                            // presentationMode on a nested sheet left the sheet
+                            // stuck open, which is how the app became unusable.
                             onClose()
-                            presentationMode.wrappedValue.dismiss()
                         }) {
                             Text("以后再说")
                         }

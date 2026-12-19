@@ -6,9 +6,6 @@ struct TradeJournalApp: App {
     @StateObject private var themeStore = ThemeStore()
     @StateObject private var updates = UpdateChecker()
 
-    @State private var updatePrompt: UpdateInfo?
-    @State private var didRunLaunchCheck = false
-
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -20,38 +17,17 @@ struct TradeJournalApp: App {
                 .tint(themeStore.theme.accent)
                 .task {
                     await session.bootstrap()
+                    // Launch check is silent by design: it only lights the red
+                    // dot in Settings. It must never present a sheet, because a
+                    // sheet attached here fires before the user is signed in and
+                    // used to trap the app in a crash loop on every cold start.
                     await runLaunchUpdateCheck()
                 }
-                .onChange(of: updates.status) { _ in
-                    // Re-evaluated both when a check finishes and when the
-                    // session becomes signed in, so a discovery made during the
-                    // silent launch check is shown once the user is inside.
-                    maybePresentUpdate()
-                }
-                .onChange(of: session.state) { _ in
-                    maybePresentUpdate()
-                }
-                .sheet(item: $updatePrompt) { info in
-                    UpdatePromptView(info: info) {
-                        updatePrompt = nil
-                        updates.markUpdateSeen()
-                    }
-                }
-        }
-    }
-
-    /// Shows the update sheet only for an available release, only when signed
-    /// in, and only once (dismissing marks it seen).
-    private func maybePresentUpdate() {
-        guard session.state == .signedIn, updatePrompt == nil else { return }
-        if case .available(let info) = updates.status {
-            updatePrompt = info
         }
     }
 
     private func runLaunchUpdateCheck() async {
-        guard !didRunLaunchCheck else { return }
-        didRunLaunchCheck = true
+        guard session.state == .signedIn else { return }
         // Silent: a failure must never bother the user at launch.
         await updates.checkSilently()
     }
