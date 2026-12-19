@@ -12,6 +12,11 @@ struct SettingsView: View {
     @State private var confirmLogout = false
     @State private var notice: Notice?
     @State private var showUpdateSheet: UpdateInfo?
+    @State private var keys: [APIKeyInfo] = []
+    @State private var keyState: LoadState = .loading
+    @State private var keyError: String?
+    @State private var pendingRevoke: APIKeyInfo?
+    @State private var revoking = false
 
     private let gridColumns = [GridItem(.flexible(), spacing: 12),
                                GridItem(.flexible(), spacing: 12),
@@ -47,7 +52,56 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(2, "主题")) {
+                TJSection(SectionHeader(2, "登录凭证")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 6) {
+                                Text("保持登录")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(theme.ink)
+                                Spacer(minLength: 0)
+                                Text(session.prefersLongLived ? "长期密钥" : "7 天")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(session.prefersLongLived ? theme.accent : theme.ink3)
+                            }
+                            Text(session.prefersLongLived
+                                 ? "当前用长期密钥登录，不会过期。退出登录后仍保持这个选择。"
+                                 : "当前是 7 天会话，到期需要重新输入口令。退出后用「保持登录」可改为长期密钥。")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Hairline()
+
+                            CardTitle("这台服务器上的密钥")
+                            if keyState == .loading {
+                                Text("正在读取…")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.ink3)
+                            } else if let message = keyError {
+                                InlineNotice(message, isError: true)
+                            } else if keys.isEmpty {
+                                Text("还没有长期密钥。")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.ink3)
+                            } else {
+                                ForEach(keys) { key in
+                                    keyRow(key)
+                                    if key.id != keys.last?.id {
+                                        Hairline()
+                                    }
+                                }
+                            }
+
+                            Button(action: loadKeys) {
+                                Text("刷新列表")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
+                    }
+                }
+
+                TJSection(SectionHeader(3, "主题")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 14) {
                             LazyVGrid(columns: gridColumns, spacing: 12) {
@@ -74,7 +128,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(3, "版本")) {
+                TJSection(SectionHeader(4, "版本")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .firstTextBaseline) {
@@ -106,7 +160,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(4, "关于")) {
+                TJSection(SectionHeader(5, "关于")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("交易日志")
@@ -137,6 +191,7 @@ struct SettingsView: View {
                 if serverDraft.isEmpty {
                     serverDraft = session.serverText
                 }
+                loadKeys()
             }
             .alert(isPresented: $confirmLogout) {
                 Alert(title: Text("退出登录？"),
@@ -145,6 +200,14 @@ struct SettingsView: View {
                           Task {
                               await session.logout()
                           }
+                      },
+                      secondaryButton: .cancel(Text("取消")))
+            }
+            .alert(item: $pendingRevoke) { key in
+                Alert(title: Text("吊销这把密钥？"),
+                      message: Text("用「\(key.label.isEmpty ? "未命名" : key.label)」登录的设备会立刻退出，需要重新输入口令。"),
+                      primaryButton: .destructive(Text("吊销")) {
+                          performRevoke(key)
                       },
                       secondaryButton: .cancel(Text("取消")))
             }
@@ -248,6 +311,80 @@ struct SettingsView: View {
         }
         session.updateServer(trimmed)
         notice = .info("地址已保存。如果换了服务器，请退出后重新登录。")
+    }
+
+    // MARK: API keys
+
+    private func keyRow(_ key: APIKeyInfo) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(key.label.isEmpty ? "未命名" : key.label)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(theme.ink)
+                Text([key.prefix + "…",
+                      key.lastUsedAt == nil ? "从未使用" : "最后使用 \(key.lastUsedAt ?? "")"]
+                        .joined(separator: " · "))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(theme.ink3)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button(action: {
+                revoke(key)
+            }) {
+                Text("吊销")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.down)
+            }
+            .disabled(revoking)
+        }
+    }
+
+    private func loadKeys() {
+        keyState = .loading
+        keyError = nil
+        Task {
+            do {
+                let loaded = try await session.api.apiKeys()
+                await MainActor.run {
+                    keys = loaded
+                    keyState = .loaded
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    keyError = message
+                    keyState = .loaded
+                }
+            }
+        }
+    }
+
+    /// Revoking is how a lost or sold phone gets cut off, so the prompt says
+    /// plainly what happens rather than asking a generic "are you sure".
+    private func revoke(_ key: APIKeyInfo) {
+        pendingRevoke = key
+    }
+
+    private func performRevoke(_ key: APIKeyInfo) {
+        revoking = true
+        Task {
+            do {
+                try await session.api.revokeAPIKey(id: key.id)
+                let loaded = try await session.api.apiKeys()
+                await MainActor.run {
+                    keys = loaded
+                    revoking = false
+                    notice = .info("密钥已吊销")
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    revoking = false
+                    notice = .error(message)
+                }
+            }
+        }
     }
 }
 

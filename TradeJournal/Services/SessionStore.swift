@@ -61,6 +61,7 @@ enum AuthState: Equatable {
 final class SessionStore: ObservableObject {
     private enum Keys {
         static let server = "tj.server"
+        static let longLived = "tj.longLived"
     }
 
     static let defaultServer = "http://192.168.1.28:4900"
@@ -72,6 +73,13 @@ final class SessionStore: ObservableObject {
     @Published private(set) var state: AuthState = .checking
     @Published var serverText: String
     @Published private(set) var lastLoginError: String?
+
+    /// Whether the last login asked for a permanent key. The login screen uses
+    /// it to pre-tick the box, so the choice survives a sign-out.
+    var prefersLongLived: Bool {
+        get { defaults.object(forKey: Keys.longLived) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Keys.longLived) }
+    }
 
     init(api: APIClient = APIClient(), defaults: UserDefaults = .standard) {
         self.api = api
@@ -121,11 +129,18 @@ final class SessionStore: ObservableObject {
 
     // MARK: Login / logout
 
-    func login(password: String) async throws {
+    /// Signs in. `longLived` asks the server for a permanent API key, so the
+    /// user does not have to re-enter the password every 7 days. The choice is
+    /// remembered so the next login pre-ticks the same box.
+    func login(password: String, longLived: Bool) async throws {
         guard let url = SessionStore.normalize(serverText) else {
             throw APIError.badURL
         }
-        let response = try await api.login(server: url, password: password)
+        defaults.set(longLived, forKey: Keys.longLived)
+        let response = try await api.login(server: url,
+                                          password: password,
+                                          longLived: longLived,
+                                          label: "我的 iPhone")
         guard !response.token.isEmpty else {
             throw APIError.server(status: 200, message: "服务器没有返回登录凭证")
         }

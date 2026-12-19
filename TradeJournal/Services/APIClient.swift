@@ -49,17 +49,22 @@ struct OkResponse: Decodable {
 
 struct LoginResponse: Decodable {
     var token: String
-    var expiresAt: String
+    /// nil for a long-lived API key (the server sends null), a timestamp for a
+    /// normal 7-day session.
+    var expiresAt: String?
+    var longLived: Bool
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.token = c.tjValue(String.self, .token, "")
-        self.expiresAt = c.tjValue(String.self, .expiresAt, "")
+        self.expiresAt = c.tjOptional(String.self, .expiresAt)
+        self.longLived = c.tjValue(Bool.self, .longLived, false)
     }
 
     private enum CodingKeys: String, CodingKey {
         case token = "token"
         case expiresAt = "expires_at"
+        case longLived = "long_lived"
     }
 }
 
@@ -100,10 +105,24 @@ final class APIClient {
 
     // MARK: Requests
 
-    func login(server: URL, password: String) async throws -> LoginResponse {
+    /// Signs in. With `longLived` the server mints a permanent API key instead
+    /// of a 7-day session token, so the app stops asking for the password.
+    func login(server: URL, password: String, longLived: Bool, label: String) async throws -> LoginResponse {
         var request = try makeRequest(base: server, method: "POST", path: "/api/v1/login", query: [])
-        request.httpBody = try encode(LoginPayload(password: password))
+        request.httpBody = try encode(LoginPayload(password: password, long_lived: longLived, label: label))
         return try await perform(request, as: LoginResponse.self)
+    }
+
+    /// Long-lived credentials held by the server. Used by the settings screen to
+    /// show what can access this journal and to revoke a lost device.
+    func apiKeys() async throws -> [APIKeyInfo] {
+        let response = try await get("/api/v1/keys", as: APIKeyListResponse.self)
+        return response.keys
+    }
+
+    func revokeAPIKey(id: Int) async throws {
+        let request = try makeRequest(method: "DELETE", path: "/api/v1/keys/\(id)", query: [])
+        _ = try await perform(request, as: OkResponse.self)
     }
 
     func me() async throws -> OkResponse {
@@ -423,4 +442,6 @@ final class APIClient {
 
 private struct LoginPayload: Encodable {
     var password: String
+    var long_lived: Bool
+    var label: String
 }

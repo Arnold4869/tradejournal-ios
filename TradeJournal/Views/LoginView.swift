@@ -51,6 +51,22 @@ struct LoginView: View {
                                 }
                         }
 
+                        // Without this the server hands out a 7-day token and the
+                        // user has to type the password again every week.
+                        Toggle(isOn: Binding(get: { session.prefersLongLived },
+                                             set: { session.prefersLongLived = $0 })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("保持登录")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(theme.ink)
+                                Text("用长期密钥登录，不会过期；关闭则 7 天后需重新输入口令")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.ink3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: theme.accent))
+
                         if let errorMessage = errorMessage {
                             InlineNotice(errorMessage, isError: true)
                         }
@@ -113,9 +129,10 @@ struct LoginView: View {
         isSubmitting = true
         errorMessage = nil
         let entered = password
+        let longLived = session.prefersLongLived
         Task {
             do {
-                try await session.login(password: entered)
+                try await session.login(password: entered, longLived: longLived)
                 await MainActor.run {
                     password = ""
                     isSubmitting = false
