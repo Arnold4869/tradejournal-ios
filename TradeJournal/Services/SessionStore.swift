@@ -74,17 +74,18 @@ final class SessionStore: ObservableObject {
     @Published var serverText: String
     @Published private(set) var lastLoginError: String?
 
-    /// Whether the last login asked for a permanent key. The login screen uses
-    /// it to pre-tick the box, so the choice survives a sign-out.
-    var prefersLongLived: Bool {
-        get { defaults.object(forKey: Keys.longLived) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Keys.longLived) }
+    /// Whether the last login asked for a permanent key. The login screen binds
+    /// to this, so it must be @Published or the switch would not move.
+    /// Defaults to true: a fresh install should not expire in a week.
+    @Published var prefersLongLived: Bool {
+        didSet { defaults.set(prefersLongLived, forKey: Keys.longLived) }
     }
 
     init(api: APIClient = APIClient(), defaults: UserDefaults = .standard) {
         self.api = api
         self.defaults = defaults
         self.serverText = defaults.string(forKey: Keys.server) ?? SessionStore.defaultServer
+        self.prefersLongLived = defaults.object(forKey: Keys.longLived) as? Bool ?? true
         let token = Keychain.read(account: SessionStore.tokenAccount)
         self.api.token = token
         self.api.baseURL = SessionStore.normalize(serverText)

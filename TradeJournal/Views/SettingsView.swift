@@ -13,7 +13,7 @@ struct SettingsView: View {
     @State private var notice: Notice?
     @State private var showUpdateSheet: UpdateInfo?
     @State private var keys: [APIKeyInfo] = []
-    @State private var keyState: LoadState = .loading
+    @State private var keysLoading = true
     @State private var keyError: String?
     @State private var pendingRevoke: APIKeyInfo?
     @State private var revoking = false
@@ -74,7 +74,7 @@ struct SettingsView: View {
                             Hairline()
 
                             CardTitle("这台服务器上的密钥")
-                            if keyState == .loading {
+                            if keysLoading {
                                 Text("正在读取…")
                                     .font(.system(size: 11))
                                     .foregroundColor(theme.ink3)
@@ -341,20 +341,20 @@ struct SettingsView: View {
     }
 
     private func loadKeys() {
-        keyState = .loading
+        keysLoading = true
         keyError = nil
         Task {
             do {
                 let loaded = try await session.api.apiKeys()
                 await MainActor.run {
                     keys = loaded
-                    keyState = .loaded
+                    keysLoading = false
                 }
             } catch {
                 let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 await MainActor.run {
                     keyError = message
-                    keyState = .loaded
+                    keysLoading = false
                 }
             }
         }
