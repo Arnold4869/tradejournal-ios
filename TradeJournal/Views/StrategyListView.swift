@@ -28,6 +28,12 @@ struct StrategyListView: View {
                                message: "策略是计划的骨架：买点条件、止损规则、心理自检。先建一套，立项时就能直接套用。")
                 createButton
             } else {
+                // Copy and delete failures used to be swallowed whenever the
+                // list had rows: errorText was only rendered on an empty list,
+                // so a failed duplicate looked like nothing happened at all.
+                if let errorText = errorText {
+                    errorCard(errorText)
+                }
                 groupedList
                 createButton
             }
@@ -231,6 +237,9 @@ struct StrategyListView: View {
             let r = try await session.api.templates()
             strategies = r.templates
         } catch {
+            // Keep whatever rows are already on screen: a failed refresh must
+            // not look like an empty list, and the banner above now explains
+            // the failure either way.
             errorText = describe(error)
         }
         loading = false

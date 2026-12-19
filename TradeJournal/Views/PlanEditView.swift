@@ -524,22 +524,26 @@ struct PlanEditView: View {
             return
         }
 
+        // A locked plan sends neither of these, so validating them would only
+        // block saving the notes: a user fixing a review line would be stopped
+        // by a number the form no longer lets them edit.
         var stopValue: Double?
-        if !planStop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard let parsed = TJFormat.parseOptional(planStop), parsed > 0 else {
-                errorMessage = "止损价必须大于 0，或留空"
-                return
-            }
-            stopValue = parsed
-        }
-
         var riskValue: Double?
-        if !riskPct.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard let parsed = TJFormat.parseOptional(riskPct), parsed >= 0, parsed <= 100 else {
-                errorMessage = "单笔风险必须在 0~100 之间"
-                return
+        if !locked {
+            if !planStop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                guard let parsed = TJFormat.parseOptional(planStop), parsed > 0 else {
+                    errorMessage = "止损价必须大于 0，或留空"
+                    return
+                }
+                stopValue = parsed
             }
-            riskValue = parsed
+            if !riskPct.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                guard let parsed = TJFormat.parseOptional(riskPct), parsed >= 0, parsed <= 100 else {
+                    errorMessage = "单笔风险必须在 0~100 之间"
+                    return
+                }
+                riskValue = parsed
+            }
         }
 
         var targetValues: [PlanTarget] = []
@@ -547,14 +551,27 @@ struct PlanEditView: View {
             for (index, draft) in targets.enumerated() {
                 let priceText = draft.price.trimmingCharacters(in: .whitespacesAndNewlines)
                 let ratioText = draft.ratio.trimmingCharacters(in: .whitespacesAndNewlines)
-                if priceText.isEmpty && ratioText.isEmpty {
+                // Only a completely empty row is skipped. A row with a note or a
+                // ratio but no price used to vanish without a word, which reads
+                // as "I filled this in and the app threw it away".
+                let noteText = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                if priceText.isEmpty && ratioText.isEmpty && noteText.isEmpty {
                     continue
                 }
                 guard let price = TJFormat.parseNumber(priceText), price > 0 else {
                     errorMessage = "第 \(index + 1) 档止盈价必须大于 0"
                     return
                 }
-                let ratio = TJFormat.parseNumber(ratioText) ?? 0
+                var ratio = 0.0
+                if !ratioText.isEmpty {
+                    // Silently falling back to 0 turned a typo into "this tier
+                    // takes 0% of the position", which looks like a real choice.
+                    guard let parsed = TJFormat.parseNumber(ratioText) else {
+                        errorMessage = "第 \(index + 1) 档止盈比例不是有效数字"
+                        return
+                    }
+                    ratio = parsed
+                }
                 guard ratio >= 0, ratio <= 100 else {
                     errorMessage = "第 \(index + 1) 档止盈比例必须在 0~100 之间"
                     return

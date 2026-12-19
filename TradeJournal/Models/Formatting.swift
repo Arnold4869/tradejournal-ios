@@ -155,12 +155,21 @@ enum TJFormat {
         return parseNumber(trimmed)
     }
 
+    /// Text for a numeric input box. %g is unusable here: it keeps only six
+    /// significant digits and switches to "1.23457e+06" past a million, so a
+    /// price typed as 1234567.5 came back unparseable and the user's next save
+    /// either failed or rewrote the value. Plain decimals with trailing zeros
+    /// trimmed, and never a thousands separator (the parser strips them, but a
+    /// comma inside an input box reads as a typo).
     static func inputText(_ value: Double?) -> String {
         guard let value = value, value.isFinite else { return "" }
         if value == value.rounded() && abs(value) < 1e15 {
             return String(Int64(value))
         }
-        return String(format: "%g", value)
+        var text = String(format: "%.6f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
     }
 
     /// A short "2026-12-19 14:05" style stamp; falls back to the raw string.
