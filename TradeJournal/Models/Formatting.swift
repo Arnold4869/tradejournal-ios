@@ -117,12 +117,22 @@ enum TJFormat {
     /// 100 renders as "100" rather than "100.000".
     static func price(_ value: Double?) -> String {
         guard let value = value, value.isFinite else { return "—" }
-        let digits = abs(value) < 10 ? 3 : 2
+        // Below 1 the decimals are chosen to keep three significant digits
+        // rather than stopping at three places: a crypto quote of 0.00001234
+        // has no digits left at three places and rendered as a flat "0".
+        var digits = abs(value) < 10 ? 3 : 2
+        if abs(value) < 1 && value != 0 {
+            let magnitude = floor(log10(abs(value)))
+            digits = max(3, min(12, 3 - Int(magnitude)))
+        }
         var text = groupDecimal(value, digits: digits)
         if text.contains(".") {
             while text.hasSuffix("0") { text.removeLast() }
             if text.hasSuffix(".") { text.removeLast() }
         }
+        // -0.0001 rounds to "-0"; a minus in front of zero reads like a real
+        // loss. The server's fmtPrice normalises this too, keep them in step.
+        if text == "-0" || text.isEmpty { return "0" }
         return text
     }
 

@@ -21,7 +21,9 @@ enum PlanSegment: Int, CaseIterable, Identifiable {
         switch self {
         case .holding: return ["entered"]
         case .planned: return ["planned", "watching"]
-        case .closed: return ["closed", "reviewed", "dropped"]
+        // cancelled is the server's plan-level 放弃 state; dropped belongs to
+        // the watchlist and never appears on a plan.
+        case .closed: return ["closed", "reviewed", "cancelled"]
         }
     }
 

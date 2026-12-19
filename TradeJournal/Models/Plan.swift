@@ -25,7 +25,7 @@ extension KeyedDecodingContainer {
 // MARK: - Vocabulary
 
 enum PlanStatus: String, CaseIterable, Identifiable {
-    case watching, planned, entered, closed, reviewed, dropped
+    case watching, planned, entered, closed, reviewed, cancelled
 
     var id: String { return rawValue }
 
@@ -36,7 +36,7 @@ enum PlanStatus: String, CaseIterable, Identifiable {
         case .entered: return "持仓中"
         case .closed: return "已平仓"
         case .reviewed: return "已复盘"
-        case .dropped: return "已放弃"
+        case .cancelled: return "已取消"
         }
     }
 
@@ -357,7 +357,15 @@ struct Plan: Decodable, Identifiable, Equatable {
     var quote: Quote?
 
     var idValue: Int { return id }
-    var statusEnum: PlanStatus? { return PlanStatus(rawValue: status) }
+    var statusEnum: PlanStatus? {
+        if let s = PlanStatus(rawValue: status) { return s }
+        // Rows written before the status set was settled may say "dropped".
+        // plans use "cancelled"; "dropped" belongs to the watchlist. Map the
+        // legacy value so those rows still render with a Chinese label instead
+        // of leaking the raw word into the UI.
+        if status == "dropped" { return .cancelled }
+        return nil
+    }
     var statusLabel: String { return statusEnum?.label ?? status }
     var isLocked: Bool { return statusEnum?.isLocked ?? false }
     var marketLabel: String { return Market(rawValue: market)?.label ?? market }

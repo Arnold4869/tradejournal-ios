@@ -29,6 +29,12 @@ struct StrategyEditView: View {
     @State private var stops: [String] = []
     @State private var exits: [String] = []
     @State private var psych: [String] = []
+    /// Keys travel with each row so editing a strategy never renumbers a
+    /// checklist item. A saved plan snapshot stores answers by key, so a key
+    /// that shifts silently makes an old answer point at a different rule.
+    /// Empty means "new row": save() mints a key that no live row owns.
+    @State private var entryKeys: [String] = []
+    @State private var psychKeys: [String] = []
 
     @State private var saving = false
     @State private var errorText: String?
@@ -50,13 +56,19 @@ struct StrategyEditView: View {
 
                 identityCard
                 listCard(1, "买点条件", subtitle: "满足这些才允许进场",
-                         items: $entry, placeholder: "如：回踩 20 日线不破")
+                         items: $entry, keys: $entryKeys,
+                         placeholder: "如：回踩 20 日线不破")
+                // Stop and exit rules are plain prose: no checklist answer ever
+                // points at them, so they need no identity of their own.
                 listCard(2, "止损规则", subtitle: "提前写死，不能临时挪",
-                         items: $stops, placeholder: "如：收盘跌破 20 日线")
+                         items: $stops, keys: .constant([String]()),
+                         placeholder: "如：收盘跌破 20 日线")
                 listCard(3, "止盈规则", subtitle: "分批走的依据",
-                         items: $exits, placeholder: "如：涨幅 20% 减半")
+                         items: $exits, keys: .constant([String]()),
+                         placeholder: "如：涨幅 20% 减半")
                 listCard(4, "心理自检", subtitle: "每次立项都要逐条过一遍",
-                         items: $psych, placeholder: "如：这不是因为怕错过")
+                         items: $psych, keys: $psychKeys,
+                         placeholder: "如：这不是因为怕错过")
 
                 Button(action: save) {
                     if saving {
@@ -144,7 +156,8 @@ struct StrategyEditView: View {
     }
 
     private func listCard(_ number: Int, _ title: String, subtitle: String,
-                          items: Binding<[String]>, placeholder: String) -> some View {
+                          items: Binding<[String]>, keys: Binding<[String]>,
+                          placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(number, title, subtitle: subtitle)
             FloatingCard {
@@ -166,7 +179,15 @@ struct StrategyEditView: View {
                                 .foregroundColor(theme.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 4)
-                            Button(action: { items.wrappedValue.remove(at: index) }) {
+                            Button(action: {
+                                items.wrappedValue.remove(at: index)
+                                // The key list must shrink in lockstep, or the
+                                // surviving rows would inherit their neighbour's
+                                // identity and rewrite old snapshot answers.
+                                if index < keys.wrappedValue.count {
+                                    keys.wrappedValue.remove(at: index)
+                                }
+                            }) {
                                 Image(systemName: "minus.circle")
                                     .font(.system(size: 13))
                                     .foregroundColor(theme.ink3)
@@ -181,6 +202,8 @@ struct StrategyEditView: View {
 
                     AddRowField(placeholder: placeholder) { text in
                         items.wrappedValue.append(text)
+                        // "" marks a fresh row; save() gives it an unused key.
+                        keys.wrappedValue.append("")
                     }
                     .padding(.top, 6)
                 }
@@ -219,10 +242,14 @@ struct StrategyEditView: View {
         name = t.name
         kind = StrategyKind(rawValue: t.kind) ?? .custom
         summary = t.description
+        // Keep each row's key: it is the identity a saved snapshot's answers
+        // were recorded against, so it must survive an edit untouched.
         entry = t.entryCriteria.map { $0.label }
+        entryKeys = t.entryCriteria.map { $0.key }
         stops = t.stopRules
         exits = t.exitRules
         psych = t.psychChecks.map { $0.label }
+        psychKeys = t.psychChecks.map { $0.key }
     }
 
     private func save() {
@@ -241,10 +268,10 @@ struct StrategyEditView: View {
             name: trimmed,
             kind: kind.apiValue,
             description: summary.trimmingCharacters(in: .whitespaces),
-            entryCriteria: Self.items(entry, prefix: "e"),
+            entryCriteria: Self.items(entry, keys: entryKeys, prefix: "e"),
             exitRules: exits.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
             stopRules: stops.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
-            psychChecks: Self.items(psych, prefix: "p")
+            psychChecks: Self.items(psych, keys: psychKeys, prefix: "p")
         )
 
         Task {
@@ -264,15 +291,40 @@ struct StrategyEditView: View {
         }
     }
 
-    /// Derive stable-ish keys from position. The server preserves whatever key
-    /// it is given, and an empty key would break the snapshot lookup, so one is
-    /// always supplied.
-    private static func items(_ labels: [String], prefix: String) -> [CheckItem] {
-        labels.enumerated().compactMap { index, raw in
-            let text = raw.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else { return nil }
-            return CheckItem(key: "\(prefix)\(index + 1)", label: text)
+    /// Builds the payload rows, keeping every key that already exists and
+    /// minting an unused one only for rows added during this edit. The server
+    /// stores keys verbatim, so renumbering here would silently repoint the
+    /// answers of plans saved against an earlier version of this strategy.
+    private static func items(_ labels: [String], keys: [String], prefix: String) -> [CheckItem] {
+        // Keys still in use are off-limits for new rows, exactly like the
+        // server's ParseChecksLine: handing out "e3" while a surviving row owns
+        // it would give two items the same identity.
+        var reserved = Set<String>()
+        for key in keys where !key.isEmpty {
+            reserved.insert(key)
         }
+
+        var out: [CheckItem] = []
+        for (index, raw) in labels.enumerated() {
+            let text = raw.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { continue }
+
+            let existing = index < keys.count ? keys[index] : ""
+            if !existing.isEmpty {
+                out.append(CheckItem(key: existing, label: text))
+                continue
+            }
+
+            var key = "\(prefix)\(index + 1)"
+            var n = index + 1
+            while reserved.contains(key) {
+                n += 1
+                key = "\(prefix)\(n)"
+            }
+            reserved.insert(key)
+            out.append(CheckItem(key: key, label: text))
+        }
+        return out
     }
 }
 

@@ -244,7 +244,7 @@ struct StatusPill: View {
             return theme.down
         case .closed:
             return theme.ink2
-        case .dropped:
+        case .cancelled:
             return theme.ink3
         default:
             return theme.ink3
