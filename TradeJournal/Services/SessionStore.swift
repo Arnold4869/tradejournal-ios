@@ -153,13 +153,22 @@ final class SessionStore: ObservableObject {
     }
 
     func logout() async {
-        do {
-            try await api.logout()
-        } catch {
-            // Best effort: an expired token still logs out locally.
-        }
+        // Local state is cleared first and unconditionally. A server that is
+        // slow, unreachable or already forgot the token must never leave the
+        // user stuck signed in on a device they are trying to sign out of.
+        let pending = api.token
         clearToken()
         await setState(.signedOut)
+        guard let token = pending else { return }
+
+        // Server-side cleanup runs after the UI has already switched away, so a
+        // timeout costs nothing. Passing the token explicitly avoids putting a
+        // stale credential back on the shared client mid-flight.
+        do {
+            try await api.logout(token: token)
+        } catch {
+            // Nothing to recover: the credential is gone locally either way.
+        }
     }
 
     func updateServer(_ text: String) {

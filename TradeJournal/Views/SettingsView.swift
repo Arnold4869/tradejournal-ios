@@ -9,14 +9,29 @@ struct SettingsView: View {
     @Environment(\.theme) private var theme
 
     @State private var serverDraft: String = ""
-    @State private var confirmLogout = false
+
     @State private var notice: Notice?
     @State private var showUpdateSheet: UpdateInfo?
     @State private var keys: [APIKeyInfo] = []
     @State private var keysLoading = true
     @State private var keyError: String?
-    @State private var pendingRevoke: APIKeyInfo?
     @State private var revoking = false
+
+    /// SwiftUI honours only one .alert per view level, so signing out and
+    /// revoking a key share a single alert driven by this enum. Two separate
+    /// .alert modifiers meant one of them silently never fired.
+    private enum Confirm: Identifiable {
+        case logout
+        case revoke(APIKeyInfo)
+
+        var id: String {
+            switch self {
+            case .logout: return "logout"
+            case .revoke(let key): return "revoke-\(key.id)"
+            }
+        }
+    }
+    @State private var confirm: Confirm?
 
     private let gridColumns = [GridItem(.flexible(), spacing: 12),
                                GridItem(.flexible(), spacing: 12),
@@ -179,7 +194,7 @@ struct SettingsView: View {
 
                 TJSectionGroup {
                     Button(action: {
-                        confirmLogout = true
+                        confirm = .logout
                     }) {
                         Text("退出登录")
                     }
@@ -193,23 +208,27 @@ struct SettingsView: View {
                 }
                 loadKeys()
             }
-            .alert(isPresented: $confirmLogout) {
-                Alert(title: Text("退出登录？"),
-                      message: Text("令牌会从本机删除，下次需要重新输入口令。"),
-                      primaryButton: .destructive(Text("退出")) {
-                          Task {
-                              await session.logout()
-                          }
-                      },
-                      secondaryButton: .cancel(Text("取消")))
-            }
-            .alert(item: $pendingRevoke) { key in
-                Alert(title: Text("吊销这把密钥？"),
-                      message: Text("用「\(key.label.isEmpty ? "未命名" : key.label)」登录的设备会立刻退出，需要重新输入口令。"),
-                      primaryButton: .destructive(Text("吊销")) {
-                          performRevoke(key)
-                      },
-                      secondaryButton: .cancel(Text("取消")))
+            .alert(item: $confirm) { action in
+                switch action {
+                case .logout:
+                    return Alert(
+                        title: Text("退出登录？"),
+                        message: Text(session.prefersLongLived
+                                      ? "这把长期密钥会从本机删除并在服务器上吊销，下次需要重新输入口令。"
+                                      : "令牌会从本机删除，下次需要重新输入口令。"),
+                        primaryButton: .destructive(Text("退出")) {
+                            Task { await session.logout() }
+                        },
+                        secondaryButton: .cancel(Text("取消")))
+                case .revoke(let key):
+                    return Alert(
+                        title: Text("吊销这把密钥？"),
+                        message: Text("用「\(key.label.isEmpty ? "未命名" : key.label)」登录的设备会立刻退出，需要重新输入口令。"),
+                        primaryButton: .destructive(Text("吊销")) {
+                            performRevoke(key)
+                        },
+                        secondaryButton: .cancel(Text("取消")))
+                }
             }
             .sheet(item: $showUpdateSheet) { info in
                 UpdatePromptView(info: info,
@@ -365,7 +384,7 @@ struct SettingsView: View {
     /// Revoking is how a lost or sold phone gets cut off, so the prompt says
     /// plainly what happens rather than asking a generic "are you sure".
     private func revoke(_ key: APIKeyInfo) {
-        pendingRevoke = key
+        confirm = .revoke(key)
     }
 
     private func performRevoke(_ key: APIKeyInfo) {

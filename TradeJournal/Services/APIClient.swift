@@ -129,8 +129,14 @@ final class APIClient {
         return try await get("/api/v1/me", as: OkResponse.self)
     }
 
-    func logout() async throws {
-        let request = try makeRequest(method: "POST", path: "/api/v1/logout", query: [])
+    /// Revokes the credential server-side. `token` is passed explicitly because
+    /// SessionStore clears its own copy before this runs, so the shared client
+    /// no longer has one by then.
+    func logout(token: String? = nil) async throws {
+        var request = try makeRequest(method: "POST", path: "/api/v1/logout", query: [])
+        if let token = token {
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
         _ = try await perform(request, as: OkResponse.self)
     }
 
