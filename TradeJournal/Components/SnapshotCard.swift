@@ -64,8 +64,8 @@ struct SnapshotCard: View {
 
     private func frozenBody(_ snap: PlanSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !plan.snapshotAt.isEmpty {
-                Text("锁定于 \(TJFormat.dateTime(plan.snapshotAt))，此后编辑不会改变这份原文")
+            if let snapshotAt = plan.snapshotAt, !snapshotAt.isEmpty {
+                Text("锁定于 \(TJFormat.dateTime(snapshotAt))，此后编辑不会改变这份原文")
                     .font(.system(size: 11))
                     .foregroundColor(theme.snapInk2)
             }

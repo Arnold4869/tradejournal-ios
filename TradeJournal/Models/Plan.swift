@@ -7,15 +7,18 @@ import Foundation
 // of a decode failure for the whole list.
 
 extension KeyedDecodingContainer {
+    /// `decodeIfPresent` already returns an Optional, so `try?` would wrap it a
+    /// second time and the conditional binding below would fail to compile.
+    /// Decode into a plain optional instead and treat any throw as "absent".
     func tjValue<T: Decodable>(_ type: T.Type, _ key: Key, _ fallback: T) -> T {
-        if let value = try? decodeIfPresent(type, forKey: key), let value = value {
+        if let value = (try? decodeIfPresent(type, forKey: key)) ?? nil {
             return value
         }
         return fallback
     }
 
     func tjOptional<T: Decodable>(_ type: T.Type, _ key: Key) -> T? {
-        return try? decodeIfPresent(type, forKey: key)
+        return (try? decodeIfPresent(type, forKey: key)) ?? nil
     }
 }
 
