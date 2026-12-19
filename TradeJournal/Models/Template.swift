@@ -42,6 +42,10 @@ struct StrategyTemplate: Decodable, Identifiable, Equatable, Hashable {
     /// full, with a note field per item.
     var psychChecks: [CheckItem]
     var isBuiltin: Bool
+    /// Whether the server holds a factory snapshot this strategy can be reset
+    /// to. Older servers do not send the key at all, so a missing field means
+    /// "no default" and the edit screen simply offers no reset button.
+    var hasDefault: Bool
 
     var kindLabel: String { return StrategyKind.label(for: kind) }
 
@@ -56,6 +60,7 @@ struct StrategyTemplate: Decodable, Identifiable, Equatable, Hashable {
         self.stopRules = c.tjValue([String].self, .stopRules, [])
         self.psychChecks = c.tjValue([CheckItem].self, .psychChecks, [])
         self.isBuiltin = c.tjValue(Bool.self, .isBuiltin, false)
+        self.hasDefault = c.tjValue(Bool.self, .hasDefault, false)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -68,6 +73,7 @@ struct StrategyTemplate: Decodable, Identifiable, Equatable, Hashable {
         case stopRules = "stop_rules"
         case psychChecks = "psych_checks"
         case isBuiltin = "is_builtin"
+        case hasDefault = "has_default"
     }
 }
 

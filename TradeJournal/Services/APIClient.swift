@@ -302,6 +302,15 @@ final class APIClient {
         return r.template
     }
 
+    /// Restores a strategy to its factory snapshot. The server answers with the
+    /// full reset template, so the form can be rebuilt without a second fetch.
+    /// No body: like duplicate's name, there is nothing to send.
+    func resetTemplate(id: Int) async throws -> StrategyTemplate {
+        let r = try await send("POST", "/api/v1/templates/\(id)/reset",
+                               body: EmptyBody(), as: TemplateEnvelope.self)
+        return r.template
+    }
+
     func stats() async throws -> Stats {
         return try await get("/api/v1/stats", as: Stats.self)
     }
