@@ -1,0 +1,394 @@
+import Foundation
+
+// MARK: - Errors
+
+enum APIError: LocalizedError {
+    case badURL
+    case offline(String)
+    case server(status: Int, message: String)
+    case unauthorized(String)
+    case decoding(String)
+    case encoding(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .badURL:
+            return "服务器地址不正确"
+        case .offline(let message):
+            return message
+        case .server(_, let message):
+            return message
+        case .unauthorized(let message):
+            return message
+        case .decoding(let detail):
+            return "数据解析失败：\(detail)"
+        case .encoding(let detail):
+            return "请求构造失败：\(detail)"
+        }
+    }
+
+    /// True when the session is gone and the user must sign in again.
+    var isUnauthorized: Bool {
+        if case .unauthorized = self { return true }
+        return false
+    }
+}
+
+struct OkResponse: Decodable {
+    var ok: Bool
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.ok = c.tjValue(Bool.self, .ok, true)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok = "ok"
+    }
+}
+
+struct LoginResponse: Decodable {
+    var token: String
+    var expiresAt: String
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.token = c.tjValue(String.self, .token, "")
+        self.expiresAt = c.tjValue(String.self, .expiresAt, "")
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case token = "token"
+        case expiresAt = "expires_at"
+    }
+}
+
+struct ErrorEnvelope: Decodable {
+    var error: String
+
+    private enum CodingKeys: String, CodingKey {
+        case error = "error"
+    }
+}
+
+/// Marker body for endpoints that take no JSON payload but still want a POST.
+struct EmptyBody: Encodable {}
+
+// MARK: - Client
+
+/// All HTTP traffic to the journal server. One instance lives in SessionStore,
+/// so the token and base URL are updated in exactly one place.
+final class APIClient {
+    /// e.g. http://192.168.1.28:4900 (no trailing slash, no /api/v1)
+    var baseURL: URL?
+    var token: String?
+
+    /// Called whenever the server answers 401, so the app can drop the session.
+    var onUnauthorized: (() -> Void)?
+
+    private let urlSession: URLSession
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+
+    init() {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 40
+        config.httpAdditionalHeaders = ["Accept": "application/json"]
+        self.urlSession = URLSession(configuration: config)
+    }
+
+    // MARK: Requests
+
+    func login(server: URL, password: String) async throws -> LoginResponse {
+        var request = try makeRequest(base: server, method: "POST", path: "/api/v1/login", query: [])
+        request.httpBody = try encode(LoginPayload(password: password))
+        return try await perform(request, as: LoginResponse.self)
+    }
+
+    func me() async throws -> OkResponse {
+        return try await get("/api/v1/me", as: OkResponse.self)
+    }
+
+    func logout() async throws {
+        let request = try makeRequest(method: "POST", path: "/api/v1/logout", query: [])
+        _ = try await perform(request, as: OkResponse.self)
+    }
+
+    func dashboard() async throws -> Dashboard {
+        return try await get("/api/v1/dashboard", as: Dashboard.self)
+    }
+
+    func plans(status: String? = nil, market: String? = nil, symbol: String? = nil,
+               strategyID: Int? = nil, limit: Int? = nil) async throws -> [Plan] {
+        var query: [URLQueryItem] = []
+        if let status = status, !status.isEmpty { query.append(URLQueryItem(name: "status", value: status)) }
+        if let market = market, !market.isEmpty { query.append(URLQueryItem(name: "market", value: market)) }
+        if let symbol = symbol, !symbol.isEmpty { query.append(URLQueryItem(name: "symbol", value: symbol)) }
+        if let strategyID = strategyID { query.append(URLQueryItem(name: "strategy_id", value: String(strategyID))) }
+        if let limit = limit { query.append(URLQueryItem(name: "limit", value: String(limit))) }
+        let response = try await get("/api/v1/plans", query: query, as: PlanListResponse.self)
+        return response.plans
+    }
+
+    func plan(id: Int) async throws -> Plan {
+        return try await get("/api/v1/plans/\(id)", as: Plan.self)
+    }
+
+    func createPlan(_ body: PlanBody) async throws -> Plan {
+        return try await send("POST", "/api/v1/plans", body: body, as: Plan.self)
+    }
+
+    func updatePlan(id: Int, body: PlanPatchBody) async throws -> Plan {
+        return try await send("PATCH", "/api/v1/plans/\(id)", body: body, as: Plan.self)
+    }
+
+    func deletePlan(id: Int) async throws {
+        let request = try makeRequest(method: "DELETE", path: "/api/v1/plans/\(id)", query: [])
+        _ = try await perform(request, as: OkResponse.self)
+    }
+
+    func setPlanStatus(id: Int, status: String) async throws -> Plan {
+        return try await send("POST", "/api/v1/plans/\(id)/status", body: StatusBody(status: status), as: Plan.self)
+    }
+
+    func addTrade(planID: Int, body: TradeBody) async throws -> Plan {
+        return try await send("POST", "/api/v1/plans/\(planID)/trades", body: body, as: Plan.self)
+    }
+
+    func deleteTrade(planID: Int, tradeID: Int) async throws -> Plan {
+        let request = try makeRequest(method: "DELETE", path: "/api/v1/plans/\(planID)/trades/\(tradeID)", query: [])
+        return try await perform(request, as: Plan.self)
+    }
+
+    func saveReview(planID: Int, body: ReviewBody) async throws -> Plan {
+        return try await send("PUT", "/api/v1/plans/\(planID)/review", body: body, as: Plan.self)
+    }
+
+    func review(planID: Int) async throws -> Review? {
+        let data = try await rawData(method: "GET", path: "/api/v1/plans/\(planID)/review", query: [], body: nil)
+        let trimmed = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty || trimmed == "null" {
+            return nil
+        }
+        do {
+            return try decoder.decode(Review.self, from: data)
+        } catch {
+            throw APIError.decoding("review")
+        }
+    }
+
+    func reviews(limit: Int = 50) async throws -> [ReviewRow] {
+        let response = try await get("/api/v1/reviews",
+                                     query: [URLQueryItem(name: "limit", value: String(limit))],
+                                     as: ReviewListResponse.self)
+        return response.reviews
+    }
+
+    func watches(status: String? = nil, market: String? = nil) async throws -> [Watch] {
+        var query: [URLQueryItem] = []
+        if let status = status, !status.isEmpty { query.append(URLQueryItem(name: "status", value: status)) }
+        if let market = market, !market.isEmpty { query.append(URLQueryItem(name: "market", value: market)) }
+        let response = try await get("/api/v1/watches", query: query, as: WatchListResponse.self)
+        return response.watches
+    }
+
+    func watch(id: Int) async throws -> Watch {
+        return try await get("/api/v1/watches/\(id)", as: Watch.self)
+    }
+
+    func createWatch(_ body: WatchBody) async throws -> Watch {
+        return try await send("POST", "/api/v1/watches", body: body, as: Watch.self)
+    }
+
+    func updateWatch(id: Int, body: WatchBody) async throws -> Watch {
+        return try await send("PATCH", "/api/v1/watches/\(id)", body: body, as: Watch.self)
+    }
+
+    func deleteWatch(id: Int) async throws {
+        let request = try makeRequest(method: "DELETE", path: "/api/v1/watches/\(id)", query: [])
+        _ = try await perform(request, as: OkResponse.self)
+    }
+
+    func dropWatch(id: Int, reason: String) async throws -> Watch {
+        return try await send("POST", "/api/v1/watches/\(id)/drop", body: DropBody(reason: reason), as: Watch.self)
+    }
+
+    func restoreWatch(id: Int) async throws -> Watch {
+        return try await send("POST", "/api/v1/watches/\(id)/restore", body: EmptyBody(), as: Watch.self)
+    }
+
+    func addWatchLog(id: Int, body: WatchLogBody) async throws -> Watch {
+        return try await send("POST", "/api/v1/watches/\(id)/logs", body: body, as: Watch.self)
+    }
+
+    func convertWatch(id: Int, body: PlanBody) async throws -> Plan {
+        return try await send("POST", "/api/v1/watches/\(id)/convert", body: body, as: Plan.self)
+    }
+
+    func templates() async throws -> TemplateListResponse {
+        return try await get("/api/v1/templates", as: TemplateListResponse.self)
+    }
+
+    func stats() async throws -> Stats {
+        return try await get("/api/v1/stats", as: Stats.self)
+    }
+
+    // MARK: Plumbing
+
+    private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as: T.Type) async throws -> T {
+        let request = try makeRequest(method: "GET", path: path, query: query)
+        return try await perform(request, as: T.self)
+    }
+
+    private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String,
+                                                  body: B, as: T.Type) async throws -> T {
+        var request = try makeRequest(method: method, path: path, query: [])
+        request.httpBody = try encode(body)
+        return try await perform(request, as: T.self)
+    }
+
+    private func makeRequest(base: URL? = nil, method: String, path: String,
+                             query: [URLQueryItem]) throws -> URLRequest {
+        guard let root = base ?? baseURL,
+              var components = URLComponents(url: root, resolvingAgainstBaseURL: false) else {
+            throw APIError.badURL
+        }
+        // Keep any path the base URL already carries (reverse-proxy prefix) and
+        // only append the API path, then the query items.
+        var prefix = components.path
+        while prefix.hasSuffix("/") {
+            prefix.removeLast()
+        }
+        let suffix = path.hasPrefix("/") ? path : "/" + path
+        components.path = prefix + suffix
+        components.queryItems = query.isEmpty ? nil : query
+        guard let url = components.url else {
+            throw APIError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = token, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    private func rawData(method: String, path: String, query: [URLQueryItem],
+                         body: Data?) async throws -> Data {
+        var request = try makeRequest(method: method, path: path, query: query)
+        if let body = body {
+            request.httpBody = body
+        }
+        do {
+            let (data, response) = try await urlSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw APIError.offline("服务器返回了无法识别的响应")
+            }
+            try validate(http: http, data: data)
+            return data
+        } catch let error as APIError {
+            throw error
+        } catch let error as URLError {
+            throw APIError.offline(Self.message(for: error))
+        } catch {
+            throw APIError.offline(error.localizedDescription)
+        }
+    }
+
+    private func perform<T: Decodable>(_ request: URLRequest, as: T.Type) async throws -> T {
+        let data: Data
+        do {
+            let (responseData, response) = try await urlSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw APIError.offline("服务器返回了无法识别的响应")
+            }
+            try validate(http: http, data: responseData)
+            data = responseData
+        } catch let error as APIError {
+            throw error
+        } catch let error as URLError {
+            throw APIError.offline(Self.message(for: error))
+        } catch {
+            throw APIError.offline(error.localizedDescription)
+        }
+
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw APIError.decoding("响应格式与预期不符（\(T.self)）")
+        }
+    }
+
+    private func validate(http: HTTPURLResponse, data: Data) throws {
+        let status = http.statusCode
+        if (200..<300).contains(status) {
+            return
+        }
+        let message = Self.serverMessage(from: data) ?? Self.statusMessage(status)
+        if status == 401 {
+            if let handler = onUnauthorized {
+                DispatchQueue.main.async {
+                    handler()
+                }
+            }
+            throw APIError.unauthorized(message)
+        }
+        throw APIError.server(status: status, message: message)
+    }
+
+    private func encode<B: Encodable>(_ body: B) throws -> Data {
+        do {
+            return try encoder.encode(body)
+        } catch {
+            throw APIError.encoding(error.localizedDescription)
+        }
+    }
+
+    /// Pulls the server's Chinese `{"error": "..."}` message out of a failure.
+    static func serverMessage(from data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        if let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data),
+           !envelope.error.isEmpty {
+            return envelope.error
+        }
+        return nil
+    }
+
+    static func statusMessage(_ status: Int) -> String {
+        switch status {
+        case 400: return "请求参数不正确"
+        case 401: return "登录已过期，请重新登录"
+        case 403: return "没有权限"
+        case 404: return "记录不存在"
+        case 405: return "服务器不支持该操作"
+        case 429: return "尝试次数过多，请稍后再试"
+        case 500...599: return "服务器内部错误（\(status)）"
+        default: return "请求失败（HTTP \(status)）"
+        }
+    }
+
+    static func message(for error: URLError) -> String {
+        switch error.code {
+        case .notConnectedToInternet:
+            return "没有网络连接"
+        case .cannotFindHost, .dnsLookupFailed:
+            return "找不到服务器，请检查地址"
+        case .cannotConnectToHost:
+            return "无法连接服务器，请确认服务已启动、地址和端口正确"
+        case .timedOut:
+            return "连接超时，请检查网络"
+        case .networkConnectionLost:
+            return "网络连接中断"
+        case .appTransportSecurityRequiresSecureConnection:
+            return "系统拒绝了明文 HTTP 连接"
+        default:
+            return "网络错误：\(error.localizedDescription)"
+        }
+    }
+}
+
+private struct LoginPayload: Encodable {
+    var password: String
+}

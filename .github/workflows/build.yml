@@ -1,0 +1,76 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Same Xcode as the Launcher project: one toolchain to keep working.
+      # This app targets iOS 16 and does not use Liquid Glass APIs.
+      - name: Select Xcode 26.3
+        run: |
+          ls /Applications | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Compute version
+        id: ver
+        run: |
+          # VERSION holds "MAJOR.MINOR.PATCH". MAJOR/MINOR are bumped by hand
+          # when shipping a feature; the build number is the workflow run.
+          VER=$(cat VERSION | tr -d '[:space:]')
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "VERSION file invalid: '$VER'"; exit 1
+          fi
+          echo "marketing=${VER}" >> $GITHUB_OUTPUT
+          echo "build=${GITHUB_RUN_NUMBER}" >> $GITHUB_OUTPUT
+          echo "Version: ${VER} (build ${GITHUB_RUN_NUMBER})"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned IPA
+        run: |
+          set -euo pipefail
+          xcodebuild -project TradeJournal.xcodeproj \
+            -scheme TradeJournal \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+          mkdir -p Payload
+          cp -r "build/Build/Products/Release-iphoneos/TradeJournal.app" Payload/
+
+          # xcodegen writes a literal plist, so stamp the version directly.
+          VER=${{ steps.ver.outputs.marketing }}
+          BUILD=${{ steps.ver.outputs.build }}
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VER" Payload/TradeJournal.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" Payload/TradeJournal.app/Info.plist
+          echo "Packed version: $VER ($BUILD)"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Payload/TradeJournal.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/TradeJournal.app/Info.plist
+
+          zip -qr TradeJournal-unsigned.ipa Payload
+          mkdir -p output
+          # Fixed filename so the release asset URL never changes.
+          mv TradeJournal-unsigned.ipa output/TradeJournal-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradeJournal-unsigned-ipa
+          path: output/*.ipa

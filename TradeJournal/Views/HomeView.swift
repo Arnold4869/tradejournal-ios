@@ -1,0 +1,323 @@
+import SwiftUI
+
+struct HomeView: View {
+    @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var router: TabRouter
+    @Environment(\.theme) private var theme
+
+    @State private var dashboard: Dashboard?
+    @State private var reviews: [ReviewRow] = []
+    @State private var state: LoadState = .loading
+
+    var body: some View {
+        NavigationView {
+            PageScroll {
+                switch state {
+                case .loading:
+                    LoadingCards(count: 3, height: 110)
+                case .failed(let message):
+                    ErrorBanner(message: message, retry: {
+                        reload()
+                    })
+                case .loaded:
+                    if let dashboard = dashboard {
+                        loadedBody(dashboard)
+                    }
+                }
+            }
+            .navigationBarTitle("交易日志", displayMode: .large)
+            .refreshable {
+                await load()
+            }
+            .onAppear {
+                if dashboard == nil {
+                    reload()
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    @ViewBuilder
+    private func loadedBody(_ dashboard: Dashboard) -> some View {
+        TJSectionGroup {
+            MonthKPI(count: dashboard.monthCount,
+                     wins: dashboard.monthWins,
+                     winRate: dashboard.monthWinRate,
+                     avgR: dashboard.monthAvgR,
+                     pnl: dashboard.monthPnL)
+        }
+
+        if dashboard.pendingCount > 0 {
+            TJSectionGroup {
+                pendingCard(dashboard)
+            }
+        }
+
+        TJSection(SectionHeader(1, "持仓中", subtitle: "\(dashboard.positionCount) 笔在建仓")) {
+            if dashboard.activePlans.isEmpty {
+                EmptyStateView(icon: "tray",
+                               title: "还没有进行中的计划",
+                               message: "立项后在这里跟进进场、加减仓和平仓。",
+                               actionTitle: "去计划列表",
+                               action: { router.selected = .plans })
+            } else {
+                ForEach(dashboard.activePlans) { plan in
+                    NavigationLink(destination: PlanDetailView(planID: plan.id)) {
+                        PlanRow(plan: plan)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+        }
+
+        TJSection(SectionHeader(2, "关注中", subtitle: "\(dashboard.openWatch) 只在等触发条件")) {
+            if dashboard.watchTodos.isEmpty {
+                EmptyStateView(icon: "eye",
+                               title: "没有在关注的标的",
+                               message: "把想等的机会记下来，到点再决定要不要立项。",
+                               actionTitle: "去关注",
+                               action: { router.selected = .watches })
+            } else {
+                ForEach(sortedWatches(dashboard.watchTodos)) { watch in
+                    NavigationLink(destination: WatchDetailView(watchID: watch.id)) {
+                        WatchRow(watch: watch)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+        }
+
+        TJSection(SectionHeader(3, "最近复盘", subtitle: "\(dashboard.monthCount) 笔本月已实现")) {
+            if reviews.isEmpty {
+                EmptyStateView(icon: "text.book.closed",
+                               title: "还没有复盘记录",
+                               message: "平仓后写下执行偏差和教训，下次立项才有参照。",
+                               actionTitle: "去写复盘",
+                               action: { router.selected = .plans })
+            } else {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(Array(reviews.prefix(3).enumerated()), id: \.offset) { pair in
+                            if pair.offset > 0 {
+                                Hairline()
+                            }
+                            ReviewSummaryRow(row: pair.element)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func pendingCard(_ dashboard: Dashboard) -> some View {
+        FloatingCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(theme.up)
+                        .frame(width: 7, height: 7)
+                    Text("有 \(dashboard.pendingCount) 笔已平仓待复盘")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(theme.ink)
+                    Spacer(minLength: 0)
+                }
+                Text("趁记忆还清楚，把当时的判断和实际执行写下来。")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.ink2)
+                Button(action: {
+                    router.selected = .plans
+                }) {
+                    Text("去复盘")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+    }
+
+    private func sortedWatches(_ watches: [Watch]) -> [Watch] {
+        return watches.sorted { lhs, rhs in
+            if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    private func reload() {
+        state = .loading
+        Task {
+            await load()
+        }
+    }
+
+    private func load() async {
+        do {
+            async let dashboardTask = session.api.dashboard()
+            async let reviewsTask = session.api.reviews(limit: 3)
+            let loadedDashboard = try await dashboardTask
+            let loadedReviews = try await reviewsTask
+            await MainActor.run {
+                dashboard = loadedDashboard
+                reviews = loadedReviews
+                state = .loaded
+            }
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            await MainActor.run {
+                state = .failed(message)
+            }
+        }
+    }
+}
+
+// MARK: - Rows
+
+struct PlanRow: View {
+    @Environment(\.theme) private var theme
+
+    var plan: Plan
+
+    var body: some View {
+        FloatingCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(plan.symbol)
+                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.ink)
+                    Text(plan.name)
+                        .font(.system(size: 13))
+                        .foregroundColor(theme.ink2)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    StatusPill(status: plan.status)
+                }
+
+                HStack(alignment: .top, spacing: 8) {
+                    MetricCell("加权成本",
+                               plan.pnl.hasTrades ? TJFormat.price(plan.pnl.avgCost) : "—")
+                    MetricCell("已实现",
+                               plan.pnl.hasTrades ? TJFormat.signedMoney(plan.pnl.realized) : "—",
+                               color: plan.pnl.hasTrades ? theme.pnlColor(plan.pnl.realized) : theme.ink3)
+                    MetricCell("R",
+                               plan.pnl.hasR ? TJFormat.r(plan.pnl.rMultiple) : "—",
+                               color: plan.pnl.hasR ? theme.pnlColor(plan.pnl.rMultiple) : theme.ink3)
+                }
+
+                HStack(spacing: 6) {
+                    Text(plan.directionLabel)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.ink3)
+                    Text("·")
+                        .foregroundColor(theme.ink3)
+                    Text(plan.timeframe.isEmpty ? "—" : plan.timeframe)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.ink3)
+                    Text("·")
+                        .foregroundColor(theme.ink3)
+                    Text(plan.strategyName.isEmpty ? "无策略" : plan.strategyName)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.ink3)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if !plan.planSnapshot.isEmpty {
+                        Text("已冻结")
+                            .font(.system(size: 10))
+                            .foregroundColor(theme.ink3)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct WatchRow: View {
+    @Environment(\.theme) private var theme
+
+    var watch: Watch
+
+    var body: some View {
+        FloatingCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(watch.symbol)
+                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.ink)
+                    Text(watch.name)
+                        .font(.system(size: 13))
+                        .foregroundColor(theme.ink2)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if watch.priority > 0 {
+                        Pill("\(watch.priorityLabel) · \(watch.priority)", tint: priorityColor(watch.priority))
+                    }
+                }
+                if !watch.triggerCondition.isEmpty {
+                    Text(watch.triggerCondition)
+                        .font(.system(size: 13))
+                        .foregroundColor(theme.ink)
+                        .lineLimit(2)
+                }
+                HStack(spacing: 10) {
+                    Text("区间 \(watch.rangeText)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(theme.ink3)
+                    Text("观察 \(watch.watchingDays) 天")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(theme.ink3)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private func priorityColor(_ priority: Int) -> Color {
+        switch priority {
+        case 3: return theme.up
+        case 2: return theme.accent
+        default: return theme.ink2
+        }
+    }
+}
+
+struct ReviewSummaryRow: View {
+    @Environment(\.theme) private var theme
+
+    var row: ReviewRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(row.symbol)
+                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                    .foregroundColor(theme.ink)
+                Text(row.name)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.ink2)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(row.resultLabel)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(theme.resultColor(row.result))
+            }
+            HStack(spacing: 8) {
+                Text(TJFormat.day(row.reviewedAt))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(theme.ink3)
+                Text(row.followedLabel)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.ink3)
+                Spacer(minLength: 0)
+                if let pnl = row.pnl {
+                    Text(TJFormat.signedMoney(pnl))
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(theme.pnlColor(pnl))
+                }
+            }
+            if !row.lesson.isEmpty {
+                Text(row.lesson)
+                    .font(.system(size: 12, design: .serif))
+                    .foregroundColor(theme.ink2)
+                    .lineLimit(2)
+            }
+        }
+    }
+}

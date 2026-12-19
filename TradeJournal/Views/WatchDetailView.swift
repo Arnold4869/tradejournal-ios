@@ -1,0 +1,379 @@
+import SwiftUI
+
+/// Watch detail: observation-log timeline, add-log sheet, convert-to-plan and
+/// drop / restore actions.
+struct WatchDetailView: View {
+    @EnvironmentObject private var session: SessionStore
+    @Environment(\.theme) private var theme
+    @Environment(\.presentationMode) private var presentationMode
+
+    var watchID: Int
+
+    @State private var watch: Watch?
+    @State private var state: LoadState = .loading
+    @State private var notice: Notice?
+    @State private var showLog = false
+    @State private var showConvert = false
+    @State private var pendingAlert: WatchAlert?
+    @State private var busy = false
+
+    var body: some View {
+        PageScroll {
+            switch state {
+            case .loading:
+                LoadingCards(count: 2, height: 130)
+            case .failed(let message):
+                ErrorBanner(message: message, retry: {
+                    reload()
+                })
+            case .loaded:
+                if let watch = watch {
+                    loadedBody(watch)
+                }
+            }
+        }
+        .navigationBarTitle(watch?.symbol ?? "关注", displayMode: .inline)
+        .background(theme.ground.ignoresSafeArea())
+        .refreshable {
+            await load()
+        }
+        .onAppear {
+            if watch == nil {
+                reload()
+            }
+        }
+        .sheet(isPresented: $showLog, onDismiss: {
+            reload()
+        }) {
+            if let watch = watch {
+                WatchLogEntryView(watchID: watch.id)
+                    .environmentObject(session)
+            }
+        }
+        .sheet(isPresented: $showConvert, onDismiss: {
+            reload()
+        }) {
+            if let watch = watch {
+                PlanEditView(mode: .convert(watch))
+                    .environmentObject(session)
+            }
+        }
+        .alert(item: $pendingAlert) { alert in
+            alert.build(watch: watch,
+                        onDrop: { reason in drop(reason) },
+                        onRestore: { restore() },
+                        onDelete: { deleteWatch() })
+        }
+    }
+
+    @ViewBuilder
+    private func loadedBody(_ watch: Watch) -> some View {
+        TJSectionGroup {
+            FloatingCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(watch.symbol)
+                            .font(.system(size: 25, weight: .semibold, design: .monospaced))
+                            .foregroundColor(theme.ink)
+                        Text(watch.name)
+                            .font(.system(size: 16))
+                            .foregroundColor(theme.ink2)
+                        Spacer(minLength: 4)
+                        Pill(watch.statusLabel,
+                             tint: watch.status == "dropped" ? theme.ink3 : theme.accent)
+                    }
+                    HStack(spacing: 6) {
+                        Pill(watch.directionLabel, tint: watch.direction == "long" ? theme.up : theme.down)
+                        Pill(watch.marketLabel, tint: theme.ink2)
+                        if watch.priority > 0 {
+                            Pill("\(watch.priorityLabel) · \(watch.priority)", tint: theme.up)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Hairline()
+                    HStack(alignment: .top, spacing: 8) {
+                        MetricCell("观察区间", watch.rangeText, color: theme.ink)
+                        MetricCell("已观察", "\(watch.watchingDays) 天", color: theme.ink)
+                        MetricCell("日志", "\(watch.logs.count) 条", color: theme.ink)
+                    }
+                }
+            }
+        }
+
+        if let notice = notice {
+            TJSectionGroup {
+                InlineNotice(notice.message, isError: notice.isError)
+                    .padding(.horizontal, 4)
+            }
+        }
+
+        TJSection(SectionHeader(1, "关注理由")) {
+            FloatingCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(watch.thesis.isEmpty ? "未填写" : watch.thesis)
+                        .font(.system(size: 13, design: .serif))
+                        .foregroundColor(watch.thesis.isEmpty ? theme.ink3 : theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !watch.triggerCondition.isEmpty {
+                        Text("触发条件")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                        Text(watch.triggerCondition)
+                            .font(.system(size: 13))
+                            .foregroundColor(theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !watch.notes.isEmpty {
+                        Text("备注")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                        Text(watch.notes)
+                            .font(.system(size: 12, design: .serif))
+                            .foregroundColor(theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if watch.status == "dropped" && !watch.droppedReason.isEmpty {
+                        Text("作废原因")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                        Text(watch.droppedReason)
+                            .font(.system(size: 12, design: .serif))
+                            .foregroundColor(theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+
+        TJSection(SectionHeader(2, "观察日志", subtitle: "\(watch.logs.count) 条")) {
+            FloatingCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    if watch.logs.isEmpty {
+                        Text("还没有记录。每天或每次看盘后记一笔，回看时才知道当时是怎么判断的。")
+                            .font(.system(size: 12))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        ForEach(Array(sortedLogs(watch.logs).enumerated()), id: \.offset) { pair in
+                            if pair.offset > 0 {
+                                Hairline()
+                            }
+                            logRow(pair.element)
+                        }
+                    }
+                    if watch.status != "dropped" {
+                        Button(action: {
+                            showLog = true
+                        }) {
+                            Text("＋ 加日志")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+            }
+        }
+
+        TJSection(SectionHeader(3, "下一步")) {
+            FloatingCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let planID = watch.planID {
+                        NavigationLink(destination: PlanDetailView(planID: planID)) {
+                            Text("查看已生成的计划")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    } else if watch.status == "watching" {
+                        Button(action: {
+                            showConvert = true
+                        }) {
+                            Text("转为计划")
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+
+                    if watch.status == "dropped" {
+                        Button(action: {
+                            pendingAlert = .restore
+                        }) {
+                            Text("恢复关注")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(busy)
+                    } else if watch.planID == nil {
+                        Button(action: {
+                            pendingAlert = .drop
+                        }) {
+                            Text("作废关注")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(busy)
+                    }
+
+                    Button(action: {
+                        pendingAlert = .delete
+                    }) {
+                        Text("删除关注")
+                    }
+                    .buttonStyle(DestructiveButtonStyle())
+                    .disabled(busy)
+                }
+            }
+        }
+    }
+
+    private func logRow(_ log: WatchLog) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(log.date)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundColor(theme.ink)
+                if let price = log.price {
+                    Text(TJFormat.price(price))
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(theme.ink2)
+                }
+            }
+            .frame(width: 86, alignment: .leading)
+
+            Text(log.note.isEmpty ? "（无备注）" : log.note)
+                .font(.system(size: 12, design: .serif))
+                .foregroundColor(log.note.isEmpty ? theme.ink3 : theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func sortedLogs(_ logs: [WatchLog]) -> [WatchLog] {
+        return logs.sorted { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date > rhs.date }
+            return lhs.id > rhs.id
+        }
+    }
+
+    private func reload() {
+        Task {
+            await load()
+        }
+    }
+
+    private func load() async {
+        do {
+            let loaded = try await session.api.watch(id: watchID)
+            await MainActor.run {
+                watch = loaded
+                state = .loaded
+            }
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            await MainActor.run {
+                if watch == nil {
+                    state = .failed(message)
+                } else {
+                    notice = .error(message)
+                }
+            }
+        }
+    }
+
+    private func drop(_ reason: String) {
+        busy = true
+        Task {
+            do {
+                let updated = try await session.api.dropWatch(id: watchID, reason: reason)
+                await MainActor.run {
+                    watch = updated
+                    busy = false
+                    notice = .info("已作废")
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    busy = false
+                    notice = .error(message)
+                }
+            }
+        }
+    }
+
+    private func restore() {
+        busy = true
+        Task {
+            do {
+                let updated = try await session.api.restoreWatch(id: watchID)
+                await MainActor.run {
+                    watch = updated
+                    busy = false
+                    notice = .info("已恢复关注")
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    busy = false
+                    notice = .error(message)
+                }
+            }
+        }
+    }
+
+    private func deleteWatch() {
+        busy = true
+        Task {
+            do {
+                try await session.api.deleteWatch(id: watchID)
+                await MainActor.run {
+                    busy = false
+                    presentationMode.wrappedValue.dismiss()
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    busy = false
+                    notice = .error(message)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Confirmations
+
+enum WatchAlert: Identifiable {
+    case drop
+    case restore
+    case delete
+
+    var id: String {
+        switch self {
+        case .drop: return "drop"
+        case .restore: return "restore"
+        case .delete: return "delete"
+        }
+    }
+
+    func build(watch: Watch?,
+               onDrop: @escaping (String) -> Void,
+               onRestore: @escaping () -> Void,
+               onDelete: @escaping () -> Void) -> Alert {
+        switch self {
+        case .drop:
+            return Alert(title: Text("作废这条关注？"),
+                         message: Text("作废后不再出现在关注列表，但记录和日志会保留，可以随时恢复。"),
+                         primaryButton: .destructive(Text("作废"), action: {
+                             onDrop("手动作废")
+                         }),
+                         secondaryButton: .cancel(Text("取消")))
+        case .restore:
+            return Alert(title: Text("恢复关注？"),
+                         message: Text("恢复后会重新出现在关注列表里。"),
+                         primaryButton: .default(Text("恢复"), action: onRestore),
+                         secondaryButton: .cancel(Text("取消")))
+        case .delete:
+            let symbol = watch?.symbol ?? ""
+            let logs = watch?.logs.count ?? 0
+            return Alert(title: Text("删除关注 \(symbol)？"),
+                         message: Text("将连同 \(logs) 条观察日志一起删除，不可恢复。"),
+                         primaryButton: .destructive(Text("删除"), action: onDelete),
+                         secondaryButton: .cancel(Text("取消")))
+        }
+    }
+}

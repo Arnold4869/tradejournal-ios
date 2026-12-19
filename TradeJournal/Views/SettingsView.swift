@@ -1,0 +1,339 @@
+import SwiftUI
+
+/// Settings: server address, theme picker (2×3 grid + two colour pickers),
+/// about, manual update check, sign out.
+struct SettingsView: View {
+    @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var themeStore: ThemeStore
+    @EnvironmentObject private var updates: UpdateChecker
+    @Environment(\.theme) private var theme
+
+    @State private var serverDraft: String = ""
+    @State private var confirmLogout = false
+    @State private var notice: Notice?
+    @State private var showUpdateSheet: UpdateInfo?
+
+    private let gridColumns = [GridItem(.flexible(), spacing: 12),
+                               GridItem(.flexible(), spacing: 12),
+                               GridItem(.flexible(), spacing: 12)]
+
+    var body: some View {
+        NavigationView {
+            PageScroll {
+                TJSection(SectionHeader(1, "服务器")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            FormField("地址", placeholder: SessionStore.defaultServer, text: $serverDraft)
+                            HStack(spacing: 8) {
+                                Button(action: saveServer) {
+                                    Text("保存地址")
+                                }
+                                .buttonStyle(SecondaryButtonStyle())
+                                Button(action: {
+                                    serverDraft = SessionStore.defaultServer
+                                }) {
+                                    Text("恢复默认")
+                                }
+                                .buttonStyle(SecondaryButtonStyle())
+                            }
+                            Text("改地址后需要重新登录；令牌与地址绑定，不会自动迁移。")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let notice = notice {
+                                InlineNotice(notice.message, isError: notice.isError)
+                            }
+                        }
+                    }
+                }
+
+                TJSection(SectionHeader(2, "主题")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 14) {
+                            LazyVGrid(columns: gridColumns, spacing: 12) {
+                                ForEach(ThemeCatalog.all) { candidate in
+                                    themeCell(candidate)
+                                }
+                            }
+                            Hairline()
+                            ColorPicker("自定义底色", selection: Binding(
+                                get: { themeStore.customGround },
+                                set: { themeStore.customGround = $0 }), supportsOpacity: false)
+                            ColorPicker("自定义强调色", selection: Binding(
+                                get: { themeStore.customAccent },
+                                set: { themeStore.customAccent = $0 }), supportsOpacity: false)
+                            if themeStore.hasCustomColors {
+                                Button(action: {
+                                    themeStore.resetCustomColors()
+                                }) {
+                                    Text("恢复预设配色")
+                                }
+                                .buttonStyle(SecondaryButtonStyle())
+                            }
+                        }
+                    }
+                }
+
+                TJSection(SectionHeader(3, "版本")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("当前版本")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(theme.ink2)
+                                Spacer()
+                                NumText(updates.currentVersionText, size: 14, weight: .medium)
+                            }
+                            updateStatusRow
+                            Button(action: {
+                                Task {
+                                    await updates.checkNow()
+                                    if case .available(let info) = updates.status {
+                                        showUpdateSheet = info
+                                    }
+                                }
+                            }) {
+                                HStack(spacing: 8) {
+                                    if case .checking = updates.status {
+                                        ProgressView()
+                                            .progressViewStyle(CircularProgressViewStyle(tint: theme.accent))
+                                    }
+                                    Text("检查更新")
+                                }
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
+                    }
+                }
+
+                TJSection(SectionHeader(4, "关于")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("交易日志")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(theme.ink)
+                            Text("立项时冻结计划原文，平仓后对照「当时的我」。所有盈亏与 R 由服务端按实际成交计算。")
+                                .font(.system(size: 12, design: .serif))
+                                .foregroundColor(theme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("数据只存在你自己的服务器上。")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                        }
+                    }
+                }
+
+                TJSectionGroup {
+                    Button(action: {
+                        confirmLogout = true
+                    }) {
+                        Text("退出登录")
+                    }
+                    .buttonStyle(DestructiveButtonStyle())
+                }
+            }
+            .navigationBarTitle("设置", displayMode: .large)
+            .onAppear {
+                if serverDraft.isEmpty {
+                    serverDraft = session.serverText
+                }
+            }
+            .alert(isPresented: $confirmLogout) {
+                Alert(title: Text("退出登录？"),
+                      message: Text("令牌会从本机删除，下次需要重新输入口令。"),
+                      primaryButton: .destructive(Text("退出")) {
+                          Task {
+                              await session.logout()
+                          }
+                      },
+                      secondaryButton: .cancel(Text("取消")))
+            }
+            .sheet(item: $showUpdateSheet) { info in
+                UpdatePromptView(info: info) {
+                    showUpdateSheet = nil
+                    updates.markUpdateSeen()
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    @ViewBuilder
+    private var updateStatusRow: some View {
+        switch updates.status {
+        case .idle:
+            HStack(spacing: 8) {
+                Text("未检查")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.ink3)
+                Spacer()
+                if updates.hasUnseenUpdate {
+                    Circle()
+                        .fill(theme.up)
+                        .frame(width: 7, height: 7)
+                }
+            }
+        case .checking:
+            Text("正在检查…")
+                .font(.system(size: 12))
+                .foregroundColor(theme.ink3)
+        case .upToDate(let version):
+            HStack(spacing: 8) {
+                Text("已是最新（\(version.display)）")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.down)
+                Spacer()
+            }
+        case .available(let info):
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(theme.up)
+                    .frame(width: 7, height: 7)
+                Text("发现新版本 \(info.displayVersion)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(theme.up)
+                Spacer()
+                Button("查看") {
+                    showUpdateSheet = info
+                }
+                .font(.system(size: 12))
+                .foregroundColor(theme.accent)
+            }
+        case .failed(let message):
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundColor(theme.up)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func themeCell(_ candidate: Theme) -> some View {
+        let selected = themeStore.themeID == candidate.id
+        return Button(action: {
+            themeStore.themeID = candidate.id
+        }) {
+            VStack(spacing: 6) {
+                HStack(spacing: 0) {
+                    Rectangle().fill(candidate.ground).frame(height: 26)
+                    Rectangle().fill(candidate.card).frame(height: 26)
+                    Rectangle().fill(candidate.accent).frame(height: 26)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                HStack(spacing: 3) {
+                    Text(candidate.name)
+                        .font(.system(size: 10))
+                        .foregroundColor(theme.ink2)
+                        .lineLimit(1)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(theme.accent)
+                    }
+                }
+            }
+            .padding(6)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? theme.accent.opacity(0.10) : Color.clear)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private func saveServer() {
+        let trimmed = serverDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let _ = SessionStore.normalize(trimmed) else {
+            notice = .error("地址格式不正确，需要 http://主机:端口")
+            return
+        }
+        session.updateServer(trimmed)
+        notice = .info("地址已保存。如果换了服务器，请退出后重新登录。")
+    }
+}
+
+// MARK: - Update prompt
+
+/// The update dialog. It spells out the 7-day free-signing reality: the app
+/// cannot update itself, so the user must re-sideload the new IPA.
+struct UpdatePromptView: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.presentationMode) private var presentationMode
+    @EnvironmentObject private var updates: UpdateChecker
+
+    var info: UpdateInfo
+    var onClose: () -> Void
+
+    var body: some View {
+        PageScroll {
+            TJSectionGroup {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("发现新版本 \(info.displayVersion)")
+                            .font(.system(size: 25, weight: .semibold))
+                            .foregroundColor(theme.ink)
+                        Text("当前版本 \(updates.currentVersionText)")
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(theme.ink3)
+                        if !info.notes.isEmpty {
+                            Hairline()
+                            Text(info.notes)
+                                .font(.system(size: 13, design: .serif))
+                                .foregroundColor(theme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(12)
+                        }
+                    }
+                }
+
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("关于升级方式")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(theme.ink)
+                        Text("这个 App 用免费证书签名，有效期只有 7 天，无法在 App 内自动更新。请下载新的安装包，用原来的方式重新侧载，覆盖安装不会丢失数据（数据都在服务器上）。")
+                            .font(.system(size: 12))
+                            .foregroundColor(theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let url = info.downloadURL {
+                            Link(destination: url) {
+                                Text("去下载")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(theme.card)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: TJLayout.cardRadius, style: .continuous)
+                                            .fill(theme.accent)
+                                    )
+                            }
+                        } else {
+                            Text("这个版本没有提供下载链接，请到 release 页面查看。")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.ink3)
+                        }
+                        if let release = info.releaseURL, release != info.downloadURL {
+                            Link(destination: release) {
+                                Text("查看 release 说明")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(theme.accent)
+                            }
+                        }
+                        Button(action: {
+                            onClose()
+                            presentationMode.wrappedValue.dismiss()
+                        }) {
+                            Text("以后再说")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+            }
+        }
+        .background(theme.ground.ignoresSafeArea())
+    }
+}

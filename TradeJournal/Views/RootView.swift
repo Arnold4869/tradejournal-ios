@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// Tab container. The whole app is gated on the session state: a stored token
+/// is validated at launch before any tab is shown.
+struct RootView: View {
+    @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var themeStore: ThemeStore
+
+    var body: some View {
+        Group {
+            switch session.state {
+            case .checking:
+                LaunchView()
+            case .signedOut:
+                LoginView()
+            case .signedIn:
+                MainTabs()
+            }
+        }
+        .background(themeStore.theme.ground.ignoresSafeArea())
+    }
+}
+
+private struct LaunchView: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("交易日志")
+                .font(.system(size: 25, weight: .semibold))
+                .foregroundColor(theme.ink)
+            ProgressView()
+                .progressViewStyle(CircularProgressViewStyle(tint: theme.ink2))
+            Text("正在校验登录状态…")
+                .font(.system(size: 11))
+                .foregroundColor(theme.ink3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.ground.ignoresSafeArea())
+    }
+}
+
+/// Which tab is visible. Home-screen shortcuts use it to jump to the right
+/// list instead of duplicating that list inside the home screen.
+final class TabRouter: ObservableObject {
+    enum Tab: Int {
+        case home = 0
+        case plans = 1
+        case watches = 2
+        case stats = 3
+        case settings = 4
+    }
+
+    @Published var selected: Tab = .home
+}
+
+private struct MainTabs: View {
+    @Environment(\.theme) private var theme
+    @StateObject private var router = TabRouter()
+
+    var body: some View {
+        TabView(selection: $router.selected) {
+            HomeView()
+                .tabItem {
+                    Label("首页", systemImage: "house")
+                }
+                .tag(TabRouter.Tab.home)
+
+            PlanListView()
+                .tabItem {
+                    Label("计划", systemImage: "list.bullet.rectangle")
+                }
+                .tag(TabRouter.Tab.plans)
+
+            WatchListView()
+                .tabItem {
+                    Label("关注", systemImage: "eye")
+                }
+                .tag(TabRouter.Tab.watches)
+
+            StatsView()
+                .tabItem {
+                    Label("统计", systemImage: "chart.bar")
+                }
+                .tag(TabRouter.Tab.stats)
+
+            SettingsView()
+                .tabItem {
+                    Label("设置", systemImage: "gearshape")
+                }
+                .tag(TabRouter.Tab.settings)
+        }
+        .accentColor(theme.accent)
+        .background(theme.ground.ignoresSafeArea())
+        .environmentObject(router)
+    }
+}
