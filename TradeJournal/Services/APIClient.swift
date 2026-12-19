@@ -234,6 +234,38 @@ final class APIClient {
         return try await get("/api/v1/stats", as: Stats.self)
     }
 
+    // MARK: Live quotes
+
+    /// One symbol's live snapshot. Throws when the server has no source for it,
+    /// which is the signal to fall back to the manual price field.
+    func quote(symbol: String, market: String) async throws -> Quote {
+        return try await get("/api/v1/quote",
+                             query: [URLQueryItem(name: "symbol", value: symbol),
+                                     URLQueryItem(name: "market", value: market)],
+                             as: Quote.self)
+    }
+
+    /// Symbol autocomplete for the plan/watch forms (code or Chinese name).
+    func searchSymbols(_ keyword: String) async throws -> [SymbolHit] {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return [] }
+        let response = try await get("/api/v1/quote/search",
+                                     query: [URLQueryItem(name: "q", value: trimmed)],
+                                     as: SymbolSearchResponse.self)
+        return response.results
+    }
+
+    /// Writes the live price as the plan's current price, server-side. Same rule
+    /// as the web button: no price, no write — the server answers 404 instead.
+    func syncPlanPrice(planID: Int) async throws -> Plan {
+        return try await send("POST", "/api/v1/plans/\(planID)/price/sync", body: EmptyBody(), as: Plan.self)
+    }
+
+    /// Appends an observation carrying the live price to a watch record.
+    func syncWatchPrice(watchID: Int) async throws -> Watch {
+        return try await send("POST", "/api/v1/watches/\(watchID)/logs/sync", body: EmptyBody(), as: Watch.self)
+    }
+
     // MARK: Plumbing
 
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as: T.Type) async throws -> T {

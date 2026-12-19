@@ -40,19 +40,21 @@ struct WatchEditView: View {
                 TJSectionGroup {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            FormField("代码", placeholder: "300750", text: $symbol)
+                            SymbolSearchField(symbol: $symbol, name: $name, market: $market)
+                                .environmentObject(session)
                             FormField("名称", placeholder: "宁德时代", text: $name)
 
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("市场")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundColor(theme.ink3)
+                                // Menu style: five markets don't fit a segmented row.
                                 Picker("市场", selection: $market) {
                                     ForEach(Market.allCases) { item in
                                         Text(item.label).tag(item.rawValue)
                                     }
                                 }
-                                .pickerStyle(SegmentedPickerStyle())
+                                .pickerStyle(MenuPickerStyle())
                             }
 
                             VStack(alignment: .leading, spacing: 6) {

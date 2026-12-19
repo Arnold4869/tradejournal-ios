@@ -188,6 +188,10 @@ struct PlanRow: View {
                         .foregroundColor(theme.ink2)
                         .lineLimit(1)
                     Spacer(minLength: 4)
+                    // Live price sits with the symbol, above the plan's own
+                    // numbers, so 实时价 and 加权成本 are never mistaken for
+                    // each other.
+                    QuoteLine(plan.quote, label: "", size: 13)
                     StatusPill(status: plan.status)
                 }
 
@@ -246,6 +250,7 @@ struct WatchRow: View {
                         .foregroundColor(theme.ink2)
                         .lineLimit(1)
                     Spacer(minLength: 4)
+                    QuoteLine(watch.quote, label: "", size: 13)
                     if watch.priority > 0 {
                         Pill("\(watch.priorityLabel) · \(watch.priority)", tint: priorityColor(watch.priority))
                     }

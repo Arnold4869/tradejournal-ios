@@ -96,6 +96,13 @@ struct PlanDetailView: View {
             headerCard(plan)
         }
 
+        // Live price sits right under the header: it is the number the user
+        // looks at every time they open a plan, and it must never be confused
+        // with the hand-typed 当前价 below.
+        TJSectionGroup {
+            QuotePanel(quote: plan.quote)
+        }
+
         if let notice = notice {
             TJSectionGroup {
                 InlineNotice(notice.message, isError: notice.isError)
@@ -429,6 +436,18 @@ struct PlanDetailView: View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 10) {
                 CardTitle("操作")
+
+                // One tap writes the live price as 当前价, server-side. Disabled
+                // (with the reason as the label) whenever the feed gave nothing,
+                // so the button can never silently do nothing.
+                Button(action: {
+                    syncPrice(plan)
+                }) {
+                    Text(syncTitle(plan))
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(busy || !(plan.quote?.hasPrice ?? false))
+
                 if plan.statusEnum == .planned || plan.statusEnum == .watching {
                     Button(action: {
                         pendingAlert = .enter
@@ -532,6 +551,42 @@ struct PlanDetailView: View {
                 if plan == nil {
                     state = .failed(message)
                 } else {
+                    notice = .error(message)
+                }
+            }
+        }
+    }
+
+    /// Button label doubles as the explanation: with no live price the button
+    /// says why it is off instead of leaving a mystery disabled control.
+    private func syncTitle(_ plan: Plan) -> String {
+        if let quote = plan.quote, quote.hasPrice {
+            return "按行情更新当前价（\(TJFormat.price(quote.last))）"
+        }
+        return "暂无行情，当前价请手动填写"
+    }
+
+    /// Writes the live price as 当前价 through the server, which owns the feed.
+    /// A failed lookup comes back as 404 + reason, so the notice always says
+    /// what actually happened.
+    private func syncPrice(_ plan: Plan) {
+        busy = true
+        Task {
+            do {
+                let updated = try await session.api.syncPlanPrice(planID: plan.id)
+                await MainActor.run {
+                    self.plan = updated
+                    busy = false
+                    if let price = updated.currentPrice {
+                        notice = .info("当前价已按行情更新为 \(TJFormat.price(price))")
+                    } else {
+                        notice = .info("当前价已更新")
+                    }
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    busy = false
                     notice = .error(message)
                 }
             }

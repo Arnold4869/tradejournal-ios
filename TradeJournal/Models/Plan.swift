@@ -51,7 +51,7 @@ enum PlanStatus: String, CaseIterable, Identifiable {
 }
 
 enum Market: String, CaseIterable, Identifiable {
-    case stock, futures, other
+    case stock, futures, hk, us, other
 
     var id: String { return rawValue }
 
@@ -59,6 +59,8 @@ enum Market: String, CaseIterable, Identifiable {
         switch self {
         case .stock: return "A股"
         case .futures: return "期货"
+        case .hk: return "港股"
+        case .us: return "美股"
         case .other: return "其它"
         }
     }
@@ -337,6 +339,10 @@ struct Plan: Decodable, Identifiable, Equatable {
     var review: Review?
     var pnl: PlanPnL
 
+    /// Live price snapshot for this plan's symbol. nil when the server has no
+    /// quote service or the feed did not answer — the view then shows 手动价 only.
+    var quote: Quote?
+
     var idValue: Int { return id }
     var statusEnum: PlanStatus? { return PlanStatus(rawValue: status) }
     var statusLabel: String { return statusEnum?.label ?? status }
@@ -390,6 +396,7 @@ struct Plan: Decodable, Identifiable, Equatable {
         self.trades = c.tjValue([Trade].self, .trades, [])
         self.review = c.tjOptional(Review.self, .review)
         self.pnl = c.tjValue(PlanPnL.self, .pnl, PlanPnL.empty)
+        self.quote = c.tjOptional(Quote.self, .quote)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -426,6 +433,7 @@ struct Plan: Decodable, Identifiable, Equatable {
         case trades = "trades"
         case review = "review"
         case pnl = "pnl"
+        case quote = "quote"
     }
 }
 

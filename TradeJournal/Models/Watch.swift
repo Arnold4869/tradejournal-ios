@@ -60,6 +60,9 @@ struct Watch: Codable, Identifiable, Equatable {
     var planID: Int?
     var logs: [WatchLog]
 
+    /// Live price snapshot for this watch's symbol; nil when unavailable.
+    var quote: Quote?
+
     var statusEnum: WatchStatus? { return WatchStatus(rawValue: status) }
     var statusLabel: String { return statusEnum?.label ?? status }
     var marketLabel: String { return Market(rawValue: market)?.label ?? market }
@@ -113,6 +116,7 @@ struct Watch: Codable, Identifiable, Equatable {
         self.notes = c.tjValue(String.self, .notes, "")
         self.planID = c.tjOptional(Int.self, .planID)
         self.logs = c.tjValue([WatchLog].self, .logs, [])
+        self.quote = c.tjOptional(Quote.self, .quote)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -132,6 +136,7 @@ struct Watch: Codable, Identifiable, Equatable {
         case notes = "notes"
         case planID = "plan_id"
         case logs = "logs"
+        case quote = "quote"
     }
 }
 

@@ -84,6 +84,12 @@ enum TJFormat {
         return String(format: "%.1f%%", value)
     }
 
+    /// Signed percentage for price moves, e.g. "+2.02%" / "-0.36%".
+    static func signedPct(_ value: Double?) -> String {
+        guard let value = value, value.isFinite else { return "—" }
+        return String(format: "%+.2f%%", value)
+    }
+
     /// R multiple with an explicit sign, e.g. "+1.61R".
     static func r(_ value: Double?) -> String {
         guard let value = value, value.isFinite else { return "—" }

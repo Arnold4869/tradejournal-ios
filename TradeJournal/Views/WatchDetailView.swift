@@ -100,6 +100,10 @@ struct WatchDetailView: View {
             }
         }
 
+        TJSectionGroup {
+            QuotePanel(quote: watch.quote)
+        }
+
         if let notice = notice {
             TJSectionGroup {
                 InlineNotice(notice.message, isError: notice.isError)
@@ -168,6 +172,16 @@ struct WatchDetailView: View {
                             Text("＋ 加日志")
                         }
                         .buttonStyle(SecondaryButtonStyle())
+
+                        // One tap appends a log entry carrying the live price,
+                        // written server-side so the app never guesses a number.
+                        Button(action: {
+                            syncPrice(watch)
+                        }) {
+                            Text(syncTitle(watch))
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(busy || !(watch.quote?.hasPrice ?? false))
                     }
                 }
             }
@@ -215,6 +229,33 @@ struct WatchDetailView: View {
                     }
                     .buttonStyle(DestructiveButtonStyle())
                     .disabled(busy)
+                }
+            }
+        }
+    }
+
+    private func syncTitle(_ watch: Watch) -> String {
+        if let quote = watch.quote, quote.hasPrice {
+            return "按行情记录快照（\(TJFormat.price(quote.last))）"
+        }
+        return "暂无行情，快照不可用"
+    }
+
+    private func syncPrice(_ watch: Watch) {
+        busy = true
+        Task {
+            do {
+                let updated = try await session.api.syncWatchPrice(watchID: watch.id)
+                await MainActor.run {
+                    self.watch = updated
+                    busy = false
+                    notice = .info("已按行情记录一条快照")
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    busy = false
+                    notice = .error(message)
                 }
             }
         }

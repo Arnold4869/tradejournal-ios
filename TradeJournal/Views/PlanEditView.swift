@@ -136,7 +136,10 @@ struct PlanEditView: View {
             TJSection(SectionHeader(1, "标的与策略")) {
                 FloatingCard {
                     VStack(alignment: .leading, spacing: 14) {
-                        FormField("代码", placeholder: "600519", text: $symbol, multiline: false)
+                        // Typing a name or contract code offers real symbols and
+                        // fills code + name + market on tap.
+                        SymbolSearchField(symbol: $symbol, name: $name, market: $market)
+                            .environmentObject(session)
                             .disabled(locked)
                         FormField("名称", placeholder: "贵州茅台", text: $name)
                             .disabled(locked)
@@ -145,12 +148,15 @@ struct PlanEditView: View {
                             Text("市场")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(theme.ink3)
+                            // A menu rather than a segmented control: five markets
+                            // (A股/期货/港股/美股/其它) squeeze a segmented row to
+                            // unreadable widths on a 6.1" screen.
                             Picker("市场", selection: $market) {
                                 ForEach(Market.allCases) { item in
                                     Text(item.label).tag(item.rawValue)
                                 }
                             }
-                            .pickerStyle(SegmentedPickerStyle())
+                            .pickerStyle(MenuPickerStyle())
                             .disabled(locked)
                         }
 
