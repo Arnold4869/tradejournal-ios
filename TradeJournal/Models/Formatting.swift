@@ -108,9 +108,22 @@ enum TJFormat {
         return s
     }
 
+    /// A price. Fractional digits scale with magnitude because a fixed two is
+    /// simply wrong for cheap instruments: an ETF trading at 4.078 shown as
+    /// "4.08" loses the tick, and a 0.613 LOF shown as "0.61" is off by 0.5%.
+    ///
+    /// Below 10 keeps up to three decimals (4.078, 0.613); at or above 10 keeps
+    /// up to two (1516.44). Trailing zeros are trimmed, so a hand-typed stop of
+    /// 100 renders as "100" rather than "100.000".
     static func price(_ value: Double?) -> String {
         guard let value = value, value.isFinite else { return "—" }
-        return groupDecimal(value, digits: 2)
+        let digits = abs(value) < 10 ? 3 : 2
+        var text = groupDecimal(value, digits: digits)
+        if text.contains(".") {
+            while text.hasSuffix("0") { text.removeLast() }
+            if text.hasSuffix(".") { text.removeLast() }
+        }
+        return text
     }
 
     /// Parses user input tolerantly ("1,560.5", " 1560 ", "1560元").
