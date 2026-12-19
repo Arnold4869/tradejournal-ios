@@ -212,10 +212,12 @@ struct SettingsView: View {
                       secondaryButton: .cancel(Text("取消")))
             }
             .sheet(item: $showUpdateSheet) { info in
-                UpdatePromptView(info: info) {
+                UpdatePromptView(info: info,
+                                 currentVersionText: updates.currentVersionText) {
                     showUpdateSheet = nil
                     updates.markUpdateSeen(tag: info.tag)
                 }
+                .environment(\.theme, theme)
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
@@ -394,9 +396,12 @@ struct SettingsView: View {
 /// cannot update itself, so the user must re-sideload the new IPA.
 struct UpdatePromptView: View {
     @Environment(\.theme) private var theme
-    @EnvironmentObject private var updates: UpdateChecker
 
     var info: UpdateInfo
+    /// Passed in explicitly rather than read from the environment: a sheet
+    /// presented from inside a NavigationView does not always inherit
+    /// environment objects, and a missing one is a hard crash at runtime.
+    var currentVersionText: String
     var onClose: () -> Void
 
     var body: some View {
@@ -407,7 +412,7 @@ struct UpdatePromptView: View {
                         Text("发现新版本 \(info.displayVersion)")
                             .font(.system(size: 25, weight: .semibold))
                             .foregroundColor(theme.ink)
-                        Text("当前版本 \(updates.currentVersionText)")
+                        Text("当前版本 \(currentVersionText)")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundColor(theme.ink3)
                         if !info.notes.isEmpty {
