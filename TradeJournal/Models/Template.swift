@@ -1,7 +1,7 @@
 import Foundation
 
 /// One checklist / psych-check row: a stable `key` plus its display `label`.
-struct CheckItem: Codable, Identifiable, Equatable {
+struct CheckItem: Codable, Identifiable, Equatable, Hashable {
     var key: String
     var label: String
 
@@ -18,13 +18,19 @@ struct CheckItem: Codable, Identifiable, Equatable {
         self.label = c.tjValue(String.self, .label, "")
     }
 
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(key, forKey: .key)
+        try c.encode(label, forKey: .label)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case key = "key"
         case label = "label"
     }
 }
 
-struct StrategyTemplate: Codable, Identifiable, Equatable {
+struct StrategyTemplate: Decodable, Identifiable, Equatable, Hashable {
     var id: Int
     var name: String
     var kind: String
@@ -63,6 +69,64 @@ struct StrategyTemplate: Codable, Identifiable, Equatable {
         case psychChecks = "psych_checks"
         case isBuiltin = "is_builtin"
     }
+}
+
+/// The writable shape of a strategy. Keys are explicit so the server's
+/// snake_case contract cannot drift from the Swift property names.
+struct TemplateBody: Encodable {
+    var name: String
+    var kind: String
+    var description: String
+    var entryCriteria: [CheckItem]
+    var exitRules: [String]
+    var stopRules: [String]
+    var psychChecks: [CheckItem]
+
+    private enum CodingKeys: String, CodingKey {
+        case name = "name"
+        case kind = "kind"
+        case description = "description"
+        case entryCriteria = "entry_criteria"
+        case exitRules = "exit_rules"
+        case stopRules = "stop_rules"
+        case psychChecks = "psych_checks"
+    }
+
+    init(name: String, kind: String, description: String,
+         entryCriteria: [CheckItem], exitRules: [String],
+         stopRules: [String], psychChecks: [CheckItem]) {
+        self.name = name
+        self.kind = kind
+        self.description = description
+        self.entryCriteria = entryCriteria
+        self.exitRules = exitRules
+        self.stopRules = stopRules
+        self.psychChecks = psychChecks
+    }
+
+    /// Build from an existing strategy, so "编辑" starts from its current state.
+    init(from t: StrategyTemplate) {
+        self.init(name: t.name, kind: t.kind, description: t.description,
+                  entryCriteria: t.entryCriteria, exitRules: t.exitRules,
+                  stopRules: t.stopRules, psychChecks: t.psychChecks)
+    }
+}
+
+struct TemplateEnvelope: Decodable {
+    var template: StrategyTemplate
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.template = try c.decode(StrategyTemplate.self, forKey: .template)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case template = "template"
+    }
+}
+
+struct DuplicateBody: Encodable {
+    var name: String
 }
 
 struct TemplateListResponse: Decodable {

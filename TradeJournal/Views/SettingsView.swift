@@ -67,7 +67,32 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(2, "登录凭证")) {
+                TJSection(SectionHeader(2, "策略")) {
+                    FloatingCard(padding: 0) {
+                        NavigationLink(destination: StrategyListView().environmentObject(session)) {
+                            HStack(alignment: .center, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("策略管理")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(theme.ink)
+                                    Text("查看、修改每一套策略的买点与自检清单")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(theme.ink3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(theme.ink3.opacity(0.6))
+                            }
+                            .padding(TJLayout.cardPadding)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                TJSection(SectionHeader(3, "登录凭证")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 6) {
@@ -116,7 +141,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(3, "主题")) {
+                TJSection(SectionHeader(4, "主题")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 14) {
                             LazyVGrid(columns: gridColumns, spacing: 12) {
@@ -143,7 +168,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(4, "版本")) {
+                TJSection(SectionHeader(5, "版本")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .firstTextBaseline) {
@@ -175,7 +200,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(5, "关于")) {
+                TJSection(SectionHeader(6, "关于")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("交易日志")

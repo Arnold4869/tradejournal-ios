@@ -51,13 +51,14 @@ enum PlanStatus: String, CaseIterable, Identifiable {
 }
 
 enum Market: String, CaseIterable, Identifiable {
-    case stock, futures, hk, us, other
+    case stock, fund, futures, hk, us, other
 
     var id: String { return rawValue }
 
     var label: String {
         switch self {
         case .stock: return "A股"
+        case .fund: return "场内基金"
         case .futures: return "期货"
         case .hk: return "港股"
         case .us: return "美股"
@@ -107,8 +108,13 @@ enum ReviewResult: String, CaseIterable, Identifiable {
     }
 }
 
+/// The strategy family. The raw values here must match what the server seeds
+/// and what the template form writes, because they round-trip through the API:
+/// the built-in 套利 strategy is stored as `arb`, not `arbitrage`.
 enum StrategyKind: String, CaseIterable {
-    case trend, swing, bottom, arbitrage
+    case trend, swing, bottom, arbitrage = "arb"
+    /// Anything the user creates starts here; the server's default is `custom`.
+    case custom
 
     var label: String {
         switch self {
@@ -116,10 +122,17 @@ enum StrategyKind: String, CaseIterable {
         case .swing: return "波段"
         case .bottom: return "抓底"
         case .arbitrage: return "套利"
+        case .custom: return "自定义"
         }
     }
 
+    /// The value to send when creating or editing a strategy.
+    var apiValue: String { return rawValue }
+
     static func label(for raw: String) -> String {
+        // Older records may still say "arbitrage"; treat both spellings alike so
+        // a strategy never renders as a bare English token.
+        if raw == "arbitrage" { return StrategyKind.arbitrage.label }
         return StrategyKind(rawValue: raw)?.label ?? raw
     }
 }

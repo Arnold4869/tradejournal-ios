@@ -255,6 +255,36 @@ final class APIClient {
         return try await get("/api/v1/templates", as: TemplateListResponse.self)
     }
 
+    // MARK: Strategies (templates)
+    //
+    // The app could only read strategies before v1.3.0, so one could never be
+    // created or edited from the phone. These mirror the server's routes.
+
+    func template(id: Int) async throws -> StrategyTemplate {
+        let r = try await get("/api/v1/templates/\(id)", as: TemplateEnvelope.self)
+        return r.template
+    }
+
+    func createTemplate(_ body: TemplateBody) async throws -> StrategyTemplate {
+        let r = try await send("POST", "/api/v1/templates", body: body, as: TemplateEnvelope.self)
+        return r.template
+    }
+
+    func updateTemplate(id: Int, body: TemplateBody) async throws -> StrategyTemplate {
+        let r = try await send("PATCH", "/api/v1/templates/\(id)", body: body, as: TemplateEnvelope.self)
+        return r.template
+    }
+
+    func deleteTemplate(id: Int) async throws {
+        _ = try await send("DELETE", "/api/v1/templates/\(id)", body: EmptyBody(), as: OkResponse.self)
+    }
+
+    func duplicateTemplate(id: Int, name: String) async throws -> StrategyTemplate {
+        let r = try await send("POST", "/api/v1/templates/\(id)/duplicate",
+                               body: DuplicateBody(name: name), as: TemplateEnvelope.self)
+        return r.template
+    }
+
     func stats() async throws -> Stats {
         return try await get("/api/v1/stats", as: Stats.self)
     }
