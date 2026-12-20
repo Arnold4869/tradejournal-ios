@@ -41,6 +41,17 @@ struct KLineCard: View {
     /// 内边距，正是「放大看行情」要的样子；sheet 会留一圈圆角和下拉条。
     @State private var fullscreen = false
 
+    /// 光标选中的那根，nil = 未选中。
+    ///
+    /// 放在这里而不是 KLineChart 内部：图外面包着 ScrollView，缩放或滚动
+    /// 都会重建 Canvas，内部 @State 会被冲掉；而读数条要读同一个下标，
+    /// 两处各算一遍一定会漂移。卡片态与全屏共用这一份。
+    @State private var cursor: Int?
+
+    /// 全屏当前是否横屏。只驱动按钮图标与字号；真正的方向由
+    /// OrientationLock 持有，这里只是它的一份界面镜像。
+    @State private var isLandscape = true
+
     init(symbol: String, market: String, overlays: KOverlays = KOverlays(),
          period: KPeriod = .day) {
         self.symbol = symbol
@@ -81,14 +92,16 @@ struct KLineCard: View {
         return KLinePanel(period: $period, series: $series, state: $state,
                           prefs: $prefs, savingSlot: $savingSlot,
                           prefsError: $prefsError, slotWidth: $slotWidth,
+                          cursor: $cursor,
                           layout: layout, symbol: symbol, overlays: overlays,
-                          fullscreen: fullscreen,
+                          fullscreen: fullscreen, isLandscape: isLandscape,
                           onSelectPeriod: selectPeriod,
                           onRefresh: refresh,
                           onResetSlot: { slotWidth = KLineChart.defaultSlot },
                           onToggleSlot: toggleSlot,
                           onOpenSettings: { showSettings = true },
-                          onExpand: { setFullscreen(!fullscreen) })
+                          onExpand: { setFullscreen(!fullscreen) },
+                          onToggleOrientation: toggleOrientation)
     }
 
     /// 全屏外壳：铺满屏幕、无卡片、无页面内边距，图吃掉剩余高度。
@@ -107,6 +120,7 @@ struct KLineCard: View {
             // 进全屏就转横屏。设备开着方向锁时转不过去，此时竖屏全屏
             // 照常可用——只是没转，不是坏掉。
             OrientationLock.shared.enterLandscape()
+            isLandscape = OrientationLock.shared.isLandscape
         }
         .statusBarHidden(true)
     }
@@ -127,15 +141,29 @@ struct KLineCard: View {
         fullscreen = on
     }
 
+    /// 全屏里手动切横竖。
+    ///
+    /// 只读 OrientationLock 的返回值来更新图标，不等系统回调：
+    /// 方向锁下 requestGeometryUpdate 会失败，等回调就会永远等不到，
+    /// 按钮看起来像卡住。这里选择「立刻有反馈」，代价是图标可能与
+    /// 实际方向短暂不一致——比转圈好。
+    private func toggleOrientation() {
+        isLandscape = OrientationLock.shared.toggle()
+    }
+
     private func selectPeriod(_ item: KPeriod) {
         period = item
         state = .loading
         series = nil
+        // 换周期后同一个下标指向的是完全不同的一根，光标必须清掉，
+        // 否则读数条会在新数据上继续显示一个错位的值。
+        cursor = nil
         token += 1
     }
 
     private func refresh() {
         state = .loading
+        cursor = nil
         token += 1
         forceRefresh = true
     }

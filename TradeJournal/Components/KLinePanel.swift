@@ -5,6 +5,15 @@ import SwiftUI
 /// 状态不放在这里，全部由 `KLineCard` 以 Binding 传进来。这是刻意的：
 /// 全屏和卡片必须是同一份状态——在全屏里捏出来的 `slotWidth`、切过的周期，
 /// 退出全屏后卡片上要原样还在，否则「放大看一眼」就成了另开一个图。
+/// 读数条里的一个指标 chip。与 `LegendChip` 分开定义：
+/// 图例那个是「最后一根」，这个是「光标那一根」，混用会让以后改一处
+/// 悄悄影响另一处。
+private struct ReadoutChip: Identifiable {
+    var id: String
+    var color: Int
+    var text: String
+}
+
 struct KLinePanel: View {
     @Environment(\.theme) private var theme
 
@@ -16,19 +25,27 @@ struct KLinePanel: View {
     @Binding var prefsError: String?
     @Binding var slotWidth: CGFloat
 
+    /// 光标选中的那根，nil = 未选中。由 KLineCard 持有，
+    /// 图与读数条读的是同一个下标——两处各算一遍一定会漂移。
+    @Binding var cursor: Int?
+
     var layout: ChartLayout
     var symbol: String
     var overlays: KOverlays
     /// 全屏：不画卡片标题、右上角换成关闭按钮、图占满剩余高度。
     var fullscreen: Bool
+    /// 当前是否横屏。只用来决定按钮图标与字号，不参与方向切换本身。
+    var isLandscape: Bool
 
     var onSelectPeriod: (KPeriod) -> Void
     var onRefresh: () -> Void
     var onResetSlot: () -> Void
     var onToggleSlot: (String) -> Void
     var onOpenSettings: () -> Void
-    /// 卡片态点图进全屏；全屏里为 nil（退出走关闭按钮或点图）。
+    /// 卡片态点图进全屏；全屏里由右上角 × 调用。
     var onExpand: (() -> Void)?
+    /// 全屏里手动切横竖；卡片态为 nil（不显示按钮）。
+    var onToggleOrientation: (() -> Void)?
 
     private var isBusy: Bool {
         if case .loading = state { return true }
@@ -40,13 +57,126 @@ struct KLinePanel: View {
             header
             periodSwitcher
             kindBar
+            // 读数条：有光标时显示选中那根，没有时保持 v1.11.0 的行为
+            // （图例显示最后一根）。放在图上方，手指不会盖住它。
+            if cursor != nil {
+                readout
+            }
             chart
-            if !fullscreen {
+            if !fullscreen && cursor == nil {
                 legend
             }
             footer
         }
     }
+
+    // MARK: 读数条
+
+    /// 光标选中那根的完整读数。
+    ///
+    /// 字段顺序按交易时的阅读顺序：先知道是哪一根（日期），再是价格
+    /// （开高低收 + 涨跌幅），最后是量能和各指标。指标值按 index 取，
+    /// `values.count != bars.count` 或该位是 NaN 时显示「—」——
+    /// 均线在未成形的前几根就是这样，显示 0 会让用户以为真有个 0。
+    @ViewBuilder
+    private var readout: some View {
+        if let index = cursor, let series = series, index >= 0, index < series.bars.count {
+            let bar = series.bars[index]
+            let prev = index > 0 ? series.bars[index - 1].close : bar.open
+            let change = prev > 0 ? (bar.close - prev) / prev * 100 : 0
+            let tint = bar.close >= prev ? theme.up : theme.down
+            let size: CGFloat = fullscreen && isLandscape ? 12 : 11
+
+            VStack(alignment: .leading, spacing: 3) {
+                // 第一行：日期 + 开高低收 + 涨跌幅 + 成交量。
+                HStack(spacing: 8) {
+                    Text(readoutDate(series.bars[index].date))
+                        .font(.system(size: size, weight: .medium, design: .monospaced))
+                        .foregroundColor(theme.ink)
+                    readoutCell("开", TJFormat.price(bar.open), size: size, tint: theme.ink2)
+                    readoutCell("高", TJFormat.price(bar.high), size: size, tint: theme.ink2)
+                    readoutCell("低", TJFormat.price(bar.low), size: size, tint: theme.ink2)
+                    readoutCell("收", TJFormat.price(bar.close), size: size, tint: tint)
+                    Text(TJFormat.signedPct(change))
+                        .font(.system(size: size, design: .monospaced))
+                        .foregroundColor(tint)
+                    Text("量 " + TJFormat.volume(bar.volume))
+                        .font(.system(size: size, design: .monospaced))
+                        .foregroundColor(theme.ink3)
+                    Spacer(minLength: 0)
+                }
+                // 第二行：每个已开指标在该根的值。
+                // 先算一次再判断，别在 if 和 ForEach 里各调一次：
+                // 那是两次独立遍历，纯属浪费，也给了两者不一致的机会。
+                let chips = readoutIndicators(index: index, bars: series.bars)
+                if !chips.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(chips) { chip in
+                            HStack(spacing: 3) {
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(indColor(chip.color))
+                                    .frame(width: 8, height: 2)
+                                Text(chip.text)
+                                    .font(.system(size: size, design: .monospaced))
+                                    .foregroundColor(theme.ink2)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+        }
+    }
+
+    private func readoutCell(_ name: String, _ value: String,
+                             size: CGFloat, tint: Color) -> some View {
+        return HStack(spacing: 2) {
+            Text(name)
+                .font(.system(size: size - 1))
+                .foregroundColor(theme.ink3)
+            Text(value)
+                .font(.system(size: size, design: .monospaced))
+                .foregroundColor(tint)
+        }
+    }
+
+    /// 读数条里的日期：分钟线要带日，否则「14:05」看不出是哪天。
+    private func readoutDate(_ stamp: String) -> String {
+        let multiDay = (series?.bars.count ?? 0) > 1
+            && String((series?.bars.first?.date ?? "").prefix(10))
+                != String((series?.bars.last?.date ?? "").prefix(10))
+        return period.axisLabel(stamp, multiDay: multiDay)
+    }
+
+    /// 已开指标在该根的数值。
+    ///
+    /// 三条规则：`values.count` 必须等于 `bars.count`（指标在全序列上算），
+    /// 下标必须合法，值必须不是 NaN——任一条不满足就显示「—」。
+    /// 绝不显示 0：均线未成形时的 0 会被当成真值读。
+    private func readoutIndicators(index: Int, bars: [KBar]) -> [ReadoutChip] {
+        var out: [ReadoutChip] = []
+        for ind in layout.main + (layout.sub.map { [$0] } ?? []) {
+            for (i, line) in ind.lines.enumerated() where line.kind != .hist {
+                let text: String
+                if line.values.count == bars.count, index < line.values.count {
+                    let v = line.values[index]
+                    text = v.isFinite ? String(format: "%.3f", v) : "—"
+                } else {
+                    text = "—"
+                }
+                var name = line.label
+                if name.hasPrefix("BOLL ") { name = String(name.dropFirst(5)) }
+                if name.hasPrefix("MA") { name = String(name.dropFirst(2)) }
+                out.append(ReadoutChip(id: ind.id + "-\(i)", color: line.color,
+                                       text: name + ":" + text))
+            }
+        }
+        return out
+    }
+
+
 
     // MARK: 头部
 
@@ -91,6 +221,23 @@ struct KLinePanel: View {
             .accessibilityLabel("刷新 K 线")
 
             if fullscreen {
+                // 横竖切换。图标表示「点下去会变成什么」，不是当前是什么：
+                // 现在是横屏就显示「转到竖屏」的那个符号。让人猜图标含义
+                // 是这类按钮最常见的失败。
+                Button(action: {
+                    Haptics.tap()
+                    onToggleOrientation?()
+                }) {
+                    Image(systemName: isLandscape
+                          ? "rectangle.portrait.rotate"
+                          : "rectangle.landscape.rotate")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(theme.ink2)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(onToggleOrientation == nil)
+                .accessibilityLabel(isLandscape ? "切到竖屏" : "切到横屏")
+
                 // 全屏唯一的关闭出口：右上角 ×。
                 Button(action: {
                     Haptics.tap()
@@ -284,19 +431,18 @@ struct KLinePanel: View {
         let chart = KLineChart(bars: series.bars, period: period,
                                overlays: overlays, layout: layout,
                                compact: false, showVolume: true,
-                               slotWidth: $slotWidth)
+                               slotWidth: $slotWidth, cursor: $cursor)
         if fullscreen {
+            // 全屏里不再「点图退出」。v1.11.0 有过这个行为，但光标要长按
+            // 拖动，两者共用一个点击区：手指在图上任何一次触摸都可能是
+            // 光标的第一帧，松手时又会触发 onTapGesture，用户刚拖出来的
+            // 光标会顺手把全屏关掉。全屏退出只留右上角 ×，语义唯一。
             chart
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            Haptics.tap()
-                            onExpand?()
-                        }
-                )
         } else {
+            // 卡片态保留「点图进全屏」：这里没有长按光标之外的点击语义，
+            // 轻点一下放大是详情页最自然的动作。光标由长按触发，
+            // 轻点（<0.25s）不会被 LongPressGesture 认领，两者不冲突。
             chart
                 .frame(height: 260)
                 .contentShape(Rectangle())

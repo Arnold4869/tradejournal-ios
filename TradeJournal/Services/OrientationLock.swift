@@ -24,9 +24,8 @@ final class OrientationLock {
     /// 全屏仍然要能看，只是没转过去。宁可少一个特效，不能让界面卡死。
     func enterLandscape() {
         mask = .allButUpsideDown
-        guard let scene = Self.activeScene() else { return }
-        Self.notifyTopController(in: scene)
         // 跟随当前设备方向：用户本来就是横着拿的，就别硬转到另一边。
+        // 手动 toggle 才用固定方向——那时用户的意图是明确的。
         let target: UIInterfaceOrientationMask
         switch UIDevice.current.orientation {
         case .landscapeLeft:
@@ -36,15 +35,50 @@ final class OrientationLock {
         default:
             target = .landscapeRight
         }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { _ in }
+        request(target)
     }
 
     /// 退出全屏：收回竖屏并转回去。其它页面从这一刻起重新锁死。
     func exitLandscape() {
         mask = .portrait
+        request(.portrait)
+    }
+
+    /// 全屏里手动切横竖。返回切换后的「是否横屏」，供按钮图标立即更新。
+    ///
+    /// 返回值的语义要谨慎：这里返回的是**我们请求的方向**，不是系统
+    /// 真的转过去的结果。设备开着方向锁时 `requestGeometryUpdate` 会失败，
+    /// 系统仍停在原方向，而 `mask` 已经改了——所以按钮图标可能和实际
+    /// 方向短暂不一致，直到用户下一次手动旋转。
+    ///
+    /// 这是刻意选的：回调是异步的，按钮点击必须立刻有反馈；让图标
+    /// 转圈等系统回话，在方向锁场景下会一直转下去，正是任务书禁止的。
+    /// 不崩、不卡、有反馈，优先于「图标与实际像素级一致」。
+    @discardableResult
+    func toggle() -> Bool {
+        let next: Bool
+        if mask == .portrait {
+            mask = .allButUpsideDown
+            next = true
+        } else {
+            mask = .portrait
+            next = false
+        }
+        request(next ? .landscapeRight : .portrait)
+        return next
+    }
+
+    /// 当前是否「允许横屏」。全屏按钮用它决定图标与初始状态。
+    var isLandscape: Bool {
+        return mask != .portrait
+    }
+
+    /// 真正向系统发转屏请求。失败一律吞掉：方向锁是用户的显式选择，
+    /// 转不过去时界面必须照常可用。
+    private func request(_ orientation: UIInterfaceOrientationMask) {
         guard let scene = Self.activeScene() else { return }
         Self.notifyTopController(in: scene)
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in }
     }
 
     /// 让 UIKit 重新问一遍 `supportedInterfaceOrientationsFor`。

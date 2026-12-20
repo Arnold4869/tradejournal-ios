@@ -96,6 +96,26 @@ enum TJFormat {
         return String(format: "%+.2fR", value)
     }
 
+    /// 成交量：按万/亿缩写成 2 位小数，K 线读数条用。
+    ///
+    /// 一根 5 分钟 K 的成交量常常是 12345678 这种 8 位数，原样印出来会把
+    /// 读数条挤爆；缩成 "1234.57万" 之后仍然可读。不复用 `num` 是因为那个
+    /// 会带千分位（"12,345,678"），比缩写更宽。
+    static func volume(_ value: Double?) -> String {
+        guard let value = value, value.isFinite else { return "—" }
+        let absValue = abs(value)
+        if absValue >= 100_000_000 {
+            return String(format: "%.2f亿", value / 100_000_000)
+        }
+        if absValue >= 10_000 {
+            return String(format: "%.2f万", value / 10_000)
+        }
+        if value == value.rounded() && absValue < 1e15 {
+            return groupInt(Int64(value))
+        }
+        return groupDecimal(value, digits: 2)
+    }
+
     /// Quantity: integers stay clean, fractional lots keep up to 4 decimals.
     static func qty(_ value: Double?) -> String {
         guard let value = value, value.isFinite else { return "—" }

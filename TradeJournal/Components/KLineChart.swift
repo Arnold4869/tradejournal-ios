@@ -138,7 +138,8 @@ struct KLineChart: View {
 
     init(bars: [KBar], period: KPeriod, overlays: KOverlays = KOverlays(),
          layout: ChartLayout = ChartLayout(), compact: Bool = false, showVolume: Bool = true,
-         slotWidth: Binding<CGFloat> = .constant(KLineChart.defaultSlot)) {
+         slotWidth: Binding<CGFloat> = .constant(KLineChart.defaultSlot),
+         cursor: Binding<Int?> = .constant(nil)) {
         self.bars = bars
         self.period = period
         self.overlays = overlays
@@ -146,6 +147,7 @@ struct KLineChart: View {
         self.compact = compact
         self.showVolume = showVolume
         _slotWidth = slotWidth
+        _cursor = cursor
     }
 
     /// 默认蜡烛宽度。列表缩略图和详情图共用一个数，复位按钮也回到它。
@@ -164,8 +166,22 @@ struct KLineChart: View {
     /// 捏到 26pt 之后用户需要一个明确的回到默认的出口。
     @Binding var slotWidth: CGFloat
 
+    /// 光标选中的那根的下标，nil = 未选中（回到「只看图」）。
+    ///
+    /// 必须由外部持有：Canvas 外面包着 ScrollView，缩放或滚动都会让
+    /// 图重建，写在内部的 @State 会被冲掉；而读数条又要读同一个下标，
+    /// 两处各算一遍位置一定会漂移（v1.11.0 在 padBottom 上踩过同类的坑）。
+    @Binding var cursor: Int?
+
     /// 画图时用的宽度，紧凑缩略图固定 3pt 不受缩放影响。
     private var slot: CGFloat { compact ? 3 : slotWidth }
+
+    /// 画布在全局坐标系里的左边缘（会随滚动变化）。
+    ///
+    /// 换算 bar 下标必须用它：`DragGesture` 的 location 是全局坐标，而蜡烛
+    /// 按「画布坐标」画——画布比视口宽（`max(geo.width, count*slot)`）且能
+    /// 横向滚动。直接拿视口坐标除 slot，滚到中段时整条光标会偏一个屏宽。
+    @State private var canvasMinX: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -178,9 +194,24 @@ struct KLineChart: View {
                             draw(ctx, size: size)
                         }
                         .frame(width: width, height: geo.size.height)
+                        .background(
+                            // Canvas 的尺寸就是画布尺寸；记下它在全局坐标里的
+                            // 左边缘，滚动时这个值会变，正好就是换算需要的量。
+                            GeometryReader { inner in
+                                Color.clear.preference(
+                                    key: CanvasOriginKey.self,
+                                    value: inner.frame(in: .global).minX
+                                )
+                            }
+                        )
                         Color.clear
                             .frame(width: 1, height: 1)
                             .id("tail")
+                    }
+                }
+                .onPreferenceChange(CanvasOriginKey.self) { value in
+                    if abs(value - canvasMinX) > 0.5 {
+                        canvasMinX = value
                     }
                 }
                 .onAppear { scrollToTail(proxy) }
@@ -193,8 +224,66 @@ struct KLineChart: View {
             // 双指捏合缩放。放在 ScrollView 外层：ScrollView 自己吃单指拖动
             // （平移），捏合是双指，两者不冲突。缩略图不需要缩放。
             .modifier(ZoomGestureModifier(enabled: !compact, gesture: zoomGesture))
+            // 长按后拖动出光标。simultaneousGesture 让 ScrollView 继续拿得到
+            // 单指平移：两个手势并行，但只有长按先成立才会进入
+            // `.second(true, …)` 分支，单纯左右滑永远到不了那里。
+            //
+            // 缩略图不挂：compact 下 cursor 恒为 nil（外部传 .constant），
+            // 手势即使触发也写不进去，所以不必在类型层面再分支一次——
+            // 多一个 `including:` 三元表达式，只会多一处推断风险。
+            .simultaneousGesture(cursorGesture)
         }
         .accessibilityLabel("\(period.label) K 线图，\(bars.count) 根")
+    }
+
+    /// 画布左边缘的 preference key。
+    private struct CanvasOriginKey: PreferenceKey {
+        static var defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = nextValue()
+        }
+    }
+
+    /// 长按 0.25s → 拖动，选中手指下那一根。
+    ///
+    /// 用 sequenced 而不是裸 DragGesture：裸拖动会和横向滚动抢同一个
+    /// 单指手势，ScrollView 一定赢，光标就永远出不来；反过来若强行
+    /// 高优先级，图就没法滚了。sequenced 把「长按成立」作为前置条件，
+    /// 于是两者的分工是确定的：先按住不动 0.25s → 光标模式；
+    /// 直接滑动 → 滚动。
+    private var cursorGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.25)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .onChanged { value in
+                switch value {
+                case .second(true, let drag):
+                    guard let drag = drag else { return }
+                    let next = barIndex(atGlobalX: drag.location.x)
+                    // 只在跨到另一根时给一次触感：onChanged 每帧都来，
+                    // 每次都震就是持续震动，反而没法用。
+                    if next != cursor {
+                        cursor = next
+                        Haptics.select()
+                    }
+                default:
+                    break
+                }
+            }
+            .onEnded { _ in
+                // 松手就消失，回到「只看图」。
+                cursor = nil
+            }
+    }
+
+    /// 全局横坐标 → bar 下标。
+    ///
+    /// `canvasMinX` 已经包含滚动偏移（它是画布在全局里的左边缘），
+    /// 所以这里不需要再单独加一次 offset——多加一次正是本项最容易写错的地方。
+    private func barIndex(atGlobalX x: CGFloat) -> Int? {
+        guard !bars.isEmpty, slot > 0 else { return nil }
+        let canvasX = x - canvasMinX
+        let raw = Int((canvasX / slot).rounded(.down))
+        return min(max(raw, 0), bars.count - 1)
     }
 
     /// 捏合缩放：手势开始时记下当前宽度，过程中按倍率算并写回 binding，
@@ -457,6 +546,74 @@ struct KLineChart: View {
                          anchor: UnitPoint(x: anchor.x, y: 1))
             }
         }
+
+        // 十字光标：最后画，压在网格、蜡烛、指标、叠加线之上——
+        // 它是「我现在在看这一根」的指示，必须最清楚。
+        if let index = cursor, index >= 0, index < bars.count, !compact {
+            drawCursor(ctx, index: index, g: g, size: size, x: x, y: y)
+        }
+    }
+
+    /// 十字光标：一条竖虚线 + 一条横虚线（对齐收盘价）+ 轴上的价格标签。
+    ///
+    /// 竖线画在选中那根的中心，与蜡烛共用同一个 `x(i)`：另算一遍位置
+    /// 迟早会和蜡烛错开半根（读数条同理，所以下标只由 KLineCard 持有）。
+    private func drawCursor(_ ctx: GraphicsContext, index: Int, g: Geom, size: CGSize,
+                            x: (Int) -> CGFloat, y: (Double) -> CGFloat) {
+        let bar = bars[index]
+        let cx = x(index)
+        let cy = y(bar.close)
+        let dash = StrokeStyle(lineWidth: 1, dash: [3, 3])
+        let lineColor = theme.ink3
+
+        // 竖虚线：从绘图区顶到量能带底（含量能，让用户能对上成交量）。
+        var vLine = Path()
+        vLine.move(to: CGPoint(x: cx, y: g.plotTop))
+        vLine.addLine(to: CGPoint(x: cx, y: g.volH > 0 ? g.volTop + g.volH : g.plotBottom))
+        ctx.stroke(vLine, with: .color(lineColor), style: dash)
+
+        // 横虚线：对齐选中那根的收盘价，只在主图范围内。
+        var hLine = Path()
+        hLine.move(to: CGPoint(x: 0, y: cy))
+        hLine.addLine(to: CGPoint(x: g.plotW, y: cy))
+        ctx.stroke(hLine, with: .color(lineColor), style: dash)
+
+        // 右侧轴上的实心价格标签：不让用户自己去轴上找那个数字。
+        // 位置在 axisW 之内、水平居中，纵向以 cy 为中心并夹在图内，
+        // 否则最上/最下那根的价格标签会有一半跑到画布外。
+        let labelText = TJFormat.price(bar.close)
+        let labelH: CGFloat = 14
+        let labelW = max(g.axisW - 4, 34)
+        let labelY = min(max(cy - labelH / 2, g.plotTop), size.height - labelH - 1)
+        let labelRect = CGRect(x: g.plotW + 2, y: labelY, width: labelW, height: labelH)
+        ctx.fill(Path(roundedRect: labelRect, cornerRadius: 3),
+                 with: .color(theme.ink))
+        ctx.draw(Text(labelText)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundColor(theme.card),
+                 at: CGPoint(x: labelRect.midX, y: labelRect.midY),
+                 anchor: .center)
+
+        // 选中那根的日期：贴在图上方，避免和底部日期轴打架。
+        // 用和轴标签同一套 period.axisLabel，跨日规则与服务端一致。
+        let multiDay = bars.count > 1
+            && String(bars[0].date.prefix(10)) != String(bars[bars.count - 1].date.prefix(10))
+        let dateText = period.axisLabel(bar.date, multiDay: multiDay)
+        let dateH: CGFloat = 14
+        // 三个参数必须同为 CGFloat：`dateText.count` 是 Int，直接乘 6 再和
+        // 字面量 46 一起放进 min/max，编译器推不出泛型类型（CI 报
+        // "type of expression is ambiguous without a type annotation"）。
+        let dateW = min(max(CGFloat(dateText.count) * 6 + 10, 46), g.plotW)
+        // 竖线靠右时把日期牌放到左边，否则会顶出绘图区右缘。
+        let dateX = min(max(cx - dateW / 2, 1), g.plotW - dateW - 1)
+        let dateRect = CGRect(x: dateX, y: g.plotTop + 1, width: dateW, height: dateH)
+        ctx.fill(Path(roundedRect: dateRect, cornerRadius: 3),
+                 with: .color(theme.ink))
+        ctx.draw(Text(dateText)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(theme.card),
+                 at: CGPoint(x: dateRect.midX, y: dateRect.midY),
+                 anchor: .center)
     }
 
     /// 一条指标里的所有折线。NaN 处断笔——连着画下去会画出一条到地板上的线，
