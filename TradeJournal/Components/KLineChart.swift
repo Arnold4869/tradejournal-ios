@@ -84,6 +84,17 @@ extension KOverlays {
     }
 }
 
+// MARK: - 调色板
+//
+// 与网页端 `--kc-0..5` 同一组颜色：均线 0/1/2/3、布林 1/0/2、MACD 0/1/2、RSI 3。
+// 两端共用服务端存的布局，颜色也对齐，否则同一套指标在网页和手机上像两套东西。
+private let indPalette: [UInt32] = [0xFF7F5B, 0x6D8FFD, 0xB07CF5, 0xE8B83C, 0x8A94A6, 0x4FB0C6]
+
+func indColor(_ index: Int) -> Color {
+    let hex = indPalette[((index % indPalette.count) + indPalette.count) % indPalette.count]
+    return Color(hex: hex)
+}
+
 // MARK: - 画图
 
 /// 蜡烛图。纯 SwiftUI Path 绘制，不引第三方图表库，也不塞 WebView：
@@ -92,15 +103,30 @@ extension KOverlays {
 ///
 /// 颜色沿用全局「涨红跌绿」，取自 `theme.up` / `theme.down`，
 /// 和上方行情报价永远是同一个方向。
+///
+/// 指标布局（`layout`）来自服务端 `chart_prefs`：均线和布林带叠在蜡烛上、
+/// 可以同时开，副图只有一个。几何计算逐条对应 `internal/chart/chart.go`，
+/// 包括副图高度取「扣掉量能后剩下的 26%」这条——两边各算一套就一定会漂移。
 struct KLineChart: View {
     @Environment(\.theme) private var theme
 
     var bars: [KBar]
     var period: KPeriod
     var overlays: KOverlays
-    /// 列表缩略图：不要坐标轴、不要量能、不滚动。
+    var layout: ChartLayout
+    /// 列表缩略图：不要坐标轴、不要量能、不要指标、不滚动。
     var compact: Bool
     var showVolume: Bool
+
+    init(bars: [KBar], period: KPeriod, overlays: KOverlays = KOverlays(),
+         layout: ChartLayout = ChartLayout(), compact: Bool = false, showVolume: Bool = true) {
+        self.bars = bars
+        self.period = period
+        self.overlays = overlays
+        self.layout = compact ? ChartLayout() : layout
+        self.compact = compact
+        self.showVolume = showVolume
+    }
 
     /// 每根蜡烛占多宽。固定值而不是按数量平铺：一根蜡烛 2pt 宽就只剩糊，
     /// 宁可横向滚动，让 120 根日 K 真的能看清单根的开高低收。
@@ -126,7 +152,7 @@ struct KLineChart: View {
                 .onChange(of: bars.count) { _ in scrollToTail(proxy) }
             }
             .overlay(
-                axisOverlay(height: geo.size.height),
+                axisOverlay(size: geo.size),
                 alignment: .trailing
             )
         }
@@ -139,10 +165,64 @@ struct KLineChart: View {
         proxy.scrollTo("tail", anchor: .trailing)
     }
 
+    // MARK: 几何
+    //
+    // 一块算出来的布局，绘制和右侧价格轴共用：各算一遍是两端数字对不上的根源
+    // （网页端 legendRows/drawLegend 踩过同一个坑）。
+
+    private struct Geom {
+        var axisW: CGFloat
+        var padTop: CGFloat
+        var padBottom: CGFloat
+        var plotW: CGFloat
+        var plotTop: CGFloat
+        var plotBottom: CGFloat
+        var volTop: CGFloat
+        var volH: CGFloat
+        var panelTop: CGFloat
+        var panelBot: CGFloat
+    }
+
+    private func geometry(_ size: CGSize) -> Geom? {
+        guard !bars.isEmpty, size.width > 1 else { return nil }
+        var g = Geom(axisW: compact ? 0 : 44,
+                     padTop: compact ? 2 : 6,
+                     padBottom: compact ? 1 : 14,
+                     plotW: 0, plotTop: 0, plotBottom: 0,
+                     volTop: 0, volH: 0, panelTop: 0, panelBot: 0)
+        g.plotW = size.width - g.axisW
+        g.plotTop = g.padTop
+        g.plotBottom = size.height - g.padBottom
+
+        // 量能先扣，再从剩下的空间里给副图。两边都按整图高度扣会把蜡烛压到 38%，
+        // 副图比它解释的行情还高。
+        if showVolume && !compact {
+            g.volH = size.height * 0.18
+            g.volTop = g.plotBottom - g.volH
+            g.plotBottom = g.volTop - 4
+        }
+        if !compact, layout.sub != nil {
+            let avail = g.plotBottom - g.plotTop
+            var ph = avail * 0.26
+            if ph > 140 { ph = 140 }
+            // 副图至少要有 40pt 才看得出柱状图，但矮图上这个下限会让它反超蜡烛，
+            // 所以再夹到可用高度的三分之一。
+            let floor = min(40, avail / 3)
+            if ph < floor { ph = floor }
+            g.panelBot = g.plotBottom - 2
+            g.panelTop = g.panelBot - ph
+            g.plotBottom = g.panelTop - 6
+        }
+        return g
+    }
+
     // MARK: 价格刻度
 
     /// 价格轴范围：蜡烛的高低点，并且必须包含所有叠加价格——
     /// 止损在最低点下方时不能被裁掉，否则用户以为止损在图上。
+    ///
+    /// 主图上的指标也要算进去：250 日均线在一段上涨里可能远高于可见蜡烛，
+    /// 漏掉它这条线就被推到图外，看起来像数据没了。
     private func priceRange() -> (lo: Double, hi: Double)? {
         guard !bars.isEmpty else { return nil }
         var lo = bars[0].low
@@ -159,6 +239,14 @@ struct KLineChart: View {
             lo = min(lo, point.price)
             hi = max(hi, point.price)
         }
+        for ind in layout.main {
+            for line in ind.lines {
+                for v in line.values where v.isFinite {
+                    lo = min(lo, v)
+                    hi = max(hi, v)
+                }
+            }
+        }
         guard lo.isFinite, hi.isFinite, hi > 0 else { return nil }
         if hi == lo {
             // 一条平线也要有个带子可以画。
@@ -174,21 +262,15 @@ struct KLineChart: View {
     /// `GraphicsContext` 按值传：Canvas 闭包给的参数是 `let`，写 `inout` 编译不过，
     /// 而且它的绘制方法本身不改结构，直接传值即可。
     private func draw(_ ctx: GraphicsContext, size: CGSize) {
-        guard let range = priceRange(), size.width > 1 else { return }
-        let axisW: CGFloat = compact ? 0 : 44
-        let padTop: CGFloat = compact ? 2 : 6
-        let padBottom: CGFloat = compact ? 1 : 14
-        let volH = (showVolume && !compact) ? size.height * 0.18 : 0
-        let plotW = size.width - axisW
-        let plotBottom = size.height - padBottom - (volH > 0 ? volH + 4 : 0)
-        let plotH = max(plotBottom - padTop, 1)
+        guard let range = priceRange(), let g = geometry(size) else { return }
         let lo = range.lo
         let hi = range.hi
-        let step = plotW / CGFloat(bars.count)
-        let bodyW = max(min(step * 0.66, 12), 0.8)
+        let step = g.plotW / CGFloat(bars.count)
+        let bodyW = max(min(step * 0.86, 16), 0.8)
+        let plotH = max(g.plotBottom - g.plotTop, 1)
 
         func y(_ price: Double) -> CGFloat {
-            return padTop + CGFloat((hi - price) / (hi - lo)) * plotH
+            return g.plotTop + CGFloat((hi - price) / (hi - lo)) * plotH
         }
         func x(_ index: Int) -> CGFloat {
             return step * (CGFloat(index) + 0.5)
@@ -197,24 +279,23 @@ struct KLineChart: View {
         // 网格：四条横线，给价格一个参照。
         let gridLines = compact ? 2 : 4
         for i in 0...gridLines {
-            let gy = padTop + plotH * CGFloat(i) / CGFloat(gridLines)
+            let gy = g.plotTop + plotH * CGFloat(i) / CGFloat(gridLines)
             var path = Path()
             path.move(to: CGPoint(x: 0, y: gy))
-            path.addLine(to: CGPoint(x: plotW, y: gy))
+            path.addLine(to: CGPoint(x: g.plotW, y: gy))
             ctx.stroke(path, with: .color(theme.divider.opacity(0.55)),
                        lineWidth: compact ? 0.5 : 0.6)
         }
 
         // 量能：独立的一条带子，颜色跟随当日涨跌。
-        if volH > 0 {
+        if g.volH > 0 {
             var maxVol = 0.0
             for b in bars where b.volume > maxVol { maxVol = b.volume }
             if maxVol > 0 {
-                let volTop = plotBottom + 4
                 for (i, b) in bars.enumerated() {
-                    var h = CGFloat(b.volume / maxVol) * (volH - 1)
-                    if h < 0.5 && b.volume > 0 { h = 0.5 }
-                    let rect = CGRect(x: x(i) - bodyW / 2, y: volTop + (volH - 1) - h,
+                    var h = CGFloat(b.volume / maxVol) * (g.volH - 2)
+                    if h < 0.4 && b.volume > 0 { h = 0.4 }
+                    let rect = CGRect(x: x(i) - bodyW / 2, y: g.volTop + (g.volH - 1) - h,
                                       width: bodyW, height: h)
                     ctx.fill(Path(rect), with: .color(volColor(i).opacity(0.55)))
                 }
@@ -236,13 +317,18 @@ struct KLineChart: View {
             ctx.fill(Path(rect), with: .color(color))
         }
 
+        // 主图指标：均线 / 布林带，画在蜡烛之上。
+        for ind in layout.main {
+            drawLines(ctx, ind: ind, x: x, y: y)
+        }
+
         // 叠加横线：止损 / 买点 / 目标 / 区间。
         for level in overlays.levels where level.price > 0 {
             let ly = y(level.price)
-            guard ly >= padTop - 1, ly <= plotBottom + 1 else { continue }
+            guard ly >= g.plotTop - 1, ly <= g.plotBottom + 1 else { continue }
             var path = Path()
             path.move(to: CGPoint(x: 0, y: ly))
-            path.addLine(to: CGPoint(x: plotW, y: ly))
+            path.addLine(to: CGPoint(x: g.plotW, y: ly))
             ctx.stroke(path, with: .color(levelColor(level.kind).opacity(0.85)),
                        style: StrokeStyle(lineWidth: 1, dash: level.kind == .target ? [1, 3] : [4, 3]))
         }
@@ -266,6 +352,11 @@ struct KLineChart: View {
             }
         }
 
+        // 副图：MACD / RSI / 均线 / 布林之一。
+        if let sub = layout.sub, g.panelBot - g.panelTop >= 8 {
+            drawPanel(ctx, ind: sub, geom: g, x: x, width: size.width)
+        }
+
         // 日期轴：首、中、尾三个，缩略图不画。
         if !compact {
             let marks = bars.count > 4 ? [0, bars.count / 2, bars.count - 1] : [0, bars.count - 1]
@@ -280,7 +371,7 @@ struct KLineChart: View {
                     tx = 1
                     anchor = .leading
                 } else if k == marks.count - 1 {
-                    tx = plotW - 1
+                    tx = g.plotW - 1
                     anchor = .trailing
                 }
                 ctx.draw(axisTextValue(label), at: CGPoint(x: tx, y: size.height - 2), anchor: anchor)
@@ -288,34 +379,148 @@ struct KLineChart: View {
         }
     }
 
+    /// 一条指标里的所有折线。NaN 处断笔——连着画下去会画出一条到地板上的线，
+    /// 那是「均线从三月开始」和「股票崩了」的区别。
+    private func drawLines(_ ctx: GraphicsContext, ind: Indicator,
+                           x: (Int) -> CGFloat, y: (Double) -> CGFloat) {
+        for line in ind.lines where line.kind != .hist {
+            var path = Path()
+            var started = false
+            for (i, v) in line.values.enumerated() {
+                guard i < bars.count else { break }
+                guard v.isFinite else {
+                    started = false
+                    continue
+                }
+                let pt = CGPoint(x: x(i), y: y(v))
+                if started {
+                    path.addLine(to: pt)
+                } else {
+                    path.move(to: pt)
+                    started = true
+                }
+            }
+            guard !path.isEmpty else { continue }
+            ctx.stroke(path, with: .color(indColor(line.color)), lineWidth: 1)
+        }
+    }
+
+    /// 副图：一条分界线、一个可选的零轴、柱状图、折线、标题和右边缘刻度。
+    private func drawPanel(_ ctx: GraphicsContext, ind: Indicator, geom g: Geom,
+                           x: (Int) -> CGFloat, width: CGFloat) {
+        var lo = ind.fixedLo
+        var hi = ind.fixedHi
+        if !ind.hasFixed {
+            lo = .infinity
+            hi = -.infinity
+            for line in ind.lines {
+                for v in line.values where v.isFinite {
+                    lo = min(lo, v)
+                    hi = max(hi, v)
+                }
+            }
+            if !lo.isFinite || !hi.isFinite {
+                lo = 0
+                hi = 1
+            }
+            if ind.zero {
+                // 柱状图永远不碰零就会看起来一直为正，把轴锚到 0 才诚实。
+                lo = min(lo, 0)
+                hi = max(hi, 0)
+            }
+            if hi == lo {
+                let pad = max(abs(hi) * 0.01, 0.0001)
+                lo -= pad
+                hi += pad
+            } else {
+                let pad = (hi - lo) * 0.08
+                lo -= pad
+                hi += pad
+            }
+        }
+        let top = g.panelTop
+        let bot = g.panelBot
+        let h = max(bot - top, 1)
+        func yOf(_ v: Double) -> CGFloat {
+            return top + CGFloat((hi - v) / (hi - lo)) * h
+        }
+
+        var edge = Path()
+        edge.move(to: CGPoint(x: 0, y: top))
+        edge.addLine(to: CGPoint(x: g.plotW, y: top))
+        ctx.stroke(edge, with: .color(theme.divider), lineWidth: 0.6)
+
+        if ind.zero && lo < 0 && hi > 0 {
+            let z = yOf(0)
+            var zl = Path()
+            zl.move(to: CGPoint(x: 0, y: z))
+            zl.addLine(to: CGPoint(x: g.plotW, y: z))
+            ctx.stroke(zl, with: .color(theme.divider.opacity(0.7)),
+                       style: StrokeStyle(lineWidth: 0.6, dash: [2, 3]))
+        }
+
+        // 柱状图先画，DIF/DEA 压在它上面。
+        for line in ind.lines where line.kind == .hist {
+            let zero = yOf(0)
+            for (i, v) in line.values.enumerated() {
+                guard i < bars.count, v.isFinite else { continue }
+                let y = yOf(v)
+                var topY = y
+                var hgt = zero - y
+                if hgt < 0 {
+                    topY = zero
+                    hgt = -hgt
+                }
+                if hgt < 0.4 { hgt = 0.4 }
+                let rect = CGRect(x: x(i) - 0.8, y: topY, width: 1.6, height: hgt)
+                ctx.fill(Path(rect), with: .color(indColor(line.color)))
+            }
+        }
+        drawLines(ctx, ind: ind, x: x, y: yOf)
+
+        // 标题：「MACD: -0.01」。标签本身已带参数，最新值加冒号分隔，
+        // 否则一串数字眼睛分不开。
+        var title = ind.label
+        if let last = IndMath.lastValue(ind) {
+            title += ": " + String(format: "%.2f", last)
+        }
+        ctx.draw(Text(title).font(.system(size: 9)).foregroundColor(theme.ink3),
+                 at: CGPoint(x: 2, y: top + 9), anchor: .leading)
+
+        // 右边缘刻度只留两个，40pt 的带子里塞更多就挤成一团。
+        if !ind.ratio {
+            ctx.draw(axisTextValue(TJFormat.price(hi)), at: CGPoint(x: width - 1, y: top + 9), anchor: .trailing)
+        }
+        if ind.hasFixed {
+            ctx.draw(axisTextValue(String(format: "%.0f", lo)),
+                     at: CGPoint(x: width - 1, y: bot - 1), anchor: .trailing)
+        }
+    }
+
     /// 右侧价格轴。单独一层、不随横向滚动走，否则往左滑就看不到刻度了。
     @ViewBuilder
-    private func axisOverlay(height: CGFloat) -> some View {
+    private func axisOverlay(size: CGSize) -> some View {
         if compact {
             EmptyView()
-        } else if let range = priceRange() {
-            let padTop: CGFloat = 6
-            let padBottom: CGFloat = 14
-            let volH = showVolume ? height * 0.18 : 0
-            let plotBottom = height - padBottom - (volH > 0 ? volH + 4 : 0)
-            let plotH = max(plotBottom - padTop, 1)
+        } else if let range = priceRange(), let g = geometry(size) {
+            let plotH = max(g.plotBottom - g.plotTop, 1)
             ZStack(alignment: .topTrailing) {
                 Rectangle()
                     .fill(theme.card.opacity(0.92))
                     .frame(width: 44)
                 VStack(alignment: .trailing, spacing: 0) {
                     axisText(TJFormat.price(range.hi))
-                        .padding(.top, padTop - 6)
+                        .padding(.top, g.padTop - 6)
                     Spacer(minLength: 0)
                     axisText(TJFormat.price(range.lo))
-                        .padding(.bottom, padBottom - 8)
+                        .padding(.bottom, size.height - g.plotBottom - 8)
                 }
                 .frame(width: 44, alignment: .trailing)
                 // 叠加线的价格，画在它自己的高度上：止损在哪一眼可见。
                 ForEach(Array(overlays.levels.enumerated()), id: \.offset) { pair in
                     if pair.element.price > 0 {
-                        let ly = padTop + CGFloat((range.hi - pair.element.price) / (range.hi - range.lo)) * plotH
-                        if ly >= 0 && ly <= plotBottom {
+                        let ly = g.plotTop + CGFloat((range.hi - pair.element.price) / (range.hi - range.lo)) * plotH
+                        if ly >= 0 && ly <= g.plotBottom {
                             axisText(TJFormat.price(pair.element.price),
                                      color: levelColor(pair.element.kind))
                                 .offset(x: -4, y: ly - 6)
@@ -323,7 +528,7 @@ struct KLineChart: View {
                     }
                 }
             }
-            .frame(width: 44, height: height)
+            .frame(width: 44, height: size.height)
         }
     }
 

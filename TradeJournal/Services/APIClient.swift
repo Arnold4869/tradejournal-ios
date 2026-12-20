@@ -348,6 +348,31 @@ final class APIClient {
         return try await get("/api/v1/bars", query: query, as: BarsSeries.self)
     }
 
+    // MARK: 指标布局
+
+    /// 服务端存着的图表布局。网页端和 App 共用这一份，
+    /// 所以在一端开的指标，另一端打开就是同一个样子。
+    func chartPrefs() async throws -> ChartPrefs {
+        return try await get("/api/v1/chart/prefs", as: ChartPrefs.self)
+    }
+
+    /// 整槽写回（开/关 + 完整配置），服务端返回写完全量布局。
+    /// 发的是全量而不是增量：开关和参数总是一起知道，
+    /// 一次请求就能同时表达「打开它，用这个周期」。
+    func saveChartSlot(slot: String, on: Bool, config: IndConfig) async throws -> ChartPrefs {
+        let body = SlotBody(slot: slot, on: on, config: config)
+        let request = try makeRequest(method: "PUT", path: "/api/v1/chart/prefs", query: [])
+        var req = request
+        req.httpBody = try encode(body)
+        return try await perform(req, as: ChartPrefs.self)
+    }
+
+    private struct SlotBody: Encodable {
+        var slot: String
+        var on: Bool
+        var config: IndConfig
+    }
+
     /// Symbol autocomplete for the plan/watch forms (code or Chinese name).
     func searchSymbols(_ keyword: String) async throws -> [SymbolHit] {
         let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)

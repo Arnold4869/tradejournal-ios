@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// 详情页里的 K 线卡片：周期切换 + 蜡烛图 + 来源与新鲜度说明。
+/// 详情页里的 K 线卡片：周期切换 + 指标开关 + 蜡烛图 + 来源与新鲜度说明。
 ///
 /// 周期放在本地 `@State` 而不是导航参数：K 线是同一页里的一个视图，
 /// 换周期不该改变页面身份，也不该在返回时重置。
+///
+/// 指标布局不放在本地：它存在服务端 `chart_prefs`，网页和 App 共用一份。
+/// 在手机开的均线，回到电脑上打开就是同一个样子——这才是「多端一致」。
 struct KLineCard: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
@@ -19,6 +22,13 @@ struct KLineCard: View {
     /// 同时也丢掉上一周期的响应（换周期时旧请求可能后到）。
     @State private var token = 0
 
+    /// 服务端布局。nil 表示还没取到（或取失败），此时只画蜡烛。
+    @State private var prefs: ChartPrefs?
+    /// 正在写的那一槽，用来禁掉重复点击；写失败要能看见原因。
+    @State private var savingSlot: String?
+    @State private var prefsError: String?
+    @State private var showSettings = false
+
     init(symbol: String, market: String, overlays: KOverlays = KOverlays(),
          period: KPeriod = .day) {
         self.symbol = symbol
@@ -27,17 +37,29 @@ struct KLineCard: View {
         _period = State(initialValue: period)
     }
 
+    private var layout: ChartLayout {
+        return ChartLayout.resolve(prefs, bars: series?.bars ?? [])
+    }
+
     var body: some View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 10) {
                 header
                 periodSwitcher
+                kindBar
                 chart
                 footer
             }
         }
         .task(id: token) {
             await load()
+        }
+        .task {
+            await loadPrefs()
+        }
+        .sheet(isPresented: $showSettings) {
+            IndicatorSettingsSheet(prefs: prefs, savingSlot: $savingSlot,
+                                   error: $prefsError, onSave: saveSlot)
         }
     }
 
@@ -128,6 +150,87 @@ struct KLineCard: View {
         .buttonStyle(PlainButtonStyle())
     }
 
+    // MARK: 指标开关
+    //
+    // 三个开关、两块画布：均线和布林带都叠在蜡烛上（可以同时开），
+    // 副图只有一个。和网页端 `.kind-row` 一一对应。
+
+    private var kindBar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                slotChip("ma")
+                slotChip("boll")
+                slotChip("sub")
+                Spacer(minLength: 0)
+                Button(action: {
+                    Haptics.tap()
+                    showSettings = true
+                }) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(theme.ink3)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(theme.ground)
+                        )
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(prefs == nil)
+            }
+            if let message = prefsError {
+                Text(message)
+                    .font(.system(size: 10))
+                    .foregroundColor(theme.ink3)
+            }
+        }
+    }
+
+    private func slotLabel(_ slot: String) -> String {
+        guard let prefs = prefs else {
+            // 布局还没取到时先显示默认名字，别闪一片空白。
+            switch slot {
+            case "ma": return "均线"
+            case "boll": return "布林带"
+            default: return "MACD"
+            }
+        }
+        return prefs.kind(of: slot).label
+    }
+
+    private func slotChip(_ slot: String) -> some View {
+        let on = prefs?.isOn(slot) ?? false
+        let busy = savingSlot == slot
+        return Button(action: {
+            guard prefs != nil, savingSlot == nil else { return }
+            Haptics.select()
+            let next = !on
+            var cfg = prefs?.config(of: slot) ?? IndConfig()
+            cfg.kind = (prefs?.kind(of: slot) ?? .macd).rawValue
+            saveSlot(slot, next, cfg)
+        }) {
+            HStack(spacing: 4) {
+                if busy {
+                    ProgressView()
+                        .scaleEffect(0.6)
+                        .frame(width: 8, height: 8)
+                }
+                Text(slotLabel(slot))
+                    .font(.system(size: 11, weight: on ? .semibold : .regular))
+            }
+            .foregroundColor(on ? theme.ink : theme.ink3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(on ? theme.accent.opacity(0.14) : theme.ground)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(prefs == nil || savingSlot != nil)
+    }
+
     // MARK: 图
 
     @ViewBuilder
@@ -161,15 +264,69 @@ struct KLineCard: View {
             .padding(.vertical, 8)
         case .loaded:
             if let series = series, !series.isEmpty {
-                KLineChart(bars: series.bars, period: period,
-                           overlays: overlays, compact: false, showVolume: true)
-                    .frame(height: 240)
+                VStack(alignment: .leading, spacing: 6) {
+                    if !layout.isEmpty {
+                        indicatorLegend
+                    }
+                    KLineChart(bars: series.bars, period: period,
+                               overlays: overlays, layout: layout,
+                               compact: false, showVolume: true)
+                        .frame(height: 260)
+                }
                 legend
             } else {
                 Text("该周期暂无数据")
                     .font(.system(size: 12))
                     .foregroundColor(theme.ink3)
                     .frame(maxWidth: .infinity, minHeight: 120)
+            }
+        }
+    }
+
+    /// 指标图例。和网页端一样画在图的紧上方：一行组名 + 「20:1.078」这样的 chip。
+    /// 用 `ViewThatFits` 让放不下的一行自动换行，不靠猜宽度。
+    private var indicatorLegend: some View {
+        ViewThatFits(in: .horizontal) {
+            legendLine(wrapped: false)
+            legendLine(wrapped: true)
+        }
+    }
+
+    private func legendLine(wrapped: Bool) -> some View {
+        let groups = layout.legendGroups
+        return Group {
+            if wrapped {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(groups) { group in
+                        legendGroupView(group)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    ForEach(groups) { group in
+                        legendGroupView(group)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private func legendGroupView(_ group: LegendGroup) -> some View {
+        HStack(spacing: 6) {
+            Text(group.name)
+                .font(.system(size: 10))
+                .foregroundColor(theme.ink3)
+            ForEach(group.chips) { chip in
+                HStack(spacing: 3) {
+                    // 短横线当色块：和网页端的 stroke chip 同一个样子。
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(indColor(chip.color))
+                        .frame(width: 8, height: 2)
+                    Text(chip.text)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(theme.ink2)
+                }
             }
         }
     }
@@ -245,6 +402,45 @@ struct KLineCard: View {
         case "sina": return "新浪"
         case "cache": return "本地缓存"
         default: return raw
+        }
+    }
+
+    // MARK: 布局读写
+
+    private func loadPrefs() async {
+        do {
+            let loaded = try await session.api.chartPrefs()
+            await MainActor.run {
+                prefs = loaded
+                prefsError = nil
+            }
+        } catch {
+            // 布局取不到不该让 K 线开不了：图照画，只是没有指标。
+            // 但要说一句，否则用户会以为是自己没开。
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            await MainActor.run {
+                prefsError = "指标设置暂不可用：\(message)"
+            }
+        }
+    }
+
+    private func saveSlot(_ slot: String, _ on: Bool, _ config: IndConfig) {
+        savingSlot = slot
+        Task {
+            do {
+                let updated = try await session.api.saveChartSlot(slot: slot, on: on, config: config)
+                await MainActor.run {
+                    prefs = updated
+                    prefsError = nil
+                    savingSlot = nil
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    prefsError = "保存失败：\(message)"
+                    savingSlot = nil
+                }
+            }
         }
     }
 
