@@ -21,6 +21,9 @@ struct PlanDetailView: View {
     @State private var sheet: PlanSheet?
     @State private var pendingAlert: PlanAlert?
     @State private var busy = false
+    /// 「关注期间的记录」区块是否展开。默认收起：它是一段历史，
+    /// 不该抢「立项时写的 / 实际执行 / 复盘」这三段的注意力。
+    @State private var showSourceLogs = false
 
     /// Shared 2-up grid geometry for the plan parameter / position tables.
     private let twoColumns = [GridItem(.flexible(), spacing: 12),
@@ -116,6 +119,42 @@ struct PlanDetailView: View {
         if plan.isLocked {
             TJSectionGroup {
                 lockedBanner
+            }
+        }
+
+        // 只在真的有关注期间记录时出现。不是从关注转来的计划、
+        // 以及老服务端（不返回 source_watch_logs）都是空数组，整块不画。
+        if !plan.sourceWatchLogs.isEmpty {
+            TJSectionGroup {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button(action: {
+                            showSourceLogs.toggle()
+                            Haptics.select()
+                        }) {
+                            HStack(spacing: 6) {
+                                Text("关注期间的记录（\(plan.sourceWatchLogs.count) 条）")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(theme.ink2)
+                                Spacer(minLength: 0)
+                                Image(systemName: showSourceLogs ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(theme.ink3)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        if showSourceLogs {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(plan.sourceWatchLogs) { log in
+                                    sourceLogRow(log)
+                                }
+                            }
+                            .padding(.top, 10)
+                        }
+                    }
+                }
             }
         }
 
@@ -298,6 +337,32 @@ struct PlanDetailView: View {
                                     labels: labelMap())
                 }
             }
+        }
+    }
+
+    /// 一条「关注期间的记录」。布局与 `WatchDetailView.logRow` 一致：
+    /// 左侧固定 86pt 放日期/价格，右侧放备注。只读——这里展示的是历史，
+    /// 改动要到关注详情页去做（那边有编辑和删除）。
+    private func sourceLogRow(_ log: WatchLog) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(log.date)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundColor(theme.ink)
+                if let price = log.price {
+                    Text(TJFormat.price(price))
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(theme.ink2)
+                }
+            }
+            .frame(width: 86, alignment: .leading)
+
+            Text(log.note.isEmpty ? "（无备注）" : log.note)
+                .font(.system(size: 12, design: .serif))
+                .foregroundColor(log.note.isEmpty ? theme.ink3 : theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
         }
     }
 
@@ -500,6 +565,9 @@ struct PlanDetailView: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(busy || !(plan.quote?.hasPrice ?? false))
 
+                // 也认 `watching`：那是老计划可能残留的状态值（服务端 planStatuses
+                // 白名单里没有它，新计划不会是这个值）。留着这一支只是让历史数据
+                // 仍然能标记进场，删掉会让那些计划卡在「没有下一步按钮」。
                 if plan.statusEnum == .planned || plan.statusEnum == .watching {
                     Button(action: {
                         pendingAlert = .enter

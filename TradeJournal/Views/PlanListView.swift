@@ -20,7 +20,10 @@ enum PlanSegment: Int, CaseIterable, Identifiable {
     var statuses: [String] {
         switch self {
         case .holding: return ["entered"]
-        case .planned: return ["planned", "watching"]
+        // 只有 planned。`watching` 是 watch 表的状态，不是 plan 的：
+        // 服务端 planStatuses 白名单是 planned/entered/closed/reviewed/cancelled，
+        // 带上 watching 会被整条查询拒掉。
+        case .planned: return ["planned"]
         // cancelled is the server's plan-level 放弃 state; dropped belongs to
         // the watchlist and never appears on a plan.
         case .closed: return ["closed", "reviewed", "cancelled"]

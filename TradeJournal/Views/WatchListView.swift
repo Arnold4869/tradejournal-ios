@@ -8,7 +8,12 @@ struct WatchListView: View {
 
     @State private var watches: [Watch] = []
     @State private var state: LoadState = .loading
-    @State private var showDropped = false
+    /// 三个分段：关注中 / 已立项 / 已作废。
+    ///
+    /// 原本是一个 Bool（关注中 / 已作废），`converted` 的记录两个分支都进不去，
+    /// 转完计划回头看列表就像那条记录被删了。服务端 0.12.0 的 watch 状态
+    /// 正好是 watching / converted / dropped 三个，一一对应。
+    @State private var tab: WatchTab = .watching
     /// One sheet slot: 新建 and 编辑 share the same form, and stacking two
     /// `.sheet` modifiers on one view makes only the last one presentable.
     @State private var sheet: WatchEditSheet?
@@ -18,11 +23,10 @@ struct WatchListView: View {
             PageScroll {
                 FloatingCard(padding: 0) {
                     HStack(spacing: 0) {
-                        segmentButton("关注中", selected: !showDropped) {
-                            showDropped = false
-                        }
-                        segmentButton("已作废", selected: showDropped) {
-                            showDropped = true
+                        ForEach(WatchTab.allCases) { item in
+                            segmentButton(item.label, selected: tab == item) {
+                                tab = item
+                            }
                         }
                     }
                     .padding(8)
@@ -77,7 +81,7 @@ struct WatchListView: View {
     }
 
     private var visible: [Watch] {
-        let filtered = watches.filter { showDropped ? $0.status == "dropped" : $0.status == "watching" }
+        let filtered = watches.filter { $0.status == tab.status }
         return filtered.sorted { lhs, rhs in
             if lhs.priorityRank != rhs.priorityRank { return lhs.priorityRank < rhs.priorityRank }
             return lhs.createdAt > rhs.createdAt
@@ -88,11 +92,8 @@ struct WatchListView: View {
     private var content: some View {
         let rows = visible
         if rows.isEmpty {
-            if showDropped {
-                EmptyStateView(icon: "archivebox",
-                               title: "没有作废的关注",
-                               message: "放弃一个机会时写清原因，以后回看才知道当时在想什么。")
-            } else {
+            switch tab {
+            case .watching:
                 EmptyStateView(icon: "eye",
                                title: "还没有在关注的标的",
                                message: "去关注一只：写下触发条件，等它到位再决定要不要立项。",
@@ -101,6 +102,14 @@ struct WatchListView: View {
                                    Haptics.tap()
                                    sheet = .create
                                })
+            case .converted:
+                EmptyStateView(icon: "arrow.turn.down.right",
+                               title: "还没有转成计划的关注",
+                               message: "在关注列表里点开一只，立项之后就会出现在这里。")
+            case .dropped:
+                EmptyStateView(icon: "archivebox",
+                               title: "没有作废的关注",
+                               message: "放弃一个机会时写清原因，以后回看才知道当时在想什么。")
             }
         } else {
             ForEach(rows) { watch in
@@ -196,4 +205,25 @@ enum WatchEditSheet: Identifiable {
         case .edit(let watch): return "edit-\(watch.id)"
         }
     }
+}
+
+/// 关注列表的三个分段。rawValue 直接用服务端的状态字符串，不另做映射表。
+enum WatchTab: String, CaseIterable, Identifiable {
+    case watching
+    case converted
+    case dropped
+
+    var id: String { return rawValue }
+
+    var label: String {
+        switch self {
+        case .watching: return "关注中"
+        case .converted: return "已立项"
+        case .dropped: return "已作废"
+        }
+    }
+
+    /// 该分段显示哪些记录。与服务端 0.12.0 的 watch 状态集合一一对应
+    /// （`planned` 已被服务端删除，这里也不出现）。
+    var status: String { return rawValue }
 }

@@ -261,21 +261,45 @@ struct FormField: View {
     @Binding var text: String
     var keyboard: UIKeyboardType
     var multiline: Bool
+    /// 标签右侧的浅色小字（例如「继承」）。
+    ///
+    /// 默认空字符串，所有既有调用点都不用改——这一层是刻意做成向后兼容的：
+    /// 立项表单需要标出「这个值是带过来的」，但为此改动 20 处调用点不值。
+    /// 只做静态提示、不做「一改就消失」的动态判断：动态版要给每个字段
+    /// 记一份初始值再逐字比对，为了一个小灰字引入四份新状态，
+    /// 反而更容易在编辑态和新建态之间搞错。
+    var tag: String
 
     init(_ label: String, placeholder: String = "", text: Binding<String>,
-         keyboard: UIKeyboardType = .default, multiline: Bool = false) {
+         keyboard: UIKeyboardType = .default, multiline: Bool = false,
+         tag: String = "") {
         self.label = label
         self.placeholder = placeholder
         self._text = text
         self.keyboard = keyboard
         self.multiline = multiline
+        self.tag = tag
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(theme.ink3)
+            HStack(spacing: 5) {
+                Text(label)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(theme.ink3)
+                if !tag.isEmpty {
+                    Text(tag)
+                        .font(.system(size: 10))
+                        .foregroundColor(theme.ink3.opacity(0.75))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(theme.ground)
+                        )
+                }
+                Spacer(minLength: 0)
+            }
             Group {
                 if multiline {
                     TextEditor(text: $text)

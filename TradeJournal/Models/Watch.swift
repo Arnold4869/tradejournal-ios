@@ -36,6 +36,64 @@ enum PriorityLevel: Int, CaseIterable, Identifiable {
     }
 }
 
+/// 服务端算好的「现价相对观察区间」的位置（0.12.0 起返回）。
+///
+/// 全部字段都有默认值，并且 `Watch.signal` 本身是 optional：
+/// 0.11.0 的服务端根本不返回这个 key，解码时走 `tjOptional` 得到 nil，
+/// 界面就当作「没有信号」处理，不会崩。**App 不自己算这个值**——
+/// 现价、区间、距离都由服务端给，两端各算一遍一定漂移。
+struct Signal: Codable, Equatable {
+    /// in_range / below / above / no_range
+    var state: String
+    /// 服务端已经写好的中文短语，例如「距区间 2.3%」「已到位」「未设区间」
+    var text: String
+    /// 距区间边界的百分比；拿不到现价或没设区间时为 nil
+    var gapPct: Double?
+
+    init(state: String, text: String, gapPct: Double?) {
+        self.state = state
+        self.text = text
+        self.gapPct = gapPct
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.state = c.tjValue(String.self, .state, "")
+        self.text = c.tjValue(String.self, .text, "")
+        self.gapPct = c.tjOptional(Double.self, .gapPct)
+    }
+
+    /// 必须显式实现：`Watch` 是 `Codable`，而上面已经写了自定义
+    /// `init(from:)`，一旦只实现 Decodable 半边，外层 struct 就编不过
+    /// （v1.11.0 的 `PlanSize` 就栽在这里，CI 报的是外层类型不满足 Encodable）。
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(state, forKey: .state)
+        try c.encode(text, forKey: .text)
+        try c.encodeIfPresent(gapPct, forKey: .gapPct)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case state = "state"
+        case text = "text"
+        case gapPct = "gap_pct"
+    }
+
+    /// 是否已经进到区间里——界面据此换成显眼样式。
+    var isInRange: Bool { return state == "in_range" }
+
+    /// 这条信号值不值得画出来。
+    ///
+    /// 服务端在「没有区间也没有现价」时给的是 `no_range` + `—`，
+    /// 那是一个占位符而不是信息，画出来只会像脏数据。
+    /// 但「未设区间」是有效信息（告诉用户去补区间），要显示。
+    var isDisplayable: Bool {
+        if text.isEmpty { return false }
+        if state == "no_range" && text == "—" { return false }
+        return true
+    }
+}
+
 struct WatchLog: Codable, Identifiable, Equatable {
     var id: Int
     var date: String
@@ -91,6 +149,9 @@ struct Watch: Codable, Identifiable, Equatable {
 
     /// Live price snapshot for this watch's symbol; nil when unavailable.
     var quote: Quote?
+
+    /// 现价相对观察区间的位置，服务端算好给。nil = 服务端版本早于 0.12.0。
+    var signal: Signal?
 
     // Position sizing — the same four numbers a plan carries, because a record
     // you are still watching is where the "how big would this be" question
@@ -163,6 +224,7 @@ struct Watch: Codable, Identifiable, Equatable {
         self.strategyID = c.tjOptional(Int.self, .strategyID)
         self.strategyName = c.tjValue(String.self, .strategyName, "")
         self.quote = c.tjOptional(Quote.self, .quote)
+        self.signal = c.tjOptional(Signal.self, .signal)
         self.watchStop = c.tjOptional(Double.self, .watchStop)
         self.accountSize = c.tjOptional(Double.self, .accountSize)
         self.riskPct = c.tjOptional(Double.self, .riskPct)
@@ -190,6 +252,7 @@ struct Watch: Codable, Identifiable, Equatable {
         case strategyID = "strategy_id"
         case strategyName = "strategy_name"
         case quote = "quote"
+        case signal = "signal"
         case watchStop = "watch_stop"
         case accountSize = "account_size"
         case riskPct = "risk_pct"

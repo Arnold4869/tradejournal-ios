@@ -100,6 +100,9 @@ struct WatchDetailView: View {
                         Pill(watch.statusLabel,
                              tint: watch.status == "dropped" ? theme.ink3 : theme.accent)
                     }
+                    // 现价离区间多远（服务端算好的 signal）。和列表同一套规则：
+                    // 到位用强调色胶囊，其余中性灰，空占位不画。
+                    SignalTag(watch.signal, size: 12)
                     HStack(spacing: 6) {
                         Pill(watch.directionLabel, tint: watch.direction == "long" ? theme.up : theme.down)
                         Pill(watch.marketLabel, tint: theme.ink2)
@@ -268,6 +271,15 @@ struct WatchDetailView: View {
                             Text("查看已生成的计划")
                         }
                         .buttonStyle(SecondaryButtonStyle())
+                    } else if watch.status == "converted" {
+                        // 已立项但记录里没有 plan_id：正常不该发生（服务端转计划时
+                        // 会写回 plan_id），真遇到就是数据不一致。这里明确说一句，
+                        // 而不是让两个按钮一起消失、页面看起来像坏了。
+                        // 不提供「再转一次」的入口——那会在服务端造出第二个计划。
+                        Text("这条关注已转为计划，但记录里没有关联的计划编号。")
+                            .font(.system(size: 12))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else if watch.status == "watching" {
                         Button(action: {
                             sheet = .convert

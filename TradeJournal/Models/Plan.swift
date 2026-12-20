@@ -494,6 +494,13 @@ struct Plan: Decodable, Identifiable, Equatable {
     var closedAt: String?
 
     var sourceWatchID: Int?
+    /// 这条计划在观察阶段写下的日志（服务端 0.12.0 起随详情返回）。
+    ///
+    /// 列表接口与「不是从关注转来的计划」都返回空数组 `[]`（不是 null），
+    /// 所以这里用 `tjValue` + 默认 `[]`；字段不存在时同样是空数组，
+    /// 0.11.0 的服务端不会因此让整个详情解码失败。
+    /// 顺序是服务端排好的 date DESC，App 不再排一次。
+    var sourceWatchLogs: [WatchLog]
     var trades: [Trade]
     var review: Review?
     var pnl: PlanPnL
@@ -563,6 +570,7 @@ struct Plan: Decodable, Identifiable, Equatable {
         self.closedAt = c.tjOptional(String.self, .closedAt)
 
         self.sourceWatchID = c.tjOptional(Int.self, .sourceWatchID)
+        self.sourceWatchLogs = c.tjValue([WatchLog].self, .sourceWatchLogs, [])
         self.trades = c.tjValue([Trade].self, .trades, [])
         self.review = c.tjOptional(Review.self, .review)
         self.pnl = c.tjValue(PlanPnL.self, .pnl, PlanPnL.empty)
@@ -603,6 +611,7 @@ struct Plan: Decodable, Identifiable, Equatable {
         case enteredAt = "entered_at"
         case closedAt = "closed_at"
         case sourceWatchID = "source_watch_id"
+        case sourceWatchLogs = "source_watch_logs"
         case trades = "trades"
         case review = "review"
         case pnl = "pnl"

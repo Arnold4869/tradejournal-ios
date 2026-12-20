@@ -280,6 +280,8 @@ struct WatchRow: View {
                 // 缩略图放在触发条件下面、区间上面：先看「我要等什么」，
                 // 再看「现在离它多远」，最后才是记账式的天数。
                 KLineMini(symbol: watch.symbol, market: watch.market)
+                // 现价离区间多远，用服务端算好的 signal，App 不自己算。
+                SignalTag(watch.signal, size: 11)
                 HStack(spacing: 10) {
                     Text("区间 \(watch.rangeText)")
                         .font(.system(size: 11, design: .monospaced))
@@ -341,6 +343,41 @@ struct ReviewSummaryRow: View {
                     .font(.system(size: 12, design: .serif))
                     .foregroundColor(theme.ink2)
                     .lineLimit(2)
+            }
+        }
+    }
+}
+
+/// 「现价相对观察区间」的标签。
+///
+/// 三个状态三种样子：
+///   - `in_range`：胶囊 + 强调色（`theme.up`），一眼看到「这只可以动手了」；
+///   - `below` / `above`：中性灰小字，只是参考信息；
+///   - `no_range`：灰色小字（例如「未设区间」），提示去补区间。
+///
+/// 值全部来自服务端的 `signal.text`。这里不做任何距离计算——两端各算一遍
+/// 一定漂移，v1.12.0 的光标换算已经踩过同类的坑。
+/// `no_range` + 「—」是服务端的空占位，直接不渲染（见 Signal.isDisplayable）。
+struct SignalTag: View {
+    @Environment(\.theme) private var theme
+
+    var signal: Signal?
+    var size: CGFloat
+
+    init(_ signal: Signal?, size: CGFloat = 11) {
+        self.signal = signal
+        self.size = size
+    }
+
+    var body: some View {
+        if let signal = signal, signal.isDisplayable {
+            if signal.isInRange {
+                // 到位了就用实心胶囊：扫列表时最容易命中视线。
+                Pill(signal.text, tint: theme.up, filled: true)
+            } else {
+                Text(signal.text)
+                    .font(.system(size: size, design: .monospaced))
+                    .foregroundColor(theme.ink3)
             }
         }
     }

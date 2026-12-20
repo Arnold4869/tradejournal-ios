@@ -61,6 +61,9 @@ struct PlanEditView: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var loaded = false
+    /// `.convert` 模式下的来源关注记录，仅用于渲染「继承」标记。
+    /// 其它模式恒为 nil，标记自然不出现。
+    @State private var convertSource: Watch?
 
     var body: some View {
         NavigationView {
@@ -114,6 +117,19 @@ struct PlanEditView: View {
         return false
     }
 
+    /// 价位与仓位那一段的副标题。显式标注 `String?`：
+    /// 直接写 `cond ? nil : "…"` 会让编译器在 `String` 与 `String?` 之间
+    /// 猜类型，v1.12.0 已经因为这类三元表达式在 CI 上翻过一次车。
+    private var convertSubtitle: String? {
+        guard convertSource != nil else { return nil }
+        return "从关注记录带过来，可直接改"
+    }
+
+    /// 「继承」标记的文案：带过来了才显示，否则空串（FormField 不画标签）。
+    private func inheritedTag(_ inherited: Bool) -> String {
+        return inherited ? "继承" : ""
+    }
+
     private var selectedTemplate: StrategyTemplate? {
         guard let strategyID = strategyID else { return nil }
         return templates.first(where: { $0.id == strategyID })
@@ -129,6 +145,24 @@ struct PlanEditView: View {
                                 .font(.system(size: 13))
                                 .foregroundColor(theme.ink2)
                             Text("已平仓：买点、止损、止盈、仓位和策略已锁定，只能改理由、失效条件、最坏情况与自检记录。")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+
+            // 只在「转为计划」时出现：告诉老板这几栏不是空白待填，
+            // 而是观察阶段已经填过的值被带了过来。
+            if convertSource != nil {
+                TJSectionGroup {
+                    FloatingCard {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "arrow.turn.down.right")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.accent)
+                            Text("止损、风险、本金、分批已从关注记录带过来，可直接改。")
                                 .font(.system(size: 12))
                                 .foregroundColor(theme.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -225,18 +259,24 @@ struct PlanEditView: View {
                 }
             }
 
-            TJSection(SectionHeader(3, "价位与仓位")) {
+            TJSection(SectionHeader(3, "价位与仓位", subtitle: convertSubtitle)) {
                 FloatingCard {
                     VStack(alignment: .leading, spacing: 14) {
                         FormField("买点（文本）", placeholder: "1560-1580", text: $planEntry)
                             .disabled(locked)
                         HStack(spacing: 12) {
-                            FormField("止损价", placeholder: "1500", text: $planStop, keyboard: .decimalPad)
+                            FormField("止损价", placeholder: "1500", text: $planStop,
+                                      keyboard: .decimalPad,
+                                      tag: inheritedTag(convertSource?.watchStop != nil))
                                 .disabled(locked)
-                            FormField("单笔风险 %", placeholder: "2.5", text: $riskPct, keyboard: .decimalPad)
+                            FormField("单笔风险 %", placeholder: "2.5", text: $riskPct,
+                                      keyboard: .decimalPad,
+                                      tag: inheritedTag(convertSource?.riskPct != nil))
                                 .disabled(locked)
                         }
-                        FormField("账户本金（可选）", placeholder: "留空就不算数量", text: $accountSize, keyboard: .decimalPad)
+                        FormField("账户本金（可选）", placeholder: "留空就不算数量", text: $accountSize,
+                                  keyboard: .decimalPad,
+                                  tag: inheritedTag(convertSource?.accountSize != nil))
                             .disabled(locked)
                         FormField("仓位", placeholder: "10%", text: $planSize)
                             .disabled(locked)
@@ -285,6 +325,17 @@ struct PlanEditView: View {
                             Text("分批建仓")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(theme.ink3)
+                            if let source = convertSource, !source.watchBatches.isEmpty {
+                                Text("继承")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(theme.ink3.opacity(0.75))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                            .fill(theme.ground)
+                                    )
+                            }
                             Spacer()
                             if !locked {
                                 Button(action: {
@@ -630,6 +681,21 @@ struct PlanEditView: View {
             market = watch.market
             direction = watch.direction
             thesis = watch.thesis
+            // 观察阶段填的仓位四项一并带过来：服务端已经保证「不传就继承」，
+            // 不预填数据也不会丢，但老板会以为还要重填一遍——这是体验问题。
+            // 格式化完全照上面 .edit(plan) 的写法（TJFormat.inputText），
+            // 不另发明一套数字格式，否则「2.5」和「2.50」会在两个入口长得不一样。
+            planStop = TJFormat.inputText(watch.watchStop)
+            riskPct = TJFormat.inputText(watch.riskPct)
+            accountSize = TJFormat.inputText(watch.accountSize)
+            batches = watch.watchBatches.map { PlanTargetDraft(price: TJFormat.inputText($0.price),
+                                                               ratio: TJFormat.inputText($0.ratio),
+                                                               note: $0.note) }
+            // 记下来源，用来决定每个字段是否打「继承」标记：只有真的带过来了
+            // 值才打，否则一个空字段上挂着「继承」会让人以为里面原本有数。
+            // 存整个 Watch 而不是四个 Bool：四个布尔就是四份可以各自走样的
+            // 状态，而来源只有一个。
+            convertSource = watch
             if strategyID == nil, let first = templates.first {
                 selectStrategy(first.id)
             }
