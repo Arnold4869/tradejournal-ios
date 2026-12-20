@@ -28,6 +28,9 @@ struct KLineCard: View {
     @State private var savingSlot: String?
     @State private var prefsError: String?
     @State private var showSettings = false
+    /// 蜡烛宽度（双指捏合调整）。提到卡片这一层是因为头部要放复位按钮，
+    /// 而这个状态在图里，卡片够不着。
+    @State private var slotWidth: CGFloat = KLineChart.defaultSlot
 
     init(symbol: String, market: String, overlays: KOverlays = KOverlays(),
          period: KPeriod = .day) {
@@ -78,6 +81,19 @@ struct KLineCard: View {
             Spacer(minLength: 8)
             if series?.stale == true {
                 Pill("旧数据", tint: theme.ink3)
+            }
+            // 捏合放大过之后给一个明确的回默认出口：没有它，用户捏到 26pt
+            // 就只能反着捏回去，很难捏准。
+            if abs(slotWidth - KLineChart.defaultSlot) > 0.01 {
+                Button(action: {
+                    Haptics.tap()
+                    slotWidth = KLineChart.defaultSlot
+                }) {
+                    Image(systemName: "arrow.left.and.right.square")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(theme.ink3)
+                }
+                .buttonStyle(PlainButtonStyle())
             }
             Button(action: {
                 Haptics.tap()
@@ -270,7 +286,8 @@ struct KLineCard: View {
                     }
                     KLineChart(bars: series.bars, period: period,
                                overlays: overlays, layout: layout,
-                               compact: false, showVolume: true)
+                               compact: false, showVolume: true,
+                               slotWidth: $slotWidth)
                         .frame(height: 260)
                 }
                 legend
@@ -393,6 +410,13 @@ struct KLineCard: View {
         if !at.isEmpty { parts.append("更新于 \(at)") }
         if series.stale { parts.append("行情源暂不可用，显示本地缓存") }
         if !series.note.isEmpty && !series.stale { parts.append(series.note) }
+        // 缩放提示只在还没捏过的时候说一次：常态下这句话是噪音，
+        // 但它又是唯一能让人发现「这图能捏」的地方。
+        if abs(slotWidth - KLineChart.defaultSlot) < 0.01 {
+            parts.append("双指捏合可缩放")
+        } else {
+            parts.append("每根 \(Int(slotWidth.rounded()))pt")
+        }
         return parts
     }
 

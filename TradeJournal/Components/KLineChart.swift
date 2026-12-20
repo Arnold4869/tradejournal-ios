@@ -97,6 +97,24 @@ func indColor(_ index: Int) -> Color {
 
 // MARK: - 画图
 
+/// 只在允许时挂手势的修饰器。
+///
+/// `simultaneousGesture` 的参数不能是 optional，所以不能写
+/// `.simultaneousGesture(compact ? nil : g)`。这里把「挂不挂」变成一个
+/// 类型层面的分支，缩略图走空分支，一行代价都没有。
+private struct ZoomGestureModifier<G: Gesture>: ViewModifier {
+    let enabled: Bool
+    let gesture: G
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.simultaneousGesture(gesture)
+        } else {
+            content
+        }
+    }
+}
+
 /// 蜡烛图。纯 SwiftUI Path 绘制，不引第三方图表库，也不塞 WebView：
 /// 网页端那份是服务端内联 SVG，两端共用 `/api/v1/bars` 的数据和同一套规则，
 /// 但各自用原生方式画，避免在 App 里跑一个隐藏的浏览器。
@@ -119,18 +137,35 @@ struct KLineChart: View {
     var showVolume: Bool
 
     init(bars: [KBar], period: KPeriod, overlays: KOverlays = KOverlays(),
-         layout: ChartLayout = ChartLayout(), compact: Bool = false, showVolume: Bool = true) {
+         layout: ChartLayout = ChartLayout(), compact: Bool = false, showVolume: Bool = true,
+         slotWidth: Binding<CGFloat> = .constant(KLineChart.defaultSlot)) {
         self.bars = bars
         self.period = period
         self.overlays = overlays
         self.layout = compact ? ChartLayout() : layout
         self.compact = compact
         self.showVolume = showVolume
+        _slotWidth = slotWidth
     }
 
-    /// 每根蜡烛占多宽。固定值而不是按数量平铺：一根蜡烛 2pt 宽就只剩糊，
-    /// 宁可横向滚动，让 120 根日 K 真的能看清单根的开高低收。
-    private var slot: CGFloat { compact ? 3 : 7 }
+    /// 默认蜡烛宽度。列表缩略图和详情图共用一个数，复位按钮也回到它。
+    static let defaultSlot: CGFloat = 7
+    /// 缩放上下限：再窄就看不清涨跌，再宽一屏放不下几根。
+    static let minSlot: CGFloat = 2.5
+    static let maxSlot: CGFloat = 26
+
+    /// 每根蜡烛占多宽。默认 7pt，双指捏合在 [2.5, 26] 之间调：
+    /// 放大到 26pt 能看清单根的开高低收，缩到 2.5pt 一屏能塞下一整年。
+    ///
+    /// 不按「根数」缩：蜡烛宽度才是眼睛真正感知的东西，而且它同时决定了
+    /// 一屏能放多少根（宽度 = 根数 × slot），调一个量就够。
+    ///
+    /// 由外部传入而不是内部 @State：卡片头部要能放一个「复位」按钮，
+    /// 捏到 26pt 之后用户需要一个明确的回到默认的出口。
+    @Binding var slotWidth: CGFloat
+
+    /// 画图时用的宽度，紧凑缩略图固定 3pt 不受缩放影响。
+    private var slot: CGFloat { compact ? 3 : slotWidth }
 
     var body: some View {
         GeometryReader { geo in
@@ -155,8 +190,32 @@ struct KLineChart: View {
                 axisOverlay(size: geo.size),
                 alignment: .trailing
             )
+            // 双指捏合缩放。放在 ScrollView 外层：ScrollView 自己吃单指拖动
+            // （平移），捏合是双指，两者不冲突。缩略图不需要缩放。
+            .modifier(ZoomGestureModifier(enabled: !compact, gesture: zoomGesture))
         }
         .accessibilityLabel("\(period.label) K 线图，\(bars.count) 根")
+    }
+
+    /// 捏合缩放：手势开始时记下当前宽度，过程中按倍率算并写回 binding，
+    /// 结束时把基准更新成当前宽度（否则下一轮 pinch 会从上次的倍率继续放大）。
+    @State private var pinchBase: CGFloat = 0
+
+    private var zoomGesture: some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                if pinchBase == 0 { pinchBase = slotWidth }
+                slotWidth = clampSlot(pinchBase * value)
+            }
+            .onEnded { _ in
+                slotWidth = clampSlot(slotWidth)
+                pinchBase = 0
+                Haptics.tap()
+            }
+    }
+
+    private func clampSlot(_ w: CGFloat) -> CGFloat {
+        return min(max(w, KLineChart.minSlot), KLineChart.maxSlot)
     }
 
     /// 打开就停在最新一根，左边是历史。
