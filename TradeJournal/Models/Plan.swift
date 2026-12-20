@@ -308,6 +308,110 @@ struct PlanPnL: Codable, Equatable {
     }
 }
 
+// MARK: - Position size
+
+/// One staged entry with the shares it buys, as the server computed them.
+struct PlanBatch: Decodable, Equatable {
+    var price: Double
+    var ratio: Double
+    var note: String
+    var qty: Double
+    var amount: Double
+
+    init(price: Double, ratio: Double, note: String, qty: Double, amount: Double) {
+        self.price = price
+        self.ratio = ratio
+        self.note = note
+        self.qty = qty
+        self.amount = amount
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.price = c.tjValue(Double.self, .price, 0)
+        self.ratio = c.tjValue(Double.self, .ratio, 0)
+        self.note = c.tjValue(String.self, .note, "")
+        self.qty = c.tjValue(Double.self, .qty, 0)
+        self.amount = c.tjValue(Double.self, .amount, 0)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case price = "price"
+        case ratio = "ratio"
+        case note = "note"
+        case qty = "qty"
+        case amount = "amount"
+    }
+}
+
+/// Server-computed position for one plan: how many shares a given capital and
+/// stop price allow, and why not when they do not.
+///
+/// Decoding is deliberately total — a plan with no capital arrives as
+/// `ok: false` plus a Chinese reason, never as `qty: 0` with no explanation.
+struct PlanSize: Decodable, Equatable {
+    var ok: Bool
+    var reason: String
+    var entry: Double
+    var stop: Double
+    var riskAmount: Double
+    var perShareRisk: Double
+    var qty: Double
+    var notional: Double
+    var accountPct: Double
+    var overAccount: Bool
+    var batches: [PlanBatch]
+
+    static let none = PlanSize(ok: false, reason: "", entry: 0, stop: 0, riskAmount: 0,
+                              perShareRisk: 0, qty: 0, notional: 0, accountPct: 0,
+                              overAccount: false, batches: [])
+
+    init(ok: Bool, reason: String, entry: Double, stop: Double, riskAmount: Double,
+         perShareRisk: Double, qty: Double, notional: Double, accountPct: Double,
+         overAccount: Bool, batches: [PlanBatch]) {
+        self.ok = ok
+        self.reason = reason
+        self.entry = entry
+        self.stop = stop
+        self.riskAmount = riskAmount
+        self.perShareRisk = perShareRisk
+        self.qty = qty
+        self.notional = notional
+        self.accountPct = accountPct
+        self.overAccount = overAccount
+        self.batches = batches
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.ok = c.tjValue(Bool.self, .ok, false)
+        self.reason = c.tjValue(String.self, .reason, "")
+        self.entry = c.tjValue(Double.self, .entry, 0)
+        self.stop = c.tjValue(Double.self, .stop, 0)
+        self.riskAmount = c.tjValue(Double.self, .riskAmount, 0)
+        self.perShareRisk = c.tjValue(Double.self, .perShareRisk, 0)
+        self.qty = c.tjValue(Double.self, .qty, 0)
+        self.notional = c.tjValue(Double.self, .notional, 0)
+        self.accountPct = c.tjValue(Double.self, .accountPct, 0)
+        self.overAccount = c.tjValue(Bool.self, .overAccount, false)
+        self.batches = c.tjValue([PlanBatch].self, .batches, [])
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok = "ok"
+        case reason = "reason"
+        case entry = "entry"
+        case stop = "stop"
+        case riskAmount = "risk_amount"
+        case perShareRisk = "per_share_risk"
+        case qty = "qty"
+        case notional = "notional"
+        case accountPct = "account_pct"
+        case overAccount = "over_account"
+        case batches = "batches"
+    }
+}
+
 // MARK: - Plan
 
 struct Plan: Decodable, Identifiable, Equatable {
@@ -326,6 +430,18 @@ struct Plan: Decodable, Identifiable, Equatable {
     var planTargets: [PlanTarget]
     var planSize: String
     var riskPct: Double?
+
+    /// Account capital for this plan only, optional on purpose: the same idea
+    /// is a different bet on a 50k account and a 500k one, so there is no
+    /// global setting that could silently size this plan with another
+    /// account's money. nil means "not filled in" — the size block then
+    /// explains why it cannot compute rather than guessing a default.
+    var accountSize: Double?
+    /// Staged entries, mirroring plan_targets: price + share of the position.
+    var planBatches: [PlanTarget]
+    /// Server-computed position size. Shipped so the app never re-implements
+    /// the formula — one rounding rule, one place to fix it.
+    var size: PlanSize
 
     var thesis: String
     var invalidation: String
@@ -394,6 +510,9 @@ struct Plan: Decodable, Identifiable, Equatable {
         self.planTargets = c.tjValue([PlanTarget].self, .planTargets, [])
         self.planSize = c.tjValue(String.self, .planSize, "")
         self.riskPct = c.tjOptional(Double.self, .riskPct)
+        self.accountSize = c.tjOptional(Double.self, .accountSize)
+        self.planBatches = c.tjValue([PlanTarget].self, .planBatches, [])
+        self.size = c.tjValue(PlanSize.self, .size, PlanSize.none)
 
         self.thesis = c.tjValue(String.self, .thesis, "")
         self.invalidation = c.tjValue(String.self, .invalidation, "")
@@ -436,6 +555,9 @@ struct Plan: Decodable, Identifiable, Equatable {
         case planTargets = "plan_targets"
         case planSize = "plan_size"
         case riskPct = "risk_pct"
+        case accountSize = "account_size"
+        case planBatches = "plan_batches"
+        case size = "size"
         case thesis = "thesis"
         case invalidation = "invalidation"
         case worstCase = "worst_case"
@@ -609,6 +731,8 @@ struct PlanBody: Encodable {
     var planTargets: [PlanTarget]
     var planSize: String
     var riskPct: Double?
+    var accountSize: Double?
+    var planBatches: [PlanTarget]
     var thesis: String
     var invalidation: String
     var worstCase: String
@@ -629,6 +753,9 @@ struct PlanBody: Encodable {
         self.planTargets = plan.planTargets
         self.planSize = plan.planSize
         self.riskPct = plan.riskPct
+        self.accountSize = plan.accountSize
+        // Only the user's inputs travel back: the server recomputes qty/amount.
+        self.planBatches = plan.planBatches.map { PlanTarget(price: $0.price, ratio: $0.ratio, note: $0.note) }
         self.thesis = plan.thesis
         self.invalidation = plan.invalidation
         self.worstCase = plan.worstCase
@@ -641,6 +768,7 @@ struct PlanBody: Encodable {
     init(symbol: String, name: String, market: String, direction: String,
          strategyID: Int?, timeframe: String, planEntry: String, planStop: Double?,
          planTargets: [PlanTarget], planSize: String, riskPct: Double?,
+         accountSize: Double?, planBatches: [PlanTarget],
          thesis: String, invalidation: String, worstCase: String, psychScore: Int?,
          mood: [String], psychAnswers: [String: PsychAnswer], checklistAnswers: [String: Bool]) {
         self.symbol = symbol
@@ -654,6 +782,8 @@ struct PlanBody: Encodable {
         self.planTargets = planTargets
         self.planSize = planSize
         self.riskPct = riskPct
+        self.accountSize = accountSize
+        self.planBatches = planBatches
         self.thesis = thesis
         self.invalidation = invalidation
         self.worstCase = worstCase
@@ -688,6 +818,14 @@ struct PlanBody: Encodable {
         } else {
             try c.encodeNil(forKey: .riskPct)
         }
+        // nil capital is meaningful: it says "size this plan on no capital
+        // number", which is what the user asked for by leaving it blank.
+        if let accountSize = accountSize {
+            try c.encode(accountSize, forKey: .accountSize)
+        } else {
+            try c.encodeNil(forKey: .accountSize)
+        }
+        try c.encode(planBatches, forKey: .planBatches)
         try c.encode(thesis, forKey: .thesis)
         try c.encode(invalidation, forKey: .invalidation)
         try c.encode(worstCase, forKey: .worstCase)
@@ -713,6 +851,8 @@ struct PlanBody: Encodable {
         case planTargets = "plan_targets"
         case planSize = "plan_size"
         case riskPct = "risk_pct"
+        case accountSize = "account_size"
+        case planBatches = "plan_batches"
         case thesis = "thesis"
         case invalidation = "invalidation"
         case worstCase = "worst_case"
@@ -737,6 +877,8 @@ struct PlanPatchBody: Encodable {
     var planTargets: [PlanTarget]?
     var planSize: String?
     var riskPct: Double?
+    var accountSize: Double?
+    var planBatches: [PlanTarget]?
     var thesis: String
     var invalidation: String
     var worstCase: String
@@ -762,6 +904,8 @@ struct PlanPatchBody: Encodable {
         if let v = planTargets { try c.encode(v, forKey: .planTargets) }
         if let v = planSize { try c.encode(v, forKey: .planSize) }
         if let v = riskPct { try c.encode(v, forKey: .riskPct) }
+        if let v = accountSize { try c.encode(v, forKey: .accountSize) }
+        if let v = planBatches { try c.encode(v, forKey: .planBatches) }
         try c.encode(thesis, forKey: .thesis)
         try c.encode(invalidation, forKey: .invalidation)
         try c.encode(worstCase, forKey: .worstCase)
@@ -783,6 +927,8 @@ struct PlanPatchBody: Encodable {
         case planTargets = "plan_targets"
         case planSize = "plan_size"
         case riskPct = "risk_pct"
+        case accountSize = "account_size"
+        case planBatches = "plan_batches"
         case thesis = "thesis"
         case invalidation = "invalidation"
         case worstCase = "worst_case"

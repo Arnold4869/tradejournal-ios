@@ -227,8 +227,31 @@ struct PlanDetailView: View {
                     ValueTile("止损", TJFormat.price(plan.planStop))
                     ValueTile("仓位", plan.planSize.isEmpty ? "—" : plan.planSize, mono: false)
                     ValueTile("单笔风险", plan.riskPct == nil ? "—" : TJFormat.pct(plan.riskPct))
+                    ValueTile("账户本金", plan.accountSize == nil ? "未填" : TJFormat.money(plan.accountSize))
                     ValueTile("信心", plan.psychScore == nil ? "—" : "\(plan.psychScore ?? 0) / 5")
                     ValueTile("情绪", plan.mood.isEmpty ? "—" : plan.mood.joined(separator: "、"), mono: false)
+                }
+
+                // The size block: what the capital and stop price actually
+                // allow, plus how it splits across staged entries. Rendered
+                // even when it cannot be computed — the reason is the answer.
+                if plan.size.ok || !plan.size.reason.isEmpty {
+                    Hairline()
+                    PositionCard(size: PositionMath.from(plan.size),
+                                 batches: plan.size.batches,
+                                 accountSize: plan.accountSize,
+                                 riskPct: plan.riskPct)
+                } else if plan.planBatches.count > 0 {
+                    Hairline()
+                    Text("分批建仓")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(theme.ink3)
+                    ForEach(Array(plan.planBatches.enumerated()), id: \.offset) { pair in
+                        KeyValueRow("第 \(pair.offset + 1) 批 · \(TJFormat.pct(pair.element.ratio))",
+                                    TJFormat.price(pair.element.price)
+                                    + (pair.element.note.isEmpty ? "" : " · \(pair.element.note)"),
+                                    mono: true)
+                    }
                 }
 
                 if !plan.planTargets.isEmpty {

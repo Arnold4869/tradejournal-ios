@@ -42,6 +42,10 @@ struct PlanEditView: View {
     @State private var planStop = ""
     @State private var planSize = ""
     @State private var riskPct = ""
+    /// Optional on purpose — see Plan.accountSize. Blank means "no capital
+    /// figure for this plan", which shows a reason instead of a share count.
+    @State private var accountSize = ""
+    @State private var batches: [PlanTargetDraft] = []
     @State private var thesis = ""
     @State private var invalidation = ""
     @State private var worstCase = ""
@@ -232,8 +236,16 @@ struct PlanEditView: View {
                             FormField("单笔风险 %", placeholder: "2.5", text: $riskPct, keyboard: .decimalPad)
                                 .disabled(locked)
                         }
+                        FormField("账户本金（可选）", placeholder: "留空就不算数量", text: $accountSize, keyboard: .decimalPad)
+                            .disabled(locked)
                         FormField("仓位", placeholder: "10%", text: $planSize)
                             .disabled(locked)
+
+                        if !locked {
+                            PositionCard(size: previewSize, batches: previewBatches,
+                                         accountSize: TJFormat.parseOptional(accountSize),
+                                         riskPct: TJFormat.parseOptional(riskPct))
+                        }
 
                         Hairline()
                         HStack {
@@ -264,6 +276,39 @@ struct PlanEditView: View {
                         }
                         if targets.count >= 5 {
                             Text("服务端限制：分批止盈最多 5 条。")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                        }
+
+                        Hairline()
+                        HStack {
+                            Text("分批建仓")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(theme.ink3)
+                            Spacer()
+                            if !locked {
+                                Button(action: {
+                                    if batches.count < 5 {
+                                        batches.append(PlanTargetDraft())
+                                    }
+                                }) {
+                                    Text("＋ 添加")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(theme.accent)
+                                }
+                                .disabled(batches.count >= 5)
+                            }
+                        }
+                        if batches.isEmpty {
+                            Text("不分批就一次买。分了批，每档显示该买多少股。")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.ink3)
+                        }
+                        ForEach(Array(batches.enumerated()), id: \.element.id) { pair in
+                            batchRow(index: pair.offset, qty: batchQtyAt(pair.offset))
+                        }
+                        if !batches.isEmpty {
+                            Text("比例合计不用凑满 100%——没分掉的部分就是留着不动的子弹。")
                                 .font(.system(size: 11))
                                 .foregroundColor(theme.ink3)
                         }
@@ -429,6 +474,93 @@ struct PlanEditView: View {
         }
     }
 
+    /// A staged-entry row: price, share of the position, and the shares it buys.
+    private func batchRow(index: Int, qty: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("买入价", text: Binding(
+                    get: { index < batches.count ? batches[index].price : "" },
+                    set: { if index < batches.count { batches[index].price = $0 } }))
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 13, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.ground))
+                    .disabled(locked)
+
+                TextField("比例%", text: Binding(
+                    get: { index < batches.count ? batches[index].ratio : "" },
+                    set: { if index < batches.count { batches[index].ratio = $0 } }))
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 13, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.ground))
+                    .frame(width: 84)
+                    .disabled(locked)
+
+                if !locked {
+                    Button(action: {
+                        if index < batches.count { batches.remove(at: index) }
+                    }) {
+                        Image(systemName: "minus.circle")
+                            .font(.system(size: 15))
+                            .foregroundColor(theme.ink3)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            if qty > 0 {
+                Text("\(TJFormat.qty(qty)) 股")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundColor(theme.accent)
+                    .padding(.leading, 2)
+            }
+        }
+    }
+
+    /// Live position preview. Only used while the form is open — the number the
+    /// journal records comes back from the server after save.
+    private var previewSize: PositionMath.Result {
+        PositionMath.calc(PositionMath.Input(
+            accountSize: TJFormat.parseOptional(accountSize),
+            riskPct: TJFormat.parseOptional(riskPct),
+            entry: PositionMath.parseEntry(planEntry),
+            stop: TJFormat.parseOptional(planStop)))
+    }
+
+    private var previewBatches: [PlanBatch] {
+        let valid = batches.compactMap { draft -> (Double, Double, String)? in
+            guard let price = TJFormat.parseOptional(draft.price), price > 0 else { return nil }
+            return (price, TJFormat.parseOptional(draft.ratio) ?? 0, draft.note)
+        }
+        guard !valid.isEmpty else { return [] }
+        let qtys = PositionMath.batchQty(total: previewSize.qty, ratios: valid.map { $0.1 })
+        return valid.enumerated().map { pair in
+            let (price, ratio, note) = pair.element
+            return PlanBatch(price: price, ratio: ratio, note: note, qty: qtys[pair.offset], amount: qtys[pair.offset] * price)
+        }
+    }
+
+    /// Shares for one row, matched by its position among the rows that have a
+    /// price — a half-filled row must not shift the counts of the rows below it.
+    private func batchQtyAt(_ index: Int) -> Double {
+        guard index < batches.count else { return 0 }
+        guard let price = TJFormat.parseOptional(batches[index].price), price > 0 else { return 0 }
+        var prices: [Double] = []
+        var ratios: [Double] = []
+        var slot = -1
+        for (i, draft) in batches.enumerated() {
+            guard let p = TJFormat.parseOptional(draft.price), p > 0 else { continue }
+            if i == index { slot = prices.count }
+            prices.append(p)
+            ratios.append(TJFormat.parseOptional(draft.ratio) ?? 0)
+        }
+        guard slot >= 0 else { return 0 }
+        let qtys = PositionMath.batchQty(total: previewSize.qty, ratios: ratios)
+        return slot < qtys.count ? qtys[slot] : 0
+    }
+
     // MARK: Loading / seeding
 
     private func load() async {
@@ -477,6 +609,7 @@ struct PlanEditView: View {
             planStop = TJFormat.inputText(plan.planStop)
             planSize = plan.planSize
             riskPct = TJFormat.inputText(plan.riskPct)
+            accountSize = TJFormat.inputText(plan.accountSize)
             thesis = plan.thesis
             invalidation = plan.invalidation
             worstCase = plan.worstCase
@@ -485,6 +618,9 @@ struct PlanEditView: View {
             psychAnswers = plan.psychAnswers
             checklistAnswers = plan.checklistAnswers
             targets = plan.planTargets.map { PlanTargetDraft(price: TJFormat.inputText($0.price),
+                                                             ratio: TJFormat.inputText($0.ratio),
+                                                             note: $0.note) }
+            batches = plan.planBatches.map { PlanTargetDraft(price: TJFormat.inputText($0.price),
                                                              ratio: TJFormat.inputText($0.ratio),
                                                              note: $0.note) }
             selectStrategy(plan.strategyID)
@@ -532,6 +668,7 @@ struct PlanEditView: View {
         // by a number the form no longer lets them edit.
         var stopValue: Double?
         var riskValue: Double?
+        var capitalValue: Double?
         if !locked {
             if !planStop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 guard let parsed = TJFormat.parseOptional(planStop), parsed > 0 else {
@@ -546,6 +683,15 @@ struct PlanEditView: View {
                     return
                 }
                 riskValue = parsed
+            }
+            // Optional: blank stays nil, which is a valid answer ("no capital
+            // for this plan"), not a validation failure.
+            if !accountSize.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                guard let parsed = TJFormat.parseOptional(accountSize), parsed > 0 else {
+                    errorMessage = "账户本金必须大于 0，或留空"
+                    return
+                }
+                capitalValue = parsed
             }
         }
 
@@ -583,6 +729,36 @@ struct PlanEditView: View {
             }
         }
 
+        // Same rules as the take-profit tiers: a fully empty row is skipped,
+        // a half-filled one is an error rather than silently dropped.
+        var batchValues: [PlanTarget] = []
+        if !locked {
+            for (index, draft) in batches.enumerated() {
+                let priceText = draft.price.trimmingCharacters(in: .whitespacesAndNewlines)
+                let ratioText = draft.ratio.trimmingCharacters(in: .whitespacesAndNewlines)
+                if priceText.isEmpty && ratioText.isEmpty {
+                    continue
+                }
+                guard let price = TJFormat.parseNumber(priceText), price > 0 else {
+                    errorMessage = "第 \(index + 1) 批建仓价必须大于 0"
+                    return
+                }
+                var ratio = 0.0
+                if !ratioText.isEmpty {
+                    guard let parsed = TJFormat.parseNumber(ratioText) else {
+                        errorMessage = "第 \(index + 1) 批建仓比例不是有效数字"
+                        return
+                    }
+                    ratio = parsed
+                }
+                guard ratio >= 0, ratio <= 100 else {
+                    errorMessage = "第 \(index + 1) 批建仓比例必须在 0~100 之间"
+                    return
+                }
+                batchValues.append(PlanTarget(price: price, ratio: ratio, note: draft.note))
+            }
+        }
+
         isSaving = true
         let payloadSymbol = trimmedSymbol
         let payloadName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -594,6 +770,7 @@ struct PlanEditView: View {
         let payloadMood = mood
         let payloadScore = psychScore
         let payloadTargets = targetValues
+        let payloadBatches = batchValues
         let payloadStrategy = strategyID
         let payloadMarket = market
         let payloadDirection = direction
@@ -610,7 +787,9 @@ struct PlanEditView: View {
                                         strategyID: payloadStrategy, timeframe: payloadTimeframe,
                                         planEntry: payloadEntry, planStop: stopValue,
                                         planTargets: payloadTargets, planSize: payloadSize,
-                                        riskPct: riskValue, thesis: payloadThesis,
+                                        riskPct: riskValue,
+                                        accountSize: capitalValue, planBatches: payloadBatches,
+                                        thesis: payloadThesis,
                                         invalidation: payloadInvalidation, worstCase: payloadWorst,
                                         psychScore: payloadScore, mood: payloadMood,
                                         psychAnswers: payloadAnswers, checklistAnswers: payloadChecklist)
@@ -628,6 +807,8 @@ struct PlanEditView: View {
                         planTargets: locked ? nil : payloadTargets,
                         planSize: locked ? nil : payloadSize,
                         riskPct: locked ? nil : riskValue,
+                        accountSize: locked ? nil : capitalValue,
+                        planBatches: locked ? nil : payloadBatches,
                         thesis: payloadThesis,
                         invalidation: payloadInvalidation,
                         worstCase: payloadWorst,
@@ -642,7 +823,9 @@ struct PlanEditView: View {
                                         strategyID: payloadStrategy, timeframe: payloadTimeframe,
                                         planEntry: payloadEntry, planStop: stopValue,
                                         planTargets: payloadTargets, planSize: payloadSize,
-                                        riskPct: riskValue, thesis: payloadThesis,
+                                        riskPct: riskValue,
+                                        accountSize: capitalValue, planBatches: payloadBatches,
+                                        thesis: payloadThesis,
                                         invalidation: payloadInvalidation, worstCase: payloadWorst,
                                         psychScore: payloadScore, mood: payloadMood,
                                         psychAnswers: payloadAnswers, checklistAnswers: payloadChecklist)
