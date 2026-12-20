@@ -172,13 +172,24 @@ enum KPeriod: String, CaseIterable, Identifiable, Equatable {
 
     /// 坐标轴上的日期写法：月线 "2026-12"、分钟线 "14:40"、其余 "12-18"。
     /// 分钟图若三个标签都印 "12-18" 就等于没标。
-    func axisLabel(_ stamp: String) -> String {
+    ///
+    /// `multiDay` 表示这一屏横跨多个交易日。5 分钟线常常一屏三天，只印时钟会得到
+    /// 「13:45 / 10:55 / 15:00」——中间的比开头还早，也看不出各是哪天。跨日时带上
+    /// 日期；同一交易日内保持只写时钟，不为常见情形加噪音。规则与服务端
+    /// `chart.axisLabel` 完全一致，两端别各写一套。
+    func axisLabel(_ stamp: String, multiDay: Bool = false) -> String {
         if stamp.count < 10 { return stamp }
         if self == .month { return String(stamp.prefix(7)) }
         if isIntraday && stamp.count >= 16 {
             let start = stamp.index(stamp.startIndex, offsetBy: 11)
             let end = stamp.index(stamp.startIndex, offsetBy: 16)
-            return String(stamp[start..<end])
+            let clock = String(stamp[start..<end])
+            if multiDay {
+                let dStart = stamp.index(stamp.startIndex, offsetBy: 5)
+                let dEnd = stamp.index(stamp.startIndex, offsetBy: 10)
+                return String(stamp[dStart..<dEnd]) + " " + clock
+            }
+            return clock
         }
         let start = stamp.index(stamp.startIndex, offsetBy: 5)
         let end = stamp.index(stamp.startIndex, offsetBy: 10)

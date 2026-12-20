@@ -269,8 +269,11 @@ struct KLineChart: View {
         // 日期轴：首、中、尾三个，缩略图不画。
         if !compact {
             let marks = bars.count > 4 ? [0, bars.count / 2, bars.count - 1] : [0, bars.count - 1]
+            // 一屏跨了交易日，分钟线的标签就得带日期（同服务端 chart.axisLabel）。
+            let multiDay = bars.count > 1
+                && String(bars[0].date.prefix(10)) != String(bars[bars.count - 1].date.prefix(10))
             for (k, i) in marks.enumerated() {
-                let label = period.axisLabel(bars[i].date)
+                let label = period.axisLabel(bars[i].date, multiDay: multiDay)
                 var tx = x(i)
                 var anchor: UnitPoint = .center
                 if k == 0 {
