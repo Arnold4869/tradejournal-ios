@@ -141,6 +141,38 @@ struct WatchDetailView: View {
                       overlays: KOverlays.forWatch(watch))
         }
 
+        // The size block, same view a plan uses. Rendered whenever the server
+        // has an answer *or* a reason: "0 股" alone would read as "buy
+        // nothing" instead of "tell me your capital first".
+        if let size = watch.size {
+            if size.ok || !size.reason.isEmpty {
+                TJSectionGroup {
+                    PositionCard(size: PositionMath.from(size),
+                                 batches: size.batches,
+                                 accountSize: watch.accountSize,
+                                 riskPct: watch.riskPct)
+                }
+            } else if !watch.watchBatches.isEmpty {
+                // Older server: no size block, but the staged entries are still
+                // worth showing as the user entered them.
+                TJSectionGroup {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("分批建仓")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(theme.ink3)
+                            ForEach(Array(watch.watchBatches.enumerated()), id: \.offset) { pair in
+                                KeyValueRow("第 \(pair.offset + 1) 批 · \(TJFormat.pct(pair.element.ratio))",
+                                            TJFormat.price(pair.element.price)
+                                            + (pair.element.note.isEmpty ? "" : " · \(pair.element.note)"),
+                                            mono: true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if let notice = notice {
             TJSectionGroup {
                 InlineNotice(notice.message, isError: notice.isError)

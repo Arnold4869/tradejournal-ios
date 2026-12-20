@@ -44,6 +44,14 @@ struct WatchEditView: View {
     @State private var errorMessage: String?
     @State private var didSeed = false
 
+    // Position sizing, same four inputs a plan has. The entry price is the
+    // watch range itself (midpoint when both edges are set), because a watch
+    // has no free-text buy point to parse.
+    @State private var watchStop = ""
+    @State private var accountSize = ""
+    @State private var riskPct = ""
+    @State private var batches: [PlanTargetDraft] = []
+
     var body: some View {
         NavigationView {
             PageScroll {
@@ -105,7 +113,54 @@ struct WatchEditView: View {
                     }
                 }
 
-                TJSection(SectionHeader(2, "优先级", subtitle: "决定它在列表里的位置")) {
+                TJSection(SectionHeader(2, "仓位", subtitle: "和计划用同一套算法")) {
+                    FloatingCard {
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(spacing: 12) {
+                                FormField("止损价", placeholder: "175", text: $watchStop, keyboard: .decimalPad)
+                                FormField("单笔风险 %", placeholder: "1", text: $riskPct, keyboard: .decimalPad)
+                            }
+                            FormField("账户本金（可选）", placeholder: "留空就不算数量", text: $accountSize, keyboard: .decimalPad)
+
+                            PositionCard(size: previewSize, batches: previewBatches,
+                                         accountSize: TJFormat.parseOptional(accountSize),
+                                         riskPct: TJFormat.parseOptional(riskPct))
+
+                            Hairline()
+                            HStack {
+                                Text("分批建仓")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(theme.ink3)
+                                Spacer()
+                                Button(action: {
+                                    if batches.count < 5 {
+                                        batches.append(PlanTargetDraft())
+                                    }
+                                }) {
+                                    Text("＋ 添加")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(theme.accent)
+                                }
+                                .disabled(batches.count >= 5)
+                            }
+                            if batches.isEmpty {
+                                Text("不分批就一次买。分了批，每档显示该买多少股。")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(theme.ink3)
+                            }
+                            ForEach(Array(batches.enumerated()), id: \.element.id) { pair in
+                                batchRow(index: pair.offset, qty: batchQtyAt(pair.offset))
+                            }
+                            if !batches.isEmpty {
+                                Text("比例合计不用凑满 100%——没分掉的部分就是留着不动的子弹。")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(theme.ink3)
+                            }
+                        }
+                    }
+                }
+
+                TJSection(SectionHeader(3, "优先级", subtitle: "决定它在列表里的位置")) {
                     FloatingCard {
                         // Labels only: the stored values are the server's
                         // (1=高 2=中 3=低) and printing the number made the two
@@ -133,7 +188,7 @@ struct WatchEditView: View {
                     }
                 }
 
-                TJSection(SectionHeader(3, "想怎么交易", subtitle: "立项时会带过去")) {
+                TJSection(SectionHeader(4, "想怎么交易", subtitle: "立项时会带过去")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 8) {
                             if isLoadingTemplates {
@@ -255,6 +310,101 @@ struct WatchEditView: View {
         return templates.first(where: { $0.id == strategyID })
     }
 
+    /// A watch has no free-text buy point, so the entry is the watch range
+    /// itself: midpoint when both edges are set, the one edge that exists
+    /// otherwise. Mirrors the server's buildWatchSizeView exactly — the preview
+    /// is worthless if it quotes a different price than the saved record.
+    private var previewEntry: Double? {
+        let l = TJFormat.parseOptional(low)
+        let h = TJFormat.parseOptional(high)
+        if let l = l, let h = h { return (l + h) / 2 }
+        if let l = l { return l }
+        if let h = h { return h }
+        return nil
+    }
+
+    /// Live position preview. Only while the form is open; the number the
+    /// journal records comes back from the server after save (`Watch.size`).
+    private var previewSize: PositionMath.Result {
+        PositionMath.calc(PositionMath.Input(
+            accountSize: TJFormat.parseOptional(accountSize),
+            riskPct: TJFormat.parseOptional(riskPct),
+            entry: previewEntry,
+            stop: TJFormat.parseOptional(watchStop)))
+    }
+
+    private var previewBatches: [PlanBatch] {
+        let valid = batches.compactMap { draft -> (Double, Double, String)? in
+            guard let price = TJFormat.parseOptional(draft.price), price > 0 else { return nil }
+            return (price, TJFormat.parseOptional(draft.ratio) ?? 0, draft.note)
+        }
+        guard !valid.isEmpty else { return [] }
+        let qtys = PositionMath.batchQty(total: previewSize.qty, ratios: valid.map { $0.1 })
+        return valid.enumerated().map { pair in
+            let (price, ratio, note) = pair.element
+            return PlanBatch(price: price, ratio: ratio, note: note,
+                             qty: qtys[pair.offset], amount: qtys[pair.offset] * price)
+        }
+    }
+
+    /// Shares for one row, matched by its position among the rows that have a
+    /// price — a half-filled row must not shift the counts below it.
+    private func batchQtyAt(_ index: Int) -> Double {
+        guard index < batches.count else { return 0 }
+        guard let price = TJFormat.parseOptional(batches[index].price), price > 0 else { return 0 }
+        var ratios: [Double] = []
+        var slot = -1
+        for (i, draft) in batches.enumerated() {
+            guard let p = TJFormat.parseOptional(draft.price), p > 0 else { continue }
+            if i == index { slot = ratios.count }
+            ratios.append(TJFormat.parseOptional(draft.ratio) ?? 0)
+        }
+        guard slot >= 0 else { return 0 }
+        let qtys = PositionMath.batchQty(total: previewSize.qty, ratios: ratios)
+        return slot < qtys.count ? qtys[slot] : 0
+    }
+
+    /// A staged-entry row: price, share of the position, and the shares it buys.
+    private func batchRow(index: Int, qty: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("买入价", text: Binding(
+                    get: { index < batches.count ? batches[index].price : "" },
+                    set: { if index < batches.count { batches[index].price = $0 } }))
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 13, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.ground))
+
+                TextField("比例%", text: Binding(
+                    get: { index < batches.count ? batches[index].ratio : "" },
+                    set: { if index < batches.count { batches[index].ratio = $0 } }))
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 13, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.ground))
+                    .frame(width: 84)
+
+                Button(action: {
+                    if index < batches.count { batches.remove(at: index) }
+                }) {
+                    Image(systemName: "minus.circle")
+                        .font(.system(size: 15))
+                        .foregroundColor(theme.ink3)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            if qty > 0 {
+                Text("\(TJFormat.qty(qty)) 股")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundColor(theme.accent)
+                    .padding(.leading, 2)
+            }
+        }
+    }
+
     /// Templates rarely change mid-session, so this only fetches once.
     private func loadTemplates() {
         // isLoadingTemplates starts true, so it cannot gate the first fetch.
@@ -298,6 +448,14 @@ struct WatchEditView: View {
         priority = watch.priority
         notes = watch.notes
         strategyID = watch.strategyID
+        watchStop = TJFormat.inputText(watch.watchStop)
+        accountSize = TJFormat.inputText(watch.accountSize)
+        riskPct = TJFormat.inputText(watch.riskPct)
+        // Opening the form and pressing save must not wipe the staged entries,
+        // so they come back exactly as stored.
+        batches = watch.watchBatches.map { PlanTargetDraft(price: TJFormat.inputText($0.price),
+                                                          ratio: TJFormat.inputText($0.ratio),
+                                                          note: $0.note) }
     }
 
     private func save() {
@@ -334,6 +492,68 @@ struct WatchEditView: View {
             return
         }
 
+        // Sizing inputs. A blank capital stays nil on purpose (the server then
+        // explains why there is no share count instead of guessing one); a
+        // filled but unparseable one is an error, not a silent zero.
+        var stopValue: Double?
+        if !watchStop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let parsed = TJFormat.parseOptional(watchStop), parsed > 0 else {
+                errorMessage = "止损价必须大于 0"
+                Haptics.warning()
+                return
+            }
+            stopValue = parsed
+        }
+        var capitalValue: Double?
+        if !accountSize.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let parsed = TJFormat.parseOptional(accountSize), parsed > 0 else {
+                errorMessage = "账户本金必须大于 0，留空表示不算数量"
+                Haptics.warning()
+                return
+            }
+            capitalValue = parsed
+        }
+        var riskValue: Double?
+        if !riskPct.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let parsed = TJFormat.parseOptional(riskPct), parsed > 0, parsed <= 100 else {
+                errorMessage = "单笔风险要填 0 到 100 之间的百分比"
+                Haptics.warning()
+                return
+            }
+            riskValue = parsed
+        }
+
+        // Staged entries: a row with only a ratio is a half-finished row, and
+        // dropping it silently would quietly move the user's shares elsewhere.
+        var payloadBatches: [PlanTarget] = []
+        var ratioTotal = 0.0
+        for (i, draft) in batches.enumerated() {
+            let p = draft.price.trimmingCharacters(in: .whitespacesAndNewlines)
+            let r = draft.ratio.trimmingCharacters(in: .whitespacesAndNewlines)
+            if p.isEmpty && r.isEmpty && draft.note.isEmpty { continue }
+            guard let price = TJFormat.parseOptional(p), price > 0 else {
+                errorMessage = "第 \(i + 1) 批建仓价必须大于 0"
+                Haptics.warning()
+                return
+            }
+            var ratio = 0.0
+            if !r.isEmpty {
+                guard let parsed = TJFormat.parseOptional(r), parsed >= 0, parsed <= 100 else {
+                    errorMessage = "第 \(i + 1) 批比例要填 0 到 100 之间"
+                    Haptics.warning()
+                    return
+                }
+                ratio = parsed
+            }
+            ratioTotal += ratio
+            payloadBatches.append(PlanTarget(price: price, ratio: ratio, note: draft.note))
+        }
+        if ratioTotal > 100 {
+            errorMessage = "分批建仓比例合计 \(TJFormat.num(ratioTotal))%，不能超过 100%"
+            Haptics.warning()
+            return
+        }
+
         let body = WatchBody(symbol: trimmed,
                              name: name,
                              market: market,
@@ -344,7 +564,11 @@ struct WatchEditView: View {
                              triggerCondition: trigger,
                              priority: priority,
                              notes: notes,
-                             strategyID: strategyID)
+                             strategyID: strategyID,
+                             watchStop: stopValue,
+                             accountSize: capitalValue,
+                             riskPct: riskValue,
+                             watchBatches: payloadBatches)
         isSaving = true
         Task {
             do {

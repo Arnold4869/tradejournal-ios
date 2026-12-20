@@ -92,6 +92,19 @@ struct Watch: Codable, Identifiable, Equatable {
     /// Live price snapshot for this watch's symbol; nil when unavailable.
     var quote: Quote?
 
+    // Position sizing — the same four numbers a plan carries, because a record
+    // you are still watching is where the "how big would this be" question
+    // actually comes up. All optional: an idea with no capital number is still
+    // a complete idea.
+    var watchStop: Double?
+    var accountSize: Double?
+    var riskPct: Double?
+    /// Staged entries as the user entered them (price/ratio/note), not the
+    /// shares: those are computed server-side and come back in `size`.
+    var watchBatches: [PlanTarget]
+    /// Server-computed position; nil only if the server predates the feature.
+    var size: PlanSize?
+
     var statusEnum: WatchStatus? { return WatchStatus(rawValue: status) }
     var statusLabel: String { return statusEnum?.label ?? status }
     var marketLabel: String { return Market(rawValue: market)?.label ?? market }
@@ -150,6 +163,11 @@ struct Watch: Codable, Identifiable, Equatable {
         self.strategyID = c.tjOptional(Int.self, .strategyID)
         self.strategyName = c.tjValue(String.self, .strategyName, "")
         self.quote = c.tjOptional(Quote.self, .quote)
+        self.watchStop = c.tjOptional(Double.self, .watchStop)
+        self.accountSize = c.tjOptional(Double.self, .accountSize)
+        self.riskPct = c.tjOptional(Double.self, .riskPct)
+        self.watchBatches = c.tjValue([PlanTarget].self, .watchBatches, [])
+        self.size = c.tjOptional(PlanSize.self, .size)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -172,6 +190,11 @@ struct Watch: Codable, Identifiable, Equatable {
         case strategyID = "strategy_id"
         case strategyName = "strategy_name"
         case quote = "quote"
+        case watchStop = "watch_stop"
+        case accountSize = "account_size"
+        case riskPct = "risk_pct"
+        case watchBatches = "watch_batches"
+        case size = "size"
     }
 }
 
@@ -190,6 +213,36 @@ struct WatchBody: Encodable {
     /// "no strategy" is distinguishable from "field not sent": the server
     /// treats an absent field as "leave it alone".
     var strategyID: Int?
+    /// Position sizing, identical in meaning to a plan's (see Plan.accountSize).
+    var watchStop: Double?
+    var accountSize: Double?
+    var riskPct: Double?
+    var watchBatches: [PlanTarget]
+
+    /// Explicit because every caller sets the sizing by hand; the synthesised
+    /// memberwise init would otherwise require the new fields at every old call
+    /// site, which is exactly the sort of churn that hides a dropped field.
+    init(symbol: String, name: String, market: String, direction: String,
+         thesis: String, watchLow: Double?, watchHigh: Double?,
+         triggerCondition: String, priority: Int, notes: String, strategyID: Int?,
+         watchStop: Double? = nil, accountSize: Double? = nil, riskPct: Double? = nil,
+         watchBatches: [PlanTarget] = []) {
+        self.symbol = symbol
+        self.name = name
+        self.market = market
+        self.direction = direction
+        self.thesis = thesis
+        self.watchLow = watchLow
+        self.watchHigh = watchHigh
+        self.triggerCondition = triggerCondition
+        self.priority = priority
+        self.notes = notes
+        self.strategyID = strategyID
+        self.watchStop = watchStop
+        self.accountSize = accountSize
+        self.riskPct = riskPct
+        self.watchBatches = watchBatches
+    }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -216,6 +269,25 @@ struct WatchBody: Encodable {
         } else {
             try c.encodeNil(forKey: .strategyID)
         }
+        // Same rule as the plan body: a nil capital is sent as null, meaning
+        // "size this on no capital figure", never as a guessed default.
+        if let watchStop = watchStop {
+            try c.encode(watchStop, forKey: .watchStop)
+        } else {
+            try c.encodeNil(forKey: .watchStop)
+        }
+        if let accountSize = accountSize {
+            try c.encode(accountSize, forKey: .accountSize)
+        } else {
+            try c.encodeNil(forKey: .accountSize)
+        }
+        if let riskPct = riskPct {
+            try c.encode(riskPct, forKey: .riskPct)
+        } else {
+            try c.encodeNil(forKey: .riskPct)
+        }
+        // Only the user's inputs travel: the server computes the share counts.
+        try c.encode(watchBatches, forKey: .watchBatches)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -230,6 +302,10 @@ struct WatchBody: Encodable {
         case priority = "priority"
         case notes = "notes"
         case strategyID = "strategy_id"
+        case watchStop = "watch_stop"
+        case accountSize = "account_size"
+        case riskPct = "risk_pct"
+        case watchBatches = "watch_batches"
     }
 }
 
