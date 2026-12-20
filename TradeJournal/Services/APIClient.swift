@@ -396,9 +396,20 @@ final class APIClient {
 
     // MARK: Plumbing
 
+    /// 所有只读接口都从这里出去：GET 的成功响应会写进离线缓存，
+    /// 只有网络类失败（`APIError.offline`）才回落到缓存。
+    ///
+    /// HTTP 4xx/5xx 走的是 `validate` 里抛出的 `server` / `unauthorized`，
+    /// 不在这里的 `catch` 分支里，所以永远不会拿到缓存——服务器说「不给你」
+    /// 的时候，拿旧数据顶上就是错的。
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as: T.Type) async throws -> T {
         let request = try makeRequest(method: "GET", path: path, query: query)
-        return try await perform(request, as: T.self)
+        let data = try await fetchData(request, cacheable: true)
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw APIError.decoding("响应格式与预期不符（\(T.self)）")
+        }
     }
 
     private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String,
@@ -441,39 +452,57 @@ final class APIClient {
         if let body = body {
             request.httpBody = body
         }
+        // review 是 GET 但返回可能是 `null`，走 rawData 拿原文；
+        // 只读就该和别的 GET 一样进缓存。
+        return try await fetchData(request, cacheable: method == "GET")
+    }
+
+    /// 真正发请求的地方，顺带管缓存。
+    ///
+    /// `cacheable` 只对 GET 为 true。流程分两段，顺序很重要：
+    ///
+    ///   1. 发请求。成功（2xx）→ 把响应体写进缓存，并清掉离线标识。
+    ///   2. 失败。只有 `APIError.offline`（URLError 那一路：连不上、超时、
+    ///      找不到主机）才去翻缓存；翻到了就返回它，同时记下命中时间，
+    ///      让界面能说「显示 X 时的缓存」。翻不到就把原错误抛出去。
+    ///
+    /// 4xx/5xx 的 `server` / `unauthorized` 不进第 2 步的分支：服务器
+    /// 明确回答了「不给你」，这时用旧数据顶上就是把错的当成对的。
+    private func fetchData(_ request: URLRequest, cacheable: Bool) async throws -> Data {
         do {
             let (data, response) = try await urlSession.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.offline("服务器返回了无法识别的响应")
             }
             try validate(http: http, data: data)
+            if cacheable, let url = request.url {
+                ResponseCache.shared.store(url, data: data)
+                OfflineStatus.shared.clear()
+            }
             return data
         } catch let error as APIError {
+            // 只有网络类失败才回落。unauthorized / server 直接抛。
+            if case .offline = error, cacheable, let url = request.url,
+               let hit = ResponseCache.shared.load(url) {
+                OfflineStatus.shared.record(path: url.path, fetchedAt: hit.fetchedAt)
+                return hit.data
+            }
             throw error
         } catch let error as URLError {
-            throw APIError.offline(Self.message(for: error))
+            let offline = APIError.offline(Self.message(for: error))
+            if cacheable, let url = request.url,
+               let hit = ResponseCache.shared.load(url) {
+                OfflineStatus.shared.record(path: url.path, fetchedAt: hit.fetchedAt)
+                return hit.data
+            }
+            throw offline
         } catch {
             throw APIError.offline(error.localizedDescription)
         }
     }
 
     private func perform<T: Decodable>(_ request: URLRequest, as: T.Type) async throws -> T {
-        let data: Data
-        do {
-            let (responseData, response) = try await urlSession.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw APIError.offline("服务器返回了无法识别的响应")
-            }
-            try validate(http: http, data: responseData)
-            data = responseData
-        } catch let error as APIError {
-            throw error
-        } catch let error as URLError {
-            throw APIError.offline(Self.message(for: error))
-        } catch {
-            throw APIError.offline(error.localizedDescription)
-        }
-
+        let data = try await fetchData(request, cacheable: false)
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
@@ -488,6 +517,10 @@ final class APIClient {
         }
         let message = Self.serverMessage(from: data) ?? Self.statusMessage(status)
         if status == 401 {
+            // 令牌失效 = 换人了：缓存里是上一个人的数据，必须当场清掉，
+            // 不能等他重新登录后还在别的页面看到。
+            ResponseCache.shared.clear()
+            OfflineStatus.shared.clear()
             if let handler = onUnauthorized {
                 DispatchQueue.main.async {
                     handler()

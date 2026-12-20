@@ -242,11 +242,24 @@ struct KLineChart: View {
         var panelBot: CGFloat
     }
 
+    /// 日期标签的字高。9pt 等宽字的一行约 11pt（含降部），
+    /// 底部留白按它算，不能再凭感觉给 14。
+    private static let axisLabelH: CGFloat = 11
+    /// 日期标签基线距底边：留 5pt，字的下沿不会贴到卡片边。
+    private static let axisLabelInset: CGFloat = 5
+
     private func geometry(_ size: CGSize) -> Geom? {
         guard !bars.isEmpty, size.width > 1 else { return nil }
-        var g = Geom(axisW: compact ? 0 : 44,
+        // 右轴宽跟着画布走：44pt 是按 390pt 竖屏定的，全屏横屏 ~800pt 时
+        // 价格数字（9pt 等宽，"1,234.56" 约 9 字宽 ≈ 49pt）挤在一条里会贴边。
+        // 按宽度 7% 放大并封顶 72：竖屏 390 → 44（不变），横屏 800 → 56。
+        let axis = compact ? 0 : min(max(44, size.width * 0.07), 72)
+        var g = Geom(axisW: axis,
                      padTop: compact ? 2 : 6,
-                     padBottom: compact ? 1 : 14,
+                     // 底部 = 标签下沿留白 + 字高 + 字顶与量能柱的缝。
+                     // 14 装不下 11pt 的字（旧值把基线画在 height-2 且
+                     // anchor .center，下半截整块出界）。
+                     padBottom: compact ? 1 : (Self.axisLabelInset + Self.axisLabelH + 3),
                      plotW: 0, plotTop: 0, plotBottom: 0,
                      volTop: 0, volH: 0, panelTop: 0, panelBot: 0)
         g.plotW = size.width - g.axisW
@@ -422,6 +435,10 @@ struct KLineChart: View {
             // 一屏跨了交易日，分钟线的标签就得带日期（同服务端 chart.axisLabel）。
             let multiDay = bars.count > 1
                 && String(bars[0].date.prefix(10)) != String(bars[bars.count - 1].date.prefix(10))
+            // anchor.y = 1（.bottom）让 y 变成字的底边，而不是中心——
+            // 旧代码 y = height-2 且 anchor .center，9pt 字的下半截出界。
+            // 字底距画布底 axisLabelInset，字顶与量能带之间还剩 3pt。
+            let labelY = size.height - Self.axisLabelInset
             for (k, i) in marks.enumerated() {
                 let label = period.axisLabel(bars[i].date, multiDay: multiDay)
                 var tx = x(i)
@@ -433,7 +450,11 @@ struct KLineChart: View {
                     tx = g.plotW - 1
                     anchor = .trailing
                 }
-                ctx.draw(axisTextValue(label), at: CGPoint(x: tx, y: size.height - 2), anchor: anchor)
+                // 水平方向沿用 .leading / .center / .trailing，首尾标签
+                // 才不会跑出图外；只把纵向改成贴底。
+                ctx.draw(axisTextValue(label),
+                         at: CGPoint(x: tx, y: labelY),
+                         anchor: UnitPoint(x: anchor.x, y: 1))
             }
         }
     }
@@ -557,6 +578,10 @@ struct KLineChart: View {
     }
 
     /// 右侧价格轴。单独一层、不随横向滚动走，否则往左滑就看不到刻度了。
+    ///
+    /// 宽度取 `g.axisW`（不再是写死的 44）：全屏横屏时按画布宽度放大，
+    /// 价格数字才不贴边。文字统一留 3pt 右内边距，否则最右一位数字会压到
+    /// 卡片边缘。
     @ViewBuilder
     private func axisOverlay(size: CGSize) -> some View {
         if compact {
@@ -566,15 +591,18 @@ struct KLineChart: View {
             ZStack(alignment: .topTrailing) {
                 Rectangle()
                     .fill(theme.card.opacity(0.92))
-                    .frame(width: 44)
+                    .frame(width: g.axisW)
                 VStack(alignment: .trailing, spacing: 0) {
                     axisText(TJFormat.price(range.hi))
-                        .padding(.top, g.padTop - 6)
+                        // 顶部留 2pt：padTop 只有 6，减完是 0，字会顶到画布上沿。
+                        .padding(.top, max(g.padTop - 6, 2))
+                        .padding(.trailing, 3)
                     Spacer(minLength: 0)
                     axisText(TJFormat.price(range.lo))
                         .padding(.bottom, size.height - g.plotBottom - 8)
+                        .padding(.trailing, 3)
                 }
-                .frame(width: 44, alignment: .trailing)
+                .frame(width: g.axisW, alignment: .trailing)
                 // 叠加线的价格，画在它自己的高度上：止损在哪一眼可见。
                 ForEach(Array(overlays.levels.enumerated()), id: \.offset) { pair in
                     if pair.element.price > 0 {
@@ -587,7 +615,7 @@ struct KLineChart: View {
                     }
                 }
             }
-            .frame(width: 44, height: size.height)
+            .frame(width: g.axisW, height: size.height)
         }
     }
 

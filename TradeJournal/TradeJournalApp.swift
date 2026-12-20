@@ -1,7 +1,20 @@
 import SwiftUI
+import UIKit
+
+/// 方向回调要由 AppDelegate 提供：SwiftUI 的 App 生命周期没有这个钩子，
+/// 用 `@UIApplicationDelegateAdaptor` 挂一个最小实现，只回答「现在允许哪些方向」。
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        // 默认竖屏；只有全屏 K 线存活期间 OrientationLock 会临时放开横屏。
+        return OrientationLock.shared.mask
+    }
+}
 
 @main
 struct TradeJournalApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     @StateObject private var session = SessionStore()
     @StateObject private var themeStore = ThemeStore()
     @StateObject private var updates = UpdateChecker()

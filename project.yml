@@ -23,8 +23,12 @@ targets:
       properties:
         CFBundleDisplayName: 交易日志
         UILaunchScreen: {}
+        # 这里放开横屏只是「App 允许被问要不要横」；真正锁方向的是
+        # AppDelegate + OrientationLock，默认仍是竖屏，只有全屏 K 线临时放开。
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # The journal server lives on the LAN over plain HTTP, so ATS must
         # allow arbitrary loads. Nothing here talks to the public internet
         # except the GitHub release check.

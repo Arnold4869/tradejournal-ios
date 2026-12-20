@@ -5,18 +5,25 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var themeStore: ThemeStore
+    /// 离线命中缓存是全局事实（服务器连不上），所以提示条挂在根上：
+    /// 任何页面翻到缓存都会同时看到同一句话和同一个时间。
+    @ObservedObject private var offline = OfflineStatus.shared
 
     var body: some View {
-        Group {
-            switch session.state {
-            case .checking:
-                LaunchView()
-            case .signedOut:
-                LoginView()
-            case .signedIn:
-                MainTabs()
+        VStack(spacing: 0) {
+            OfflineBanner(status: offline)
+            Group {
+                switch session.state {
+                case .checking:
+                    LaunchView()
+                case .signedOut:
+                    LoginView()
+                case .signedIn:
+                    MainTabs()
+                }
             }
         }
+        .animation(.easeInOut(duration: 0.2), value: offline.message)
         .background(themeStore.theme.ground.ignoresSafeArea())
     }
 }

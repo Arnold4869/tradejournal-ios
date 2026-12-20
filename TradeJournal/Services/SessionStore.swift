@@ -158,6 +158,10 @@ final class SessionStore: ObservableObject {
         // user stuck signed in on a device they are trying to sign out of.
         let pending = api.token
         clearToken()
+        // 登出就把离线缓存一起清掉：这是可再生的副本，留着只会让下一个
+        // 登录的人看到上一个人的计划。
+        ResponseCache.shared.clear()
+        OfflineStatus.shared.clear()
         await setState(.signedOut)
         guard let token = pending else { return }
 
@@ -179,6 +183,10 @@ final class SessionStore: ObservableObject {
 
     func handleUnauthorized() {
         clearToken()
+        // 401 也会走到这里（APIClient 里已经清过一次，这里再清一次是幂等的）：
+        // 宁可多删一个空目录，也不能让失效令牌的数据留在盘上。
+        ResponseCache.shared.clear()
+        OfflineStatus.shared.clear()
         state = .signedOut
     }
 
