@@ -311,7 +311,10 @@ struct PlanPnL: Codable, Equatable {
 // MARK: - Position size
 
 /// One staged entry with the shares it buys, as the server computed them.
-struct PlanBatch: Decodable, Equatable {
+///
+/// Encodable as well as Decodable: `Watch` is `Codable` and carries these, so a
+/// decode-only struct would break the whole record's conformance.
+struct PlanBatch: Codable, Equatable {
     var price: Double
     var ratio: Double
     var note: String
@@ -335,6 +338,15 @@ struct PlanBatch: Decodable, Equatable {
         self.amount = c.tjValue(Double.self, .amount, 0)
     }
 
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(price, forKey: .price)
+        try c.encode(ratio, forKey: .ratio)
+        try c.encode(note, forKey: .note)
+        try c.encode(qty, forKey: .qty)
+        try c.encode(amount, forKey: .amount)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case price = "price"
         case ratio = "ratio"
@@ -349,7 +361,7 @@ struct PlanBatch: Decodable, Equatable {
 ///
 /// Decoding is deliberately total — a plan with no capital arrives as
 /// `ok: false` plus a Chinese reason, never as `qty: 0` with no explanation.
-struct PlanSize: Decodable, Equatable {
+struct PlanSize: Codable, Equatable {
     var ok: Bool
     var reason: String
     var entry: Double
@@ -395,6 +407,24 @@ struct PlanSize: Decodable, Equatable {
         self.accountPct = c.tjValue(Double.self, .accountPct, 0)
         self.overAccount = c.tjValue(Bool.self, .overAccount, false)
         self.batches = c.tjValue([PlanBatch].self, .batches, [])
+    }
+
+    /// Only needed because `Watch` is Codable and carries a `size`; the app
+    /// never sends this back (the server recomputes it), so the field names
+    /// simply mirror the ones it decodes.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(ok, forKey: .ok)
+        try c.encode(reason, forKey: .reason)
+        try c.encode(entry, forKey: .entry)
+        try c.encode(stop, forKey: .stop)
+        try c.encode(riskAmount, forKey: .riskAmount)
+        try c.encode(perShareRisk, forKey: .perShareRisk)
+        try c.encode(qty, forKey: .qty)
+        try c.encode(notional, forKey: .notional)
+        try c.encode(accountPct, forKey: .accountPct)
+        try c.encode(overAccount, forKey: .overAccount)
+        try c.encode(batches, forKey: .batches)
     }
 
     private enum CodingKeys: String, CodingKey {
