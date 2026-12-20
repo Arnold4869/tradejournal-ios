@@ -120,7 +120,10 @@ enum StrategyKind: String, CaseIterable {
         switch self {
         case .trend: return "趋势"
         case .swing: return "波段"
-        case .bottom: return "抓底"
+        // 1.15.0：产品词「抓底」→「抄底」。只改显示：rawValue 仍是 `bottom`
+        // （对服务端 `kind` 字段），模板名「抓底/左侧」是用户可改的数据，
+        // 存在服务端库里，App 不负责改。
+        case .bottom: return "抄底"
         case .arbitrage: return "套利"
         case .custom: return "自定义"
         }

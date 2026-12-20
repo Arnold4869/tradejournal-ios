@@ -176,12 +176,31 @@ struct KLineChart: View {
     /// 画图时用的宽度，紧凑缩略图固定 3pt 不受缩放影响。
     private var slot: CGFloat { compact ? 3 : slotWidth }
 
-    /// 画布在全局坐标系里的左边缘（会随滚动变化）。
+    /// 画布的几何事实：全局原点、画布宽、每根间距。
     ///
-    /// 换算 bar 下标必须用它：`DragGesture` 的 location 是全局坐标，而蜡烛
-    /// 按「画布坐标」画——画布比视口宽（`max(geo.width, count*slot)`）且能
-    /// 横向滚动。直接拿视口坐标除 slot，滚到中段时整条光标会偏一个屏宽。
-    @State private var canvasMinX: CGFloat = 0
+    /// 为什么是「一个结构体、一次赋值」而不是几个各自带死区的 @State：
+    /// 1.14.0 的 `canvasMinX` 只在变化超过 0.5pt 时才更新（`if abs(...) > 0.5`），
+    /// 长按成立前若图被推了一点点，光标就整体偏半根。现在**每个布局周期
+    /// 无条件覆盖**，不再有「拿旧值算新手指」的窗口。
+    ///
+    /// `step` 是绘制与命中**共用的那一个数**（都由 `plotW / count` 得来），
+    /// 任何一处另算一遍间距都会让光标和蜡烛错开——这正是 1.14.0 的病根。
+    private struct CanvasMetrics: Equatable {
+        /// 画布在全局坐标系里的位置与尺寸（随滚动变化）。
+        var frame: CGRect = .zero
+        /// 每根蜡烛的横向间距，等于 `plotW / count`，与 `draw` 里同一个公式。
+        var step: CGFloat = 0
+    }
+
+    @State private var canvasMetrics = CanvasMetrics()
+
+    /// 每次长按成立自增，用来强制重新量一次画布。
+    ///
+    /// `GeometryReader` 只在几何真的变化时才重新上报；滚动刚停下、长按刚成立
+    /// 的那一帧，手里可能是上一次布局的值。换一个 `.id` 会让它重建并重新
+    /// 上报，等价于任务书要的「长按成立的那一刻主动重取一次画布原点」，
+    /// 而且量的是**画布**（Canvas 自己的 frame），不是视口。
+    @State private var measureNonce = 0
 
     /// 光标是否已激活（长按成立、手指还没松）。
     ///
@@ -203,23 +222,31 @@ struct KLineChart: View {
     var body: some View {
         GeometryReader { geo in
             let count = max(bars.count, 1)
+            // 画布宽 = 视口宽 与 根数×间距 的较大者。这里只用 `slot` 定**画布有多宽**，
+            // 每根的**实际间距**一律由 `plotW / count` 反算（`canvasMetrics` 与
+            // `draw` 用同一个公式）——两处各自除一遍，正是 1.14.0 累积偏差的根源。
             let width = compact ? geo.size.width : max(geo.size.width, CGFloat(count) * slot)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         Canvas { ctx, size in
-                            draw(ctx, size: size)
+                            draw(ctx, size: size, viewportWidth: geo.size.width)
                         }
                         .frame(width: width, height: geo.size.height)
                         .background(
-                            // Canvas 的尺寸就是画布尺寸；记下它在全局坐标里的
-                            // 左边缘，滚动时这个值会变，正好就是换算需要的量。
+                            // 量的是**画布自己**的 frame（Canvas 的尺寸就是画布尺寸），
+                            // 不是外层 geo（那是视口，不含滚动偏移）。
+                            // 1.15.0：不再用 0.5pt 死区——每个布局周期无条件覆盖，
+                            // 免得「图被推了 0.4pt 而原点还是旧值」累积成半根偏差。
                             GeometryReader { inner in
                                 Color.clear.preference(
-                                    key: CanvasOriginKey.self,
-                                    value: inner.frame(in: .global).minX
+                                    key: CanvasMetricsKey.self,
+                                    value: canvasMetricsValue(inner: inner, viewport: geo.size)
                                 )
                             }
+                            // 长按成立时 measureNonce 变一次，这里的 id 跟着变，
+                            // GeometryReader 重建 → 立刻再上报一次真实 frame。
+                            .id(measureNonce)
                         )
                         Color.clear
                             .frame(width: 1, height: 1)
@@ -233,9 +260,10 @@ struct KLineChart: View {
                 // 缩略图不参与：compact 下 cursorActive 永远为 false，
                 // 写成一个 Bool 表达式而不是分支，免得类型推断多一处岔路。
                 .scrollDisabled(!compact && cursorActive)
-                .onPreferenceChange(CanvasOriginKey.self) { value in
-                    if abs(value - canvasMinX) > 0.5 {
-                        canvasMinX = value
+                .onPreferenceChange(CanvasMetricsKey.self) { value in
+                    // 无条件覆盖：旧值在这里没有价值，只会制造偏差。
+                    if value != canvasMetrics {
+                        canvasMetrics = value
                     }
                 }
                 .onAppear {
@@ -269,18 +297,63 @@ struct KLineChart: View {
             // 手势即使触发也写不进去，所以不必在类型层面再分支一次——
             // 多一个 `including:` 三元表达式，只会多一处推断风险。
             .simultaneousGesture(cursorGesture)
+            // 1.15.0：松手后光标留着，所以需要一个明确的「收起」手势。
+            // 用 simultaneousGesture 而不是 gesture：`.gesture` 会抢占 ScrollView
+            // 的单指手势，图就滚不动了；simultaneous 让两者并存——单击时
+            // ScrollView 判定为「没有位移的触摸」，TapGesture 也同时成立。
+            //
+            // 单击会**立刻**成立，不等长按超时：`simultaneousGesture` 里
+            // TapGesture 与 LongPressGesture 是并行识别的，轻点一下不会先卡
+            // 0.25s 再清光标。只有真按住不放时，长按才会先成立、进入光标模式。
+            //
+            // 缩略图不挂：compact 下 cursor 是 .constant(nil)，`cursor != nil`
+            // 恒为 false，写入是空操作，所以不必在类型层面再分支一次。
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    if cursor != nil {
+                        cursor = nil
+                    }
+                }
+            )
         }
         // 兜底：手势被系统打断（来电、切后台、全屏 cover 被关）时
         // SwiftUI 不保证回调 onEnded。若不在离场时复位，ScrollView 会
         // 带着 scrollDisabled(true) 回来——下次进全屏图就滚不动了。
-        .onDisappear { cursorActive = false }
+        //
+        // 1.15.0：光标本身也要清。cursor 由 KLineCard 持有、跨全屏 cover
+        // 复用同一份状态，不清就会「下次进来带着上次那根」。
+        .onDisappear {
+            cursorActive = false
+            cursor = nil
+        }
         .accessibilityLabel("\(period.label) K 线图，\(bars.count) 根")
     }
 
-    /// 画布左边缘的 preference key。
-    private struct CanvasOriginKey: PreferenceKey {
-        static var defaultValue: CGFloat = 0
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    /// 量一次画布几何，打包成 `CanvasMetrics`。
+    ///
+    /// `viewport` 是外层 geo 的 size（视口，含右侧轴），`frame` 是画布在全局坐标里的框。
+    /// 轴宽只由视口宽决定（`geometry()` 用的是画布宽，这里必须换成视口宽，
+    /// 因为轴贴在视口右缘、不随画布滚动）——见 `axisWidth(viewportWidth:)`。
+    ///
+    /// 轴宽只参与算 `step`，**不进 `CanvasMetrics`**：轴在右边，
+    /// 它只让绘图区变窄，不把绘图区整体右移，所以命中换算里没有它。
+    private func canvasMetricsValue(inner: GeometryProxy,
+                                    viewport: CGSize) -> CanvasMetrics {
+        let frame = inner.frame(in: .global)
+        let axis = compact ? 0 : axisWidth(viewportWidth: viewport.width)
+        // 与 draw() 完全同一个公式：plotW = 画布宽 - 轴宽，step = plotW / 根数。
+        let plotW = max(frame.width - axis, 1)
+        let step = plotW / CGFloat(max(bars.count, 1))
+        return CanvasMetrics(frame: frame, step: step)
+    }
+
+    /// 画布几何的 preference key。
+    ///
+    /// 用 `!=` 而不是「差 0.5 才更新」：`reduce` 只取最后一个值（画布只有一个，
+    /// 不存在多个子视图竞争），所以直接赋值即可，不必比较。
+    private struct CanvasMetricsKey: PreferenceKey {
+        static var defaultValue = CanvasMetrics()
+        static func reduce(value: inout CanvasMetrics, nextValue: () -> CanvasMetrics) {
             value = nextValue()
         }
     }
@@ -302,6 +375,10 @@ struct KLineChart: View {
                     // 顺序不重要（同一帧内一起提交），但先锁更贴合语义。
                     if !compact && !cursorActive {
                         cursorActive = true
+                        // 主动重测画布：preference 只会在「几何变了」时来，
+                        // 长按这一帧手里可能是滚动刚开始时的旧原点。
+                        // 换 id 让测量用的 GeometryReader 重建并立刻再上报一次。
+                        measureNonce &+= 1
                     }
                     guard let drag = drag else { return }
                     let next = barIndex(atGlobalX: drag.location.x)
@@ -316,8 +393,8 @@ struct KLineChart: View {
                 }
             }
             .onEnded { _ in
-                // 松手就消失，回到「只看图」，并立刻把滚动还回去。
-                cursor = nil
+                // 1.15.0：松手**不**清 cursor——光标和读数条留着，用户能继续看。
+                // 只把滚动还回去；清除交给单击 / onDisappear / 换周期。
                 if cursorActive {
                     cursorActive = false
                 }
@@ -326,12 +403,28 @@ struct KLineChart: View {
 
     /// 全局横坐标 → bar 下标。
     ///
-    /// `canvasMinX` 已经包含滚动偏移（它是画布在全局里的左边缘），
-    /// 所以这里不需要再单独加一次 offset——多加一次正是本项最容易写错的地方。
+    /// 坐标链条（每一环都必须对得上，错一环就「不跟手」）：
+    ///   x（手指，全局） − frame.minX（画布，全局）= 画布内 x
+    ///   ÷ step（= plotW / count，与 draw 同一个数）= 第几根
+    ///
+    /// **不要减轴宽**：右侧价格轴是贴在视口右缘的一层 overlay（`axisOverlay`
+    /// + `alignment: .trailing`），它只是把绘图区宽度**让**出来
+    /// （`plotW = 画布宽 − 轴宽`），绘图区本身仍从画布 x=0 起画——
+    /// `draw` 里 `x(index) = step * (index + 0.5)`、十字横线从 `x: 0` 到
+    /// `x: g.plotW`，都证实了这一点。第一版草稿在这里减了 `axisW`，
+    /// 数值复算立刻暴露「光标整体左偏一整屏的 44pt」——轴在右边，不是左边。
+    ///
+    /// 1.14.0 的两处偏差都在这里：减的是 `canvasMinX`（有 0.5pt 死区的旧值）、
+    /// 除以的是 `slot` 而不是实际 `step`。后者才是主因：画布宽取
+    /// `max(视口宽, count*slot)`，一旦视口比 `count*slot` 宽，画布被**拉伸**，
+    /// 每根实际间距是 `plotW/count` 而不是 `slot`，旧算法仍按 `slot` 除，
+    /// 下标就一路偏大，手指在右半边时光标早已顶到最后一根。
     private func barIndex(atGlobalX x: CGFloat) -> Int? {
-        guard !bars.isEmpty, slot > 0 else { return nil }
-        let canvasX = x - canvasMinX
-        let raw = Int((canvasX / slot).rounded(.down))
+        let m = canvasMetrics
+        guard !bars.isEmpty, m.step > 0.5 else { return nil }
+        let canvasX = x - m.frame.minX
+        guard canvasX >= 0, canvasX <= m.frame.width else { return nil }
+        let raw = Int((canvasX / m.step).rounded(.down))
         return min(max(raw, 0), bars.count - 1)
     }
 
@@ -386,12 +479,22 @@ struct KLineChart: View {
     /// 日期标签基线距底边：留 5pt，字的下沿不会贴到卡片边。
     private static let axisLabelInset: CGFloat = 5
 
-    private func geometry(_ size: CGSize) -> Geom? {
+    /// 右轴宽度。**只由视口宽决定**：轴贴在视口右缘、不随画布滚动，
+    /// 若按画布宽算（1.14.0 的做法），捏合放大画布后轴会跟着变宽变窄，
+    /// 同一个价格刻度在两次缩放之间宽度都不一样。
+    ///
+    /// 44pt 是按 390pt 竖屏定的：全屏横屏 ~800pt 时价格数字（9pt 等宽，
+    /// "1,234.56" 约 9 字宽 ≈ 49pt）挤在一条里会贴边。按视口宽 7% 放大
+    /// 并封顶 72：竖屏 390 → 44（不变），横屏 800 → 56。
+    private func axisWidth(viewportWidth: CGFloat) -> CGFloat {
+        return min(max(44, viewportWidth * 0.07), 72)
+    }
+
+    /// `viewportWidth` 是**视口**宽度（外层 geo），不是画布宽度：
+    /// 轴宽只跟视口走，绘图区宽 = 画布宽 − 轴宽。
+    private func geometry(_ size: CGSize, viewportWidth: CGFloat) -> Geom? {
         guard !bars.isEmpty, size.width > 1 else { return nil }
-        // 右轴宽跟着画布走：44pt 是按 390pt 竖屏定的，全屏横屏 ~800pt 时
-        // 价格数字（9pt 等宽，"1,234.56" 约 9 字宽 ≈ 49pt）挤在一条里会贴边。
-        // 按宽度 7% 放大并封顶 72：竖屏 390 → 44（不变），横屏 800 → 56。
-        let axis = compact ? 0 : min(max(44, size.width * 0.07), 72)
+        let axis = compact ? 0 : axisWidth(viewportWidth: viewportWidth)
         var g = Geom(axisW: axis,
                      padTop: compact ? 2 : 6,
                      // 底部 = 标签下沿留白 + 字高 + 字顶与量能柱的缝。
@@ -471,8 +574,10 @@ struct KLineChart: View {
 
     /// `GraphicsContext` 按值传：Canvas 闭包给的参数是 `let`，写 `inout` 编译不过，
     /// 而且它的绘制方法本身不改结构，直接传值即可。
-    private func draw(_ ctx: GraphicsContext, size: CGSize) {
-        guard let range = priceRange(), let g = geometry(size) else { return }
+    /// `viewportWidth` 只用于算轴宽（轴跟视口走，不跟画布走）；
+    /// `size` 是画布自己的尺寸。
+    private func draw(_ ctx: GraphicsContext, size: CGSize, viewportWidth: CGFloat) {
+        guard let range = priceRange(), let g = geometry(size, viewportWidth: viewportWidth) else { return }
         let lo = range.lo
         let hi = range.hi
         let step = g.plotW / CGFloat(bars.count)
@@ -792,7 +897,7 @@ struct KLineChart: View {
     private func axisOverlay(size: CGSize) -> some View {
         if compact {
             EmptyView()
-        } else if let range = priceRange(), let g = geometry(size) {
+        } else if let range = priceRange(), let g = geometry(size, viewportWidth: size.width) {
             let plotH = max(g.plotBottom - g.plotTop, 1)
             ZStack(alignment: .topTrailing) {
                 Rectangle()

@@ -90,15 +90,18 @@ struct WatchDetailView: View {
             FloatingCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        // 与列表行同一套层次：代码 bold + 等宽，名称 medium。
-                        // 详情页字号本来就大（25/16），这里只统一字重与恒色，
-                        // 不跟着列表一起放大，免得详情页比列表还挤。
+                        // 1.15.0：与列表行同一套层次——名称 24 bold 是主信息，
+                        // 代码 17 semibold 等宽退回次要。顺序仍是「代码 → 名称」。
                         Text(watch.symbol)
-                            .font(.system(size: 25, weight: .bold, design: .monospaced))
-                            .foregroundColor(theme.ink)
-                        Text(watch.name)
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.system(size: 17, weight: .semibold, design: .monospaced))
                             .foregroundColor(theme.ink2)
+                            .layoutPriority(1)
+                        Text(watch.name)
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(2)
                         Spacer(minLength: 4)
                         Pill(watch.statusLabel,
                              tint: watch.status == "dropped" ? theme.ink3 : theme.accent)

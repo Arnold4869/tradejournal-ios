@@ -5,20 +5,20 @@ import UIKit
 ///
 /// The whole app had zero tactile feedback: tapping a search hit, saving a form,
 /// or watching a save fail all felt identical. Every feedback point now goes
-/// through this one type so the strength stays consistent and a single switch
-/// (`isEnabled`) can turn the whole thing off — the Settings toggle binds to it,
-/// because some people hate haptics and there is no system-level opt-out the app
-/// can read.
+/// through this one type so the strength stays consistent.
+///
+/// 1.15.0：设置里的「操作震动反馈」开关删掉了，`isEnabled` 恒为 true。
+/// 之所以**保留**每处方法开头的 `guard isEnabled else { return }`：
+///   - 改动面最小（只改这一处 getter），20 处调用一行不动，零漏改风险；
+///   - 将来若要恢复开关，把 getter 改回读 UserDefaults 就够，调用点不用碰。
+/// 代价是每次调用多一次 Bool 判断，与一次震动反馈本身的开销相比可忽略。
 enum Haptics {
-    /// Persisted so the choice survives relaunch. Defaults to on.
-    private static let enabledKey = "tj.haptics.enabled"
-
+    /// 恒为 true：震动是产品行为，不再提供用户开关。
+    ///
+    /// 只有 getter，没有 setter——留着 setter 却没有入口，是给以后
+    /// 留一个「谁改了它」的悬案。
     static var isEnabled: Bool {
-        get {
-            // A missing key means "never touched": default on.
-            UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
-        }
-        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+        return true
     }
 
     private static let light = UIImpactFeedbackGenerator(style: .light)

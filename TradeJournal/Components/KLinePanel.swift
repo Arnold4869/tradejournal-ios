@@ -87,9 +87,15 @@ struct KLinePanel: View {
             let tint = bar.close >= prev ? theme.up : theme.down
             let size: CGFloat = fullscreen && isLandscape ? 12 : 11
 
+            // 1.15.0：两行都换成流式换行，并删掉 `.lineLimit(1)` +
+            // `.minimumScaleFactor(0.85)`——字保持原尺寸，放不下就换行。
+            // 读数条整体垫一层 ground 色的圆角底：换行后行数会变，
+            // 没有底色的话下面那张图会跟着上下跳，看不出这是一整块。
             VStack(alignment: .leading, spacing: 3) {
                 // 第一行：日期 + 开高低收 + 涨跌幅 + 成交量。
-                HStack(spacing: 8) {
+                // 用 itemSpacing 分组即可：换行后「开 5.60」是一个不可拆的
+                // HStack（readoutCell），不会被拆到两行去。
+                FlowLayout(itemSpacing: 10, lineSpacing: 3) {
                     Text(readoutDate(series.bars[index].date))
                         .font(.system(size: size, weight: .medium, design: .monospaced))
                         .foregroundColor(theme.ink)
@@ -103,14 +109,13 @@ struct KLinePanel: View {
                     Text("量 " + TJFormat.volume(bar.volume))
                         .font(.system(size: size, design: .monospaced))
                         .foregroundColor(theme.ink3)
-                    Spacer(minLength: 0)
                 }
-                // 第二行：每个已开指标在该根的值。
+                // 第二行：每个已开指标在该根的值。指标多时自动折成多行。
                 // 先算一次再判断，别在 if 和 ForEach 里各调一次：
                 // 那是两次独立遍历，纯属浪费，也给了两者不一致的机会。
                 let chips = readoutIndicators(index: index, bars: series.bars)
                 if !chips.isEmpty {
-                    HStack(spacing: 10) {
+                    FlowLayout(itemSpacing: 10, lineSpacing: 3) {
                         ForEach(chips) { chip in
                             HStack(spacing: 3) {
                                 RoundedRectangle(cornerRadius: 1)
@@ -121,12 +126,14 @@ struct KLinePanel: View {
                                     .foregroundColor(theme.ink2)
                             }
                         }
-                        Spacer(minLength: 0)
                     }
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 4).fill(theme.ground)
+            )
         }
     }
 
@@ -468,10 +475,20 @@ struct KLinePanel: View {
             // 卡片态保留「点图进全屏」：这里没有长按光标之外的点击语义，
             // 轻点一下放大是详情页最自然的动作。光标由长按触发，
             // 轻点（<0.25s）不会被 LongPressGesture 认领，两者不冲突。
+            //
+            // 1.15.0：光标现在松手后**保持**，图内部也给单击挂了「清光标」。
+            // 两者都挂在同一次轻点上，所以这里要定优先级：光标在场时，
+            // 这一下点击先用来收起读数条，不进全屏——否则用户想看数字，
+            // 却把整张图放大成全屏。再点一次（此时 cursor 已 nil）才进全屏。
             chart
                 .frame(height: 260)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    if cursor != nil {
+                        cursor = nil
+                        Haptics.tap()
+                        return
+                    }
                     Haptics.tap()
                     onExpand?()
                 }
