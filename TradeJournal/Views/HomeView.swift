@@ -218,6 +218,10 @@ struct PlanRow: View {
                                color: plan.pnl.hasR ? theme.pnlColor(plan.pnl.rMultiple) : theme.ink3)
                 }
 
+                // 日 K 缩略图：列表里一眼看出最近是走强还是走弱，
+                // 不用点进详情。取不到时这块留白，行高不变。
+                KLineMini(symbol: plan.symbol, market: plan.market)
+
                 HStack(spacing: 6) {
                     Text(plan.directionLabel)
                         .font(.system(size: 11))
@@ -273,6 +277,9 @@ struct WatchRow: View {
                         .foregroundColor(theme.ink)
                         .lineLimit(2)
                 }
+                // 缩略图放在触发条件下面、区间上面：先看「我要等什么」，
+                // 再看「现在离它多远」，最后才是记账式的天数。
+                KLineMini(symbol: watch.symbol, market: watch.market)
                 HStack(spacing: 10) {
                     Text("区间 \(watch.rangeText)")
                         .font(.system(size: 11, design: .monospaced))

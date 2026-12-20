@@ -99,6 +99,13 @@ struct PlanDetailView: View {
             QuotePanel(quote: plan.quote)
         }
 
+        // K 线紧跟行情：现价是「现在」，K 线是「怎么走到现在」，
+        // 止损/买点/目标价直接画在线上，比表格里三个数字直观得多。
+        TJSectionGroup {
+            KLineCard(symbol: plan.symbol, market: plan.market,
+                      overlays: KOverlays.forPlan(plan))
+        }
+
         if let notice = notice {
             TJSectionGroup {
                 InlineNotice(notice.message, isError: notice.isError)

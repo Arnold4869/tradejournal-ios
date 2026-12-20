@@ -136,6 +136,23 @@ enum TJFormat {
         return text
     }
 
+    /// 自由文本价格里的下界。买点字段允许写区间（"960-980"），
+    /// 画到 K 线上时取会先触发的那个价，而不是整段文字。
+    /// 解析不出来返回 nil —— 不猜，不画。
+    static func lowerPrice(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        let parts = trimmed.components(separatedBy: CharacterSet(charactersIn: "-–~—"))
+        for part in parts {
+            let piece = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if piece.isEmpty { continue }
+            if let value = parseNumber(piece), value > 0 {
+                return value
+            }
+        }
+        return nil
+    }
+
     /// Parses user input tolerantly ("1,560.5", " 1560 ", "1560元").
     static func parseNumber(_ text: String) -> Double? {
         let cleaned = text

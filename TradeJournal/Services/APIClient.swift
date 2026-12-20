@@ -326,6 +326,28 @@ final class APIClient {
                              as: Quote.self)
     }
 
+    // MARK: K 线
+
+    /// 一个周期的蜡烛序列。
+    ///
+    /// 服务端先查本地 bars.db 再决定要不要回上游，所以连续切换周期不会
+    /// 每次打行情源；`refresh` 只给「手动刷新」用。
+    func bars(symbol: String, market: String, period: KPeriod,
+              limit: Int? = nil, refresh: Bool = false) async throws -> BarsSeries {
+        var query: [URLQueryItem] = [
+            URLQueryItem(name: "symbol", value: symbol),
+            URLQueryItem(name: "market", value: market),
+            URLQueryItem(name: "period", value: period.rawValue)
+        ]
+        if let limit = limit, limit > 0 {
+            query.append(URLQueryItem(name: "limit", value: String(limit)))
+        }
+        if refresh {
+            query.append(URLQueryItem(name: "refresh", value: "1"))
+        }
+        return try await get("/api/v1/bars", query: query, as: BarsSeries.self)
+    }
+
     /// Symbol autocomplete for the plan/watch forms (code or Chinese name).
     func searchSymbols(_ keyword: String) async throws -> [SymbolHit] {
         let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
