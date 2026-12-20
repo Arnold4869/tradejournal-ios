@@ -90,7 +90,21 @@ final class OrientationLock {
     private static func notifyTopController(in scene: UIWindowScene) {
         let windows = scene.windows
         let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
-        window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        guard let root = window?.rootViewController else { return }
+
+        // 先对 root 调一次：覆盖「没有模态、就是根界面在转」这条路径。
+        root.setNeedsUpdateOfSupportedInterfaceOrientations()
+
+        // 再一路走到最顶层：`fullScreenCover` 是模态呈现，UIKit 决定能不能
+        // 转时问的是**最顶层的 presentedViewController**，只通知 root
+        // 管不到上面盖着的那层——这正是「点全屏不转」的第二层根因。
+        var top = root
+        while let presented = top.presentedViewController {
+            top = presented
+        }
+        if top !== root {
+            top.setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
     }
 
     /// 前台正在用的那个 scene。多窗口场景下优先拿 active 的那个，

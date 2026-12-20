@@ -192,13 +192,18 @@ struct PlanRow: View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // 标的名是「这是哪只」的标识，不是价格：用 theme.ink 恒色，
+                    // 不跟涨跌变色——否则整行红一片，反而看不清代码。
                     Text(plan.symbol)
-                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 19, weight: .bold, design: .monospaced))
                         .foregroundColor(theme.ink)
+                        .layoutPriority(2)
                     Text(plan.name)
-                        .font(.system(size: 13))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundColor(theme.ink2)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
                     Spacer(minLength: 4)
                     // Live price sits with the symbol, above the plan's own
                     // numbers, so 实时价 and 加权成本 are never mistaken for
@@ -258,13 +263,17 @@ struct WatchRow: View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // 同计划行：代码 19pt bold，名称 15pt medium，恒用 theme.ink。
                     Text(watch.symbol)
-                        .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 19, weight: .bold, design: .monospaced))
                         .foregroundColor(theme.ink)
+                        .layoutPriority(2)
                     Text(watch.name)
-                        .font(.system(size: 13))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundColor(theme.ink2)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
                     Spacer(minLength: 4)
                     QuoteLine(watch.quote, label: "", size: 13)
                     if PriorityLevel(rawValue: watch.priority) != nil {
@@ -312,13 +321,17 @@ struct ReviewSummaryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // 复盘行比计划/关注行低一档（16/14），它本身就是二级信息。
                 Text(row.symbol)
-                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 16, weight: .bold, design: .monospaced))
                     .foregroundColor(theme.ink)
+                    .layoutPriority(2)
                 Text(row.name)
-                    .font(.system(size: 12))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(theme.ink2)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
                 Spacer(minLength: 4)
                 Text(row.resultLabel)
                     .font(.system(size: 12, weight: .medium))

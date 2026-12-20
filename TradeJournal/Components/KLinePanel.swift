@@ -180,11 +180,36 @@ struct KLinePanel: View {
 
     // MARK: 头部
 
+    /// 标题：「代码 K线」。
+    ///
+    /// 用 `Text + Text` 拼接而不是 HStack：拼接后的整串是同一个文本节点，
+    /// 缩放/截断行为一致，也不会因为两个 Text 的基线对齐差半像素而抖动。
+    /// 代码用 monospaced、正文用默认字形，正是「标识文字」和「说明文字」
+    /// 的层次差。
+    ///
+    /// 字号：卡片态 18pt、全屏态 17pt（任务书指定）。全屏在横屏下右侧
+    /// 还有一排按钮，字号略小一点反而让那一行更稳。
+    private var headerTitle: Text {
+        let size: CGFloat = fullscreen ? 17 : 18
+        let code = Text(symbol)
+            .font(.system(size: size, weight: .bold, design: .monospaced))
+        let tail = Text(" K线")
+            .font(.system(size: size, weight: .bold))
+        return code + tail
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(fullscreen ? "\(symbol) K线" : "K线")
-                .font(.system(size: fullscreen ? 15 : 16, weight: .semibold))
+            // 卡片态以前只写「K线」，标的代码要抬头看别处才知道是哪只；
+            // 现在两种状态统一成「代码 + K线」，代码用等宽体，和列表里
+            // 的标的名是同一套字形。字号卡片态反而更大一点：卡片态没有
+            // 全屏那样一整屏的留白，字小了会被右边的现价压没。
+            headerTitle
                 .foregroundColor(theme.ink)
+                // 横向 fixedSize：宁可挤掉右边的现价，也绝不截断标的代码。
+                // 代码是「这是哪只」的唯一标识，截一半等于换了一只股。
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
             if let last = series?.lastClose {
                 Text(TJFormat.price(last))
                     .font(.system(size: 13, weight: .medium, design: .monospaced))

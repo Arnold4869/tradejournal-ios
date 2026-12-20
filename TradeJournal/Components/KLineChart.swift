@@ -183,6 +183,23 @@ struct KLineChart: View {
     /// 横向滚动。直接拿视口坐标除 slot，滚到中段时整条光标会偏一个屏宽。
     @State private var canvasMinX: CGFloat = 0
 
+    /// 光标是否已激活（长按成立、手指还没松）。
+    ///
+    /// 放在图内部而不是 KLineCard：它只影响这一个 ScrollView 能不能滚，
+    /// 读数条不读它，外部没有任何一处需要知道。放进 Panel 反而会破坏
+    /// 「Panel 零 @State」的约定。
+    ///
+    /// 为什么需要它：`simultaneousGesture` 的语义是「两个手势一起认」，
+    /// 长按成立后 ScrollView 依然在吃同一根手指的拖动，于是光标和图一起动，
+    /// 读数对不上。光标激活期间把滚动关掉，两者才真正分工。
+    @State private var cursorActive = false
+
+    /// 是否已经做过「打开就对齐到最新」这一次滚动。
+    ///
+    /// 配合 onAppear 用：scrollDisabled 切换若触发 ScrollView 重建，
+    /// onAppear 会再来一遍，图会跳回最右。用这个标记保证只对齐一次。
+    @State private var didScrollToTail = false
+
     var body: some View {
         GeometryReader { geo in
             let count = max(bars.count, 1)
@@ -209,12 +226,32 @@ struct KLineChart: View {
                             .id("tail")
                     }
                 }
+                // 光标激活期间关掉滚动：单指按住后拖 = 只移光标，图完全不动。
+                // 时序上是安全的——长按成立的瞬间手指还没移动，ScrollView
+                // 尚未开始滚；松手立刻恢复，下一次轻扫照常滚动。
+                //
+                // 缩略图不参与：compact 下 cursorActive 永远为 false，
+                // 写成一个 Bool 表达式而不是分支，免得类型推断多一处岔路。
+                .scrollDisabled(!compact && cursorActive)
                 .onPreferenceChange(CanvasOriginKey.self) { value in
                     if abs(value - canvasMinX) > 0.5 {
                         canvasMinX = value
                     }
                 }
-                .onAppear { scrollToTail(proxy) }
+                .onAppear {
+                    // 只在对这张图的「第一次出现」滚到最新。
+                    //
+                    // 本项最大的风险是：scrollDisabled 一变化，SwiftUI 若把
+                    // ScrollView 当成新视图重建，onAppear 会再触发一次，
+                    // 长按的瞬间图会「跳回最新」——用户看到的就是光标乱飞。
+                    // 没有真机无法确认重建会不会发生，但可以把这个后果
+                    // 从根上掐掉：位置只在首次出现时对齐一次，之后任何
+                    // 重建都不会再动滚动位置。数据到齐走 onChange 那条路。
+                    if !didScrollToTail {
+                        didScrollToTail = true
+                        scrollToTail(proxy)
+                    }
+                }
                 .onChange(of: bars.count) { _ in scrollToTail(proxy) }
             }
             .overlay(
@@ -233,6 +270,10 @@ struct KLineChart: View {
             // 多一个 `including:` 三元表达式，只会多一处推断风险。
             .simultaneousGesture(cursorGesture)
         }
+        // 兜底：手势被系统打断（来电、切后台、全屏 cover 被关）时
+        // SwiftUI 不保证回调 onEnded。若不在离场时复位，ScrollView 会
+        // 带着 scrollDisabled(true) 回来——下次进全屏图就滚不动了。
+        .onDisappear { cursorActive = false }
         .accessibilityLabel("\(period.label) K 线图，\(bars.count) 根")
     }
 
@@ -257,6 +298,11 @@ struct KLineChart: View {
             .onChanged { value in
                 switch value {
                 case .second(true, let drag):
+                    // 长按已成立：先锁住滚动，再算下标。
+                    // 顺序不重要（同一帧内一起提交），但先锁更贴合语义。
+                    if !compact && !cursorActive {
+                        cursorActive = true
+                    }
                     guard let drag = drag else { return }
                     let next = barIndex(atGlobalX: drag.location.x)
                     // 只在跨到另一根时给一次触感：onChanged 每帧都来，
@@ -270,8 +316,11 @@ struct KLineChart: View {
                 }
             }
             .onEnded { _ in
-                // 松手就消失，回到「只看图」。
+                // 松手就消失，回到「只看图」，并立刻把滚动还回去。
                 cursor = nil
+                if cursorActive {
+                    cursorActive = false
+                }
             }
     }
 

@@ -193,11 +193,14 @@ struct PlanDetailView: View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // 与列表行同一套层次：代码 bold + 等宽，名称 medium。
+                    // 详情页字号本来就大（25/16），这里只统一字重与恒色，
+                    // 不跟着列表一起放大，免得详情页比列表还挤。
                     Text(plan.symbol)
-                        .font(.system(size: 25, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 25, weight: .bold, design: .monospaced))
                         .foregroundColor(theme.ink)
                     Text(plan.name)
-                        .font(.system(size: 16))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(theme.ink2)
                         .lineLimit(1)
                     Spacer(minLength: 4)

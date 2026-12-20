@@ -119,8 +119,29 @@ struct KLineCard: View {
         .onAppear {
             // 进全屏就转横屏。设备开着方向锁时转不过去，此时竖屏全屏
             // 照常可用——只是没转，不是坏掉。
-            OrientationLock.shared.enterLandscape()
-            isLandscape = OrientationLock.shared.isLandscape
+            //
+            // 为什么延迟 0.35s：`.fullScreenCover` 的 onAppear 在呈现动画
+            // 还没结束时就会触发，此时 presented VC 可能尚未 attach 到
+            // window，iOS 16 会**静默丢弃** requestGeometryUpdate（不报错、
+            // 不回调），表现就是「点了全屏还是竖着」。等动画结束再请求。
+            // 所以这里**不再**同步调一次 enterLandscape()：那一次必然被丢弃，
+            // 留着只会让「到底哪一次生效」变得不可知。
+            //
+            // 回调里必须再判一次 fullscreen：用户完全可能在 0.35s 内就
+            // 退出了，不能在一个已经关掉的 cover 上转屏。
+            //
+            // 用 `DispatchQueue.main.asyncAfter` 而不是 `Task { @MainActor in }`：
+            // 两者的闭包都跑在主线程，但后者是 @Sendable 闭包，在 Swift 5.9
+            // 的严格并发下捕获 self（View 结构体非 Sendable）会产生告警；
+            // 这里只是延后一次主线程回调，DispatchQueue 版本零告警、零歧义。
+            // 这里也不提前写 isLandscape：@State 的初值 true 表达的就是
+            // 「这张全屏要横着看」的意图，0.35s 后拿到真实结果再校正。
+            // 提前写成 false 会让按钮在这 0.35s 里闪一下「切到横屏」。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                guard fullscreen else { return }
+                OrientationLock.shared.enterLandscape()
+                isLandscape = OrientationLock.shared.isLandscape
+            }
         }
         .statusBarHidden(true)
     }
