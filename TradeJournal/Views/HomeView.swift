@@ -407,11 +407,13 @@ struct ReviewSummaryRow: View {
 /// 三个状态三种样子：
 ///   - `in_range`：胶囊 + 强调色（`theme.up`），一眼看到「这只可以动手了」；
 ///   - `below` / `above`：中性灰小字，只是参考信息；
-///   - `no_range`：灰色小字（例如「未设区间」），提示去补区间。
+///   - `no_range`：1.20.0 起不渲染——「未设区间」这类占位在详情页和
+///     列表页都不再显示（老板：「点开进入详情里，不要在上边有那行
+///     "未设区间"」），区间没填不需要提醒。
 ///
 /// 值全部来自服务端的 `signal.text`。这里不做任何距离计算——两端各算一遍
 /// 一定漂移，v1.12.0 的光标换算已经踩过同类的坑。
-/// `no_range` + 「—」是服务端的空占位，直接不渲染（见 Signal.isDisplayable）。
+/// `no_range` 直接不渲染（见 Signal.isDisplayable）。
 struct SignalTag: View {
     @Environment(\.theme) private var theme
 
@@ -424,7 +426,9 @@ struct SignalTag: View {
     }
 
     var body: some View {
-        if let signal = signal, signal.isDisplayable {
+        // 1.20.0：`no_range`（含「未设区间」）列表页也不显示——区间没填
+        // 不需要提醒，`in_range` / `below` / `above` 照常显示。
+        if let signal = signal, signal.isDisplayable, signal.state != "no_range" {
             if signal.isInRange {
                 // 到位了就用实心胶囊：扫列表时最容易命中视线。
                 Pill(signal.text, tint: theme.up, filled: true)

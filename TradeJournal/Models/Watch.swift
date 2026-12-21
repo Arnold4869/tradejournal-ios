@@ -112,11 +112,13 @@ struct Signal: Codable, Equatable {
     /// 这条信号值不值得画出来。
     ///
     /// 服务端在「没有区间也没有现价」时给的是 `no_range` + `—`，
-    /// 那是一个占位符而不是信息，画出来只会像脏数据。
-    /// 但「未设区间」是有效信息（告诉用户去补区间），要显示。
+    /// 那是一个占位符而不是信息。1.20.0：`no_range` 的其余形态
+    /// （例如「未设区间」）也不再显示——老板：「点开进入详情里，不要
+    /// 在上边有那行"未设区间"」，列表页同样去掉。区间没填不需要提醒；
+    /// `in_range` / `below` / `above` 是真信号，照常显示。
     var isDisplayable: Bool {
         if text.isEmpty { return false }
-        if state == "no_range" && text == "—" { return false }
+        if state == "no_range" { return false }
         return true
     }
 }

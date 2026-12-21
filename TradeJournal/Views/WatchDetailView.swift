@@ -128,8 +128,13 @@ struct WatchDetailView: View {
                              tint: watch.status == "dropped" ? theme.ink3 : theme.accent)
                     }
                     // 现价离区间多远（服务端算好的 signal）。和列表同一套规则：
-                    // 到位用强调色胶囊，其余中性灰，空占位不画。
-                    SignalTag(watch.signal, size: 12)
+                    // 到位用强调色胶囊，其余中性灰。1.20.0：区间没填时
+                    // （no_range）详情页不再渲染「未设区间」那行灰字——
+                    // 老板：「点开进入详情里，不要在上边有那行"未设区间"」。
+                    // 区间没填不需要提醒；in_range / below / above 仍照常显示。
+                    if watch.signal.state != "no_range" {
+                        SignalTag(watch.signal, size: 12)
+                    }
                     HStack(spacing: 6) {
                         // 1.19.0：做多是默认值，不再标出来；只有做空才显示
                         // （见 PlanDetailView.headerCard 的注释）。
