@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<!--
+方向 F · 决策质量（Case Board）
+核心假设：可复用的单元是「情形」，不是成交、日期或标的。同一类情形下的历史成交构成群体基线，单笔永远与基线并排对照。
+适合：想改进判断本身、关心「同类情形下历次怎么做、结果如何」的交易者。
+放弃：流水叙事、当日议程、一屏多标的行情面板；统计不按时间与标的，改按判断维度。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向 F · 决策质量 — 交易日志设计稿</title>
+<style>
+  :root{
+    --bg:#FFFFFF; --ink:#16202E; --ink2:#5A6474; --faint:#A2AAB6;
+    --line:#E4E8EE; --line2:#C7CEDA; --accent:#33477A;
+    --up:#A8402F; --dn:#2C6A52;
+    --sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --serif:"Songti SC","STSong","Noto Serif CJK SC","SimSun",Georgia,serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#DDE2EA; padding:40px; overflow-x:auto;
+    display:flex; flex-direction:row; gap:40px; align-items:flex-start;
+    font-family:var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased;
+  }
+  .phone{
+    width:390px; height:844px; flex:0 0 390px; position:relative;
+    background:var(--bg); overflow:hidden; font-variant-numeric:tabular-nums;
+    display:flex; flex-direction:column;
+  }
+  .up{color:var(--up);} .dn{color:var(--dn);}
+  .tmk{font-size:9px; font-weight:400; color:var(--faint); letter-spacing:.02em; margin-left:5px;}
+  .stbar{
+    height:38px; flex:0 0 38px; display:flex; align-items:flex-end; justify-content:space-between;
+    padding:0 24px 8px; font-size:10.5px; color:var(--ink2); border-bottom:1px solid var(--line);
+  }
+  .stbar .sys{font-size:9.5px; letter-spacing:.14em; color:var(--faint);}
+  .tagline{
+    position:absolute; right:14px; bottom:7px; font-size:9px;
+    color:var(--faint); letter-spacing:.06em;
+  }
+  .fhead{padding:18px 24px 14px; border-bottom:1.5px solid var(--ink);}
+  .fhead .kicker{font-size:9px; letter-spacing:.24em; color:var(--faint);}
+  .fhead h1{margin:8px 0 6px; font-family:var(--serif); font-size:29px; font-weight:600; letter-spacing:.02em; line-height:1.2;}
+  .fhead .sub{font-size:11px; color:var(--ink2); line-height:1.6;}
+  .scroll{flex:1 1 auto; overflow:hidden;}
+  .caseidx{display:flex; flex-wrap:wrap; gap:7px 14px; padding:13px 24px 12px; border-bottom:1px solid var(--line); font-size:10.5px; color:var(--faint);}
+  .caseidx i{font-style:normal;}
+  .caseidx .on{color:var(--accent); font-weight:600; border-bottom:2px solid var(--accent); padding-bottom:2px;}
+  .sect{padding:16px 24px 0;}
+  .sect h4{
+    margin:0 0 9px; display:flex; justify-content:space-between; align-items:baseline;
+    font-size:10px; letter-spacing:.18em; color:var(--ink2); font-weight:600;
+  }
+  .sect h4 .n{font-size:9px; letter-spacing:.06em; color:var(--faint); font-weight:400;}
+  .cmph,.cmp{display:grid; grid-template-columns:96px 1fr 1fr; gap:10px; padding:0 24px;}
+  .cmph{padding-top:10px; padding-bottom:7px; font-size:9.5px; letter-spacing:.1em; color:var(--faint);}
+  .cmph span:not(:first-child){text-align:right;}
+  .cmph .cur{color:var(--accent);}
+  .cmp{border-bottom:1px solid var(--line); align-items:baseline;}
+  .cmp span{padding:9px 0; font-size:12px;}
+  .cmp .lab{font-size:11px; color:var(--ink2);}
+  .cmp .a{text-align:right; font-weight:600; font-size:13.5px; letter-spacing:-.01em;}
+  .cmp .b{text-align:right; color:var(--ink2); font-size:12.5px;}
+  .cmp .a.hi{color:var(--accent);}
+  .concl{margin:16px 24px 0; padding:11px 0; border-top:1px solid var(--line2); border-bottom:1px solid var(--line2); font-size:12.5px; line-height:1.6;}
+  .concl b{color:var(--accent); font-size:14px; font-weight:600;}
+  .fields{padding:12px 24px 0; font-size:10.5px; color:var(--ink2); line-height:1.8;}
+  .fields b{font-weight:600; color:var(--ink);}
+  .orig{padding:12px 24px 0; font-size:12.5px; line-height:1.85; color:var(--ink);}
+  .orig .lab{display:block; font-size:9px; letter-spacing:.18em; color:var(--faint); margin-bottom:5px;}
+  .plot-wrap{padding:0 24px;}
+  .axis{display:flex; justify-content:space-between; font-size:9px; color:var(--faint); padding:0 0 3px;}
+  .prow{padding:12px 0 14px; border-bottom:1px solid var(--line);}
+  .prow .meta{display:flex; justify-content:space-between; align-items:baseline; font-size:11.5px; margin-bottom:8px;}
+  .prow .meta .nm{font-weight:600;}
+  .prow .meta .v{font-size:10px; color:var(--ink2);}
+  .plot{position:relative; height:18px; border-bottom:1px solid var(--line2);}
+  .pt{position:absolute; width:5px; height:5px; background:var(--accent); border-radius:50%; transform:translateX(-50%); margin-left:0;}
+  .pt.neg{background:var(--up);}
+  .seg{display:flex; flex-wrap:wrap; gap:9px 16px; padding:11px 24px 10px; border-bottom:1px solid var(--line); font-size:11.5px; color:var(--faint);}
+  .seg .on{color:var(--accent); font-weight:600; border-bottom:2px solid var(--accent); padding-bottom:2px;}
+  .form{padding:0 24px;}
+  .frow{display:flex; align-items:baseline; padding:10px 0; border-bottom:1px solid var(--line);}
+  .frow label{width:72px; flex:0 0 72px; font-size:9.5px; letter-spacing:.14em; color:var(--faint);}
+  .frow .val{flex:1; font-size:14px; letter-spacing:-.01em;}
+  .frow .unit{font-size:10px; color:var(--faint);}
+  .jtab{padding:0 24px;}
+  .jtr{display:grid; grid-template-columns:1fr 44px 50px 56px; gap:8px; align-items:baseline; padding:9px 0; border-bottom:1px solid var(--line); font-size:11.5px;}
+  .jtr.th{font-size:9px; letter-spacing:.12em; color:var(--faint); border-bottom:1px solid var(--line2); padding:6px 0;}
+  .jtr .r{text-align:right; font-size:11.5px;}
+  .jtr .g{color:var(--accent); font-weight:600;}
+  .jtr .grp{font-size:9.5px; letter-spacing:.16em; color:var(--faint); padding-top:14px;}
+  .setrow{display:flex; justify-content:space-between; align-items:baseline; padding:11px 0; border-bottom:1px solid var(--line); font-size:11.5px;}
+  .setrow .v{font-size:11px; color:var(--ink2);}
+  .setrow .v.on{color:var(--accent);}
+  .primary{
+    position:absolute; left:24px; right:24px; bottom:24px; height:46px;
+    background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-size:13px; letter-spacing:.16em;
+  }
+  .empty-screen{display:flex; flex-direction:column; justify-content:center; padding:0 28px; height:100%;}
+  .empty-screen h2{margin:0 0 10px; font-family:var(--serif); font-size:28px; font-weight:600;}
+  .empty-screen .fl{font-size:11px; color:var(--ink2); line-height:1.8;}
+  .empty-screen .acts{display:flex; gap:22px; margin-top:28px; font-size:13px; color:var(--accent); font-weight:600;}
+</style>
+</head>
+<body>
+
+<!-- ============ F1 主界面 情形对照板 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">情形 03 / 08</span></div>
+  <div class="fhead">
+    <div class="kicker">CASE BOARD</div>
+    <h1>回踩确认后加仓</h1>
+    <div class="sub">情形 03 · 趋势回踩 · 样本 9 笔 · 覆盖 12-02 → 12-19</div>
+  </div>
+  <div class="caseidx">
+    <i>01 突破追势</i><i>02 区间低吸</i><i class="on">03 回踩确认后加仓</i><i>04 放量长阳</i><i>05 可转债套利</i><i>06 尾盘转强</i>
+  </div>
+  <div class="scroll">
+    <div class="cmph"><span>指标</span><span class="cur">当前成交</span><span>同类 9 笔</span></div>
+    <div class="cmp"><span class="lab">入场偏离</span><span class="a">+0.4%</span><span class="b">+0.6%</span></div>
+    <div class="cmp"><span class="lab">仓位</span><span class="a">100 股</span><span class="b">120 股</span></div>
+    <div class="cmp"><span class="lab">持有</span><span class="a">3 日</span><span class="b">4.2 日</span></div>
+    <div class="cmp"><span class="lab">出场</span><span class="a">1509.90</span><span class="b">1488.40</span></div>
+    <div class="cmp"><span class="lab">盈亏</span><span class="a up">+4,180</span><span class="b">+3,060</span></div>
+    <div class="cmp"><span class="lab">R</span><span class="a hi">+1.05R</span><span class="b">+0.76R</span></div>
+    <div class="cmp"><span class="lab">当时情绪</span><span class="a">平静</span><span class="b">平静 6 · 犹豫 3</span></div>
+    <div class="concl">当前成交 高于同类均值 <b>+0.29R</b><br>入场偏离位于同类第 3 分位 · 持有短 1.2 日</div>
+    <div class="sect"><h4>情形构成<span class="n">基线口径</span></h4></div>
+    <div class="fields">
+      <b>9 笔</b> · 已平仓 9 · 已复盘 9 · 胜率 66.7% · 平均 +0.76R<br>
+      <b>最好</b> +1.42R · <b>最差</b> -0.88R · <b>中位</b> +0.81R
+    </div>
+    <div class="sect"><h4>立项原文<span class="n">情形 03 共享</span></h4></div>
+    <div class="orig" style="padding-top:4px; font-size:12px;">回踩 1480–1495 分批接，跌破 1452 无条件走。</div>
+  </div>
+  <div class="tagline">F1 · 主界面 情形对照板</div>
+</div>
+
+<!-- ============ F2 核心 对照 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">情形 03 · 对照</span></div>
+  <div class="fhead">
+    <div class="kicker">CASE VS COHORT</div>
+    <h1>对照</h1>
+    <div class="sub">回踩确认后加仓 · 单笔与群体 · 10 项指标</div>
+  </div>
+  <div class="scroll">
+    <div class="cmph"><span>指标</span><span class="cur">12-21 平仓</span><span>同类 9 笔</span></div>
+    <div class="cmp"><span class="lab">入场偏离</span><span class="a">+0.4%</span><span class="b">+0.6%</span></div>
+    <div class="cmp"><span class="lab">入场分位</span><span class="a hi">第 3 分位</span><span class="b">中位 第 5 分位</span></div>
+    <div class="cmp"><span class="lab">仓位</span><span class="a">100 股</span><span class="b">120 股</span></div>
+    <div class="cmp"><span class="lab">分批次数</span><span class="a">2</span><span class="b">1.8</span></div>
+    <div class="cmp"><span class="lab">加仓</span><span class="a">未执行</span><span class="b">执行 4 / 9</span></div>
+    <div class="cmp"><span class="lab">持有</span><span class="a">3 日</span><span class="b">4.2 日</span></div>
+    <div class="cmp"><span class="lab">最大回撤</span><span class="a">-0.21R</span><span class="b">-0.38R</span></div>
+    <div class="cmp"><span class="lab">出场方式</span><span class="a">目标位</span><span class="b">目标位 5 / 9</span></div>
+    <div class="cmp"><span class="lab">盈亏</span><span class="a up">+4,180</span><span class="b">+3,060</span></div>
+    <div class="cmp"><span class="lab">R</span><span class="a hi">+1.05R</span><span class="b">+0.76R</span></div>
+    <div class="concl">差值 <b>+0.29R</b> · 仓位小 20 股 · 持有短 1.2 日 · 回撤小 0.17R</div>
+    <div class="sect"><h4>立项参数<span class="n">情形 03</span></h4></div>
+    <div class="fields">
+      <b>区间</b> 1480–1495 · <b>止损</b> 1452.00 · <b>风险额</b> 4,000 / 上限 5,000<br>
+      <b>标的</b> 600519 贵州茅台<span class="tmk">T+1</span> · <b>策略</b> 趋势回踩
+    </div>
+    <div class="orig"><span class="lab">立项原文</span>回踩 1480–1495 分批接，跌破 1452 无条件走。</div>
+  </div>
+  <div class="tagline">F2 · 核心视图 对照</div>
+</div>
+
+<!-- ============ F3 第二核心 情形谱 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">情形谱 · R 分布</span></div>
+  <div class="fhead">
+    <div class="kicker">CASE SPECTRUM</div>
+    <h1>情形谱</h1>
+    <div class="sub">4 类情形 · 26 笔已平仓 · 每点为一笔 R</div>
+  </div>
+  <div class="scroll">
+    <div class="plot-wrap" style="padding-top:14px;">
+      <div class="axis"><span>-1R</span><span>0</span><span>+1R</span><span>+2R</span></div>
+    </div>
+    <div class="plot-wrap">
+      <div class="prow">
+        <div class="meta"><span class="nm">回踩确认后加仓</span><span class="v">9 笔 · 66.7% · +0.76R</span></div>
+        <div class="plot">
+          <i class="pt neg" style="left:22%; bottom:0;"></i><i class="pt" style="left:49%; bottom:6px;"></i>
+          <i class="pt" style="left:56%; bottom:0;"></i><i class="pt" style="left:61%; bottom:11px;"></i>
+          <i class="pt" style="left:66%; bottom:2px;"></i><i class="pt" style="left:69%; bottom:8px;"></i>
+          <i class="pt" style="left:74%; bottom:0;"></i><i class="pt" style="left:81%; bottom:6px;"></i>
+          <i class="pt" style="left:88%; bottom:0;"></i>
+        </div>
+      </div>
+      <div class="prow">
+        <div class="meta"><span class="nm">区间低吸</span><span class="v">7 笔 · 57.1% · +0.41R</span></div>
+        <div class="plot">
+          <i class="pt neg" style="left:27%; bottom:0;"></i><i class="pt neg" style="left:34%; bottom:7px;"></i>
+          <i class="pt" style="left:52%; bottom:0;"></i><i class="pt" style="left:58%; bottom:9px;"></i>
+          <i class="pt" style="left:64%; bottom:2px;"></i><i class="pt" style="left:72%; bottom:6px;"></i>
+          <i class="pt" style="left:79%; bottom:0;"></i>
+        </div>
+      </div>
+      <div class="prow">
+        <div class="meta"><span class="nm">突破追势</span><span class="v">6 笔 · 33.3% · -0.22R</span></div>
+        <div class="plot">
+          <i class="pt neg" style="left:18%; bottom:0;"></i><i class="pt neg" style="left:30%; bottom:8px;"></i>
+          <i class="pt neg" style="left:41%; bottom:2px;"></i><i class="pt" style="left:55%; bottom:0;"></i>
+          <i class="pt" style="left:63%; bottom:7px;"></i><i class="pt" style="left:77%; bottom:0;"></i>
+        </div>
+      </div>
+      <div class="prow">
+        <div class="meta"><span class="nm">可转债套利</span><span class="v">4 笔 · 100% · +0.71R</span></div>
+        <div class="plot">
+          <i class="pt" style="left:57%; bottom:0;"></i><i class="pt" style="left:64%; bottom:8px;"></i>
+          <i class="pt" style="left:70%; bottom:2px;"></i><i class="pt" style="left:84%; bottom:0;"></i>
+        </div>
+      </div>
+    </div>
+    <div class="sect"><h4>谱系口径<span class="n">点阵读法</span></h4></div>
+    <div class="fields">
+      <b>横轴</b> -1R → +2R · <b>点</b> 单笔已平仓结果 · <b>靛</b> 盈利 · <b>朱</b> 亏损<br>
+      <b>26 笔</b> · 覆盖 12-02 → 12-19 · 最小样本 3 笔 · 已复盘 26
+    </div>
+    <div class="sect"><h4>切换情形<span class="n">索引在屏内</span></h4></div>
+    <div class="fields">01 突破追势 · 02 区间低吸 · 03 回踩确认后加仓 · 04 可转债套利</div>
+  </div>
+  <div class="tagline">F3 · 第二核心 情形谱</div>
+</div>
+
+<!-- ============ F4 记成交 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">记成交 · 情形归类</span></div>
+  <div class="fhead">
+    <div class="kicker">FILL ENTRY</div>
+    <h1>记成交</h1>
+    <div class="sub">录入即归类 · 该笔进入对应情形的群体基线</div>
+  </div>
+  <div class="seg"><span>01 突破追势</span><span>02 区间低吸</span><span class="on">03 回踩确认后加仓</span><span>04 放量长阳</span></div>
+  <div class="scroll">
+    <div class="form">
+      <div class="frow"><label>标的</label><span class="val">600519 贵州茅台<span class="tmk">T+1</span></span></div>
+      <div class="frow"><label>方向</label><span class="val">买入</span></div>
+      <div class="frow"><label>数量</label><span class="val">100</span><span class="unit">股</span></div>
+      <div class="frow"><label>价格</label><span class="val">1492.00</span></div>
+      <div class="frow"><label>时间</label><span class="val">12-21 09:42</span></div>
+      <div class="frow"><label>备注</label><span class="val" style="color:var(--faint);">—</span></div>
+    </div>
+    <div class="sect"><h4>仓位<span class="n">账户 500,000 · 风险 1.0%</span></h4></div>
+    <div class="fields">
+      <b>100 股</b> · 名义 149,200 · 占账户 29.8% · 风险额 4,000 / 上限 5,000
+    </div>
+    <div class="sect"><h4>归类结果<span class="n">情形 03</span></h4></div>
+    <div class="fields">
+      <b>基线样本</b> 9 → 10 笔 · <b>入场偏离</b> +0.4% · <b>分位</b> 第 3 分位
+    </div>
+    <div class="orig"><span class="lab">立项原文</span>回踩 1480–1495 分批接，跌破 1452 无条件走。</div>
+  </div>
+  <div class="primary">保存成交</div>
+  <div class="tagline">F4 · 记成交</div>
+</div>
+
+<!-- ============ F5 复盘 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">情形 03 · 判断回溯</span></div>
+  <div class="fhead">
+    <div class="kicker">JUDGMENT REVIEW</div>
+    <h1>复盘</h1>
+    <div class="sub">情形 03 · 第 7 笔 · 12-21 14:06 平仓</div>
+  </div>
+  <div class="scroll">
+    <div class="concl" style="margin-top:14px;">结果 <b>+4,180</b> · <b>+1.05R</b> · 持有 3 日 · 同类均值 +0.76R</div>
+    <div class="sect"><h4>判断点对照<span class="n">当前成交 / 同类 9 笔</span></h4></div>
+    <div class="cmph" style="padding-left:0; padding-right:0;"><span>判断点</span><span class="cur">当前成交</span><span>同类 9 笔</span></div>
+    <div class="cmp" style="padding-left:0; padding-right:0;"><span class="lab">入场位置</span><span class="a hi">第 3 分位</span><span class="b">中位 第 5 分位</span></div>
+    <div class="cmp" style="padding-left:0; padding-right:0;"><span class="lab">加仓</span><span class="a">未执行</span><span class="b">执行 4 / 9</span></div>
+    <div class="cmp" style="padding-left:0; padding-right:0;"><span class="lab">分批</span><span class="a">2 批</span><span class="b">1.8 批</span></div>
+    <div class="cmp" style="padding-left:0; padding-right:0;"><span class="lab">出场</span><span class="a">目标位</span><span class="b">目标位 5 / 9</span></div>
+    <div class="cmp" style="padding-left:0; padding-right:0;"><span class="lab">最大回撤</span><span class="a">-0.21R</span><span class="b">-0.38R</span></div>
+    <div class="sect"><h4>教训<span class="n">正文</span></h4></div>
+    <div class="orig" style="padding-top:4px;">放量长阳不追，只在回踩确认后加仓；这次没有加仓是对的。</div>
+    <div class="sect"><h4>当时情绪<span class="n">单词</span></h4></div>
+    <div class="fields" style="padding-left:0; padding-right:0;"><b>平静</b> · 犹豫 · 追涨 · 焦虑</div>
+    <div class="sect"><h4>归档<span class="n">情形 03</span></h4></div>
+    <div class="fields" style="padding-left:0; padding-right:0;">
+      基线样本 9 → 10 笔 · 胜率 66.7% → 70.0% · 平均 +0.76R → +0.79R
+    </div>
+  </div>
+  <div class="primary">完成复盘</div>
+  <div class="tagline">F5 · 复盘 判断回溯</div>
+</div>
+
+<!-- ============ F6 统计 判断收益 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">统计 · 判断维度</span></div>
+  <div class="fhead">
+    <div class="kicker">DECISION PAYOFF</div>
+    <h1>判断收益</h1>
+    <div class="sub">26 笔 · 9 类判断 · 基线样本 ≥ 3</div>
+  </div>
+  <div class="scroll">
+    <div class="sect" style="padding-top:12px;"><h4>按判断分组<span class="n">非按标的 · 非按日历</span></h4></div>
+    <div class="jtab">
+      <div class="jtr th"><span>判断</span><span class="r">样本</span><span class="r">胜率</span><span class="r">平均 R</span></div>
+      <div class="jtr grp">加仓决策</div>
+      <div class="jtr"><span>执行加仓</span><span class="r">4</span><span class="r">75.0%</span><span class="r g">+1.12R</span></div>
+      <div class="jtr"><span>未执行加仓</span><span class="r">5</span><span class="r">60.0%</span><span class="r">+0.47R</span></div>
+      <div class="jtr grp">建仓方式</div>
+      <div class="jtr"><span>分批建仓</span><span class="r">6</span><span class="r">66.7%</span><span class="r g">+0.88R</span></div>
+      <div class="jtr"><span>一次建仓</span><span class="r">3</span><span class="r">33.3%</span><span class="r">+0.52R</span></div>
+      <div class="jtr grp">出场方式</div>
+      <div class="jtr"><span>目标位出场</span><span class="r">5</span><span class="r">80.0%</span><span class="r g">+1.02R</span></div>
+      <div class="jtr"><span>止损出场</span><span class="r">2</span><span class="r">0%</span><span class="r up">-0.88R</span></div>
+      <div class="jtr"><span>主动离场</span><span class="r">2</span><span class="r">50.0%</span><span class="r">+0.31R</span></div>
+      <div class="jtr grp">入场位置</div>
+      <div class="jtr"><span>前 3 分位</span><span class="r">4</span><span class="r">75.0%</span><span class="r g">+0.96R</span></div>
+      <div class="jtr"><span>后 3 分位</span><span class="r">4</span><span class="r">25.0%</span><span class="r">-0.14R</span></div>
+    </div>
+    <div class="concl">最大差值 <b>+0.65R</b> · 执行加仓 相对 未执行加仓<br>入场分位差值 +1.10R · 样本 4 / 4</div>
+    <div class="fields"><b>口径</b> 已平仓且已复盘 · 平均 R 按风险额归一 · 分组不计入样本 &lt; 3 的判断</div>
+  </div>
+  <div class="tagline">F6 · 统计 判断收益</div>
+</div>
+
+<!-- ============ F7 设置 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">设置 · 情形规则</span></div>
+  <div class="fhead">
+    <div class="kicker">SETTINGS</div>
+    <h1>情形规则</h1>
+    <div class="sub">聚类口径与基线算法</div>
+  </div>
+  <div class="scroll">
+    <div class="sect" style="padding-top:12px;"><h4>聚类</h4></div>
+    <div class="form">
+      <div class="setrow"><span>情形定义</span><span class="v on">策略 + 入场形态</span></div>
+      <div class="setrow"><span>判定字段</span><span class="v">区间 · 止损 · 分批</span></div>
+      <div class="setrow"><span>情形数</span><span class="v">8</span></div>
+      <div class="setrow"><span>归类时点</span><span class="v">记成交</span></div>
+      <div class="setrow"><span>重新归类</span><span class="v">复盘</span></div>
+    </div>
+    <div class="sect" style="padding-top:18px;"><h4>基线</h4></div>
+    <div class="form">
+      <div class="setrow"><span>最短样本</span><span class="v on">3 笔</span></div>
+      <div class="setrow"><span>均值口径</span><span class="v">算术平均</span></div>
+      <div class="setrow"><span>分位口径</span><span class="v">九分位</span></div>
+      <div class="setrow"><span>R 归一</span><span class="v">风险额</span></div>
+      <div class="setrow"><span>纳入条件</span><span class="v">已平仓 + 已复盘</span></div>
+    </div>
+    <div class="sect" style="padding-top:18px;"><h4>账户与数据</h4></div>
+    <div class="form">
+      <div class="setrow"><span>本金</span><span class="v">500,000</span></div>
+      <div class="setrow"><span>默认风险比例</span><span class="v">1.0%</span></div>
+      <div class="setrow"><span>仓位口径</span><span class="v">服务端仓位</span></div>
+      <div class="setrow"><span>缓存时间</span><span class="v">12-20 21:18</span></div>
+      <div class="setrow"><span>待同步</span><span class="v">2</span></div>
+      <div class="setrow"><span>退出</span><span class="v">—</span></div>
+    </div>
+  </div>
+  <div class="tagline">F7 · 设置 情形规则</div>
+</div>
+
+<!-- ============ F8 空态 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">情形 00 / 00</span></div>
+  <div class="empty-screen">
+    <h2>样本 0 笔</h2>
+    <div class="fl">情形 0 · 已平仓 0 · 已复盘 0 · 基线 0</div>
+    <div class="fl" style="margin-top:10px; color:var(--faint);">对照 / 情形谱 / 判断收益 需最短样本 3 笔</div>
+    <div class="acts"><span>建关注</span><span>建计划</span><span>记成交</span></div>
+  </div>
+  <div class="tagline">F8 · 空态</div>
+</div>
+
+</body>
+</html>
