@@ -32,23 +32,21 @@ struct IndicatorSettingsSheet: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
+            TJPage(spacing: 18) {
                 VStack(alignment: .leading, spacing: 18) {
                     maSection
-                    Divider().background(theme.divider)
+                    TJDivider()
                     bollSection
-                    Divider().background(theme.divider)
+                    TJDivider()
                     subSection
                     if let message = error {
                         Text(message)
-                            .font(.system(size: 11))
+                            .font(TJType.caption())
                             .foregroundColor(theme.ink3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(16)
             }
-            .background(theme.ground)
             .navigationTitle("指标设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -85,7 +83,7 @@ struct IndicatorSettingsSheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                             .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                                     .fill(maSelected.contains(p) ? theme.accent.opacity(0.16) : theme.ground)
                             )
                     }
@@ -94,7 +92,7 @@ struct IndicatorSettingsSheet: View {
             }
             HStack(spacing: 8) {
                 Text("自定义")
-                    .font(.system(size: 11))
+                    .font(TJType.caption())
                     .foregroundColor(theme.ink3)
                 TextField("如 200,250", text: $maCustom)
                     .font(.system(size: 12, design: .monospaced))
@@ -102,7 +100,7 @@ struct IndicatorSettingsSheet: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                             .fill(theme.ground)
                     )
                     .keyboardType(.numbersAndPunctuation)
@@ -154,7 +152,7 @@ struct IndicatorSettingsSheet: View {
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
                             .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                                     .fill(subKind == kind ? theme.accent.opacity(0.16) : theme.ground)
                             )
                     }
@@ -168,7 +166,7 @@ struct IndicatorSettingsSheet: View {
             } else if subKind == .ma {
                 HStack(spacing: 8) {
                     Text("周期")
-                        .font(.system(size: 11))
+                        .font(TJType.caption())
                         .foregroundColor(theme.ink3)
                     TextField("如 5 10 20", text: $subMA)
                         .font(.system(size: 12, design: .monospaced))
@@ -176,7 +174,7 @@ struct IndicatorSettingsSheet: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                         .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                                 .fill(theme.ground)
                         )
                         .keyboardType(.numbersAndPunctuation)
@@ -206,16 +204,16 @@ struct IndicatorSettingsSheet: View {
     private func sectionTitle(_ text: String, on: Bool) -> some View {
         HStack(spacing: 6) {
             Text(text)
-                .font(.system(size: 13, weight: .semibold))
+                .font(TJType.subheadMedium())
                 .foregroundColor(theme.ink)
             if on {
                 Text("已开")
-                    .font(.system(size: 10))
+                    .font(TJType.micro())
                     .foregroundColor(theme.accent)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                             .fill(theme.accent.opacity(0.14))
                     )
             }
@@ -226,7 +224,7 @@ struct IndicatorSettingsSheet: View {
     private func labeledField(_ title: String, text: Binding<String>) -> some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.system(size: 11))
+                .font(TJType.caption())
                 .foregroundColor(theme.ink3)
             TextField("", text: text)
                 .font(.system(size: 12, design: .monospaced))
@@ -235,7 +233,7 @@ struct IndicatorSettingsSheet: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                         .fill(theme.ground)
                 )
                 .keyboardType(.decimalPad)
@@ -264,7 +262,7 @@ struct IndicatorSettingsSheet: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                     .fill(busy ? theme.ink3 : theme.accent)
             )
         }

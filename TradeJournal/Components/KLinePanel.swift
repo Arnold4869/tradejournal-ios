@@ -294,7 +294,7 @@ struct KLinePanel: View {
             }
             Spacer(minLength: 8)
             if series?.stale == true {
-                Pill("旧数据", tint: theme.ink3)
+                TJPill("旧数据", tint: theme.ink3)
             }
             // 捏合放大过之后给一个明确的回默认出口：没有它，用户捏到 26pt
             // 就只能反着捏回去，很难捏准。全屏里规则完全相同。
@@ -376,10 +376,14 @@ struct KLinePanel: View {
                     periodButton(item)
                 }
             }
-            .padding(2)
+            .padding(TJSpace.xs)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: TJRadius.md, style: .continuous)
                     .fill(theme.ground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: TJRadius.md, style: .continuous)
+                    .stroke(theme.divider, lineWidth: 0.5)
             )
         }
     }
@@ -392,16 +396,14 @@ struct KLinePanel: View {
             onSelectPeriod(item)
         }) {
             Text(item.label)
-                .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                .foregroundColor(selected ? theme.ink : theme.ink3)
-                .padding(.horizontal, 7)
+                .font(TJType.number(12, weight: selected ? .semibold : .regular))
+                .foregroundColor(selected ? theme.card : theme.ink2)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                // 1.17.0 自查：12pt 字 + 上下各 5pt = 约 24pt 高，不到 30pt。
-                // `minHeight` 只补高度、不改字号，选中态的底色仍只包住文字。
-                .frame(minHeight: 30)
+                .frame(minHeight: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(selected ? theme.card : Color.clear)
+                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                        .fill(selected ? theme.accent : Color.clear)
                 )
         }
         .buttonStyle(PlainButtonStyle())
@@ -429,7 +431,7 @@ struct KLinePanel: View {
                         .padding(.vertical, 5)
                         .frame(minHeight: 30)
                         .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                                 .fill(theme.ground)
                         )
                 }
@@ -439,7 +441,7 @@ struct KLinePanel: View {
             }
             if let message = prefsError {
                 Text(message)
-                    .font(.system(size: 10))
+                    .font(TJType.micro())
                     .foregroundColor(theme.ink3)
             }
         }
@@ -473,13 +475,17 @@ struct KLinePanel: View {
             // 命中区：11pt 字 + 上下各 5pt ≈ 23pt 高，补 `minHeight: 30`。
             Text(slotLabel(slot))
                 .font(.system(size: 11, weight: on ? .semibold : .regular))
-                .foregroundColor(on ? theme.ink : theme.ink3)
-                .padding(.horizontal, 8)
+                .foregroundColor(on ? theme.accent : theme.ink2)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 5)
                 .frame(minHeight: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                         .fill(on ? theme.accent.opacity(0.14) : theme.ground)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                        .stroke(on ? theme.accent.opacity(0.22) : theme.divider, lineWidth: 0.5)
                 )
                 .overlay(alignment: .trailing) {
                     // 转圈落在 chip 右侧那 8pt 内边距里（不压字、不加宽）。
@@ -509,14 +515,14 @@ struct KLinePanel: View {
                 .frame(height: fullscreen ? 260 : Self.cardChartHeight)
                 .overlay(
                     Text("取 K 线…")
-                        .font(.system(size: 12))
+                        .font(TJType.caption())
                         .foregroundColor(theme.ink3)
                 )
                 .frame(maxWidth: .infinity, maxHeight: fullscreen ? CGFloat.infinity : nil)
         case .failed(let message):
             VStack(alignment: .leading, spacing: 4) {
                 Text(message)
-                    .font(.system(size: 12))
+                    .font(TJType.caption())
                     .foregroundColor(theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 // 1.17.0 自查：裸 `Button("重试")` 的命中区就是 12pt 字本身，
@@ -554,7 +560,7 @@ struct KLinePanel: View {
                        alignment: .topLeading)
             } else {
                 Text("该周期暂无数据")
-                    .font(.system(size: 12))
+                    .font(TJType.caption())
                     .foregroundColor(theme.ink3)
                     .frame(maxWidth: .infinity, minHeight: 120)
             }
@@ -627,8 +633,8 @@ struct KLinePanel: View {
                             .foregroundColor(theme.ink2)
                             .frame(width: 30, height: 30)
                             .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(theme.card.opacity(0.86))
+                                RoundedRectangle(cornerRadius: TJRadius.sm)
+                                    .fill(theme.card.opacity(0.90))
                             )
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -677,7 +683,7 @@ struct KLinePanel: View {
                 .fill(color)
                 .frame(width: 4, height: 4)
             Text(text)
-                .font(.system(size: 10))
+                .font(TJType.micro())
                 .foregroundColor(theme.ink3)
         }
     }
@@ -690,7 +696,7 @@ struct KLinePanel: View {
             let parts = footParts(series)
             if !parts.isEmpty {
                 Text(parts.joined(separator: " · "))
-                    .font(.system(size: 10))
+                    .font(TJType.micro())
                     .foregroundColor(theme.ink3)
                     .lineLimit(fullscreen ? 1 : nil)
             }

@@ -83,7 +83,7 @@ struct KLineCard: View {
     }
 
     var body: some View {
-        FloatingCard {
+        TJCard {
             panel(fullscreen: false)
         }
         .task(id: token) {
