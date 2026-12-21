@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向 C · 今日待办 — 交易日志设计稿</title>
+<style>
+  :root{
+    --bg:#F8F9F5; --bg2:#EFF2EA; --ink:#17231C; --ink2:#58665D; --faint:#8D9A91;
+    --line:#DFE5DB; --line2:#C9D3C8;
+    --coral:#DF5A35; --green:#2B7553; --blue:#3E7283; --sun:#E8B94B;
+    --sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#DCE2D7; padding:40px; overflow-x:auto;
+    display:flex; flex-direction:row; gap:40px; align-items:flex-start;
+    font-family:var(--sans); color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  .phone{
+    width:390px; height:844px; flex:0 0 390px; position:relative;
+    background:var(--bg); overflow:hidden;
+    font-variant-numeric:tabular-nums;
+    display:flex; flex-direction:column;
+  }
+  .num{font-family:var(--mono); font-variant-numeric:tabular-nums;}
+  .up{color:var(--coral);} .dn{color:var(--green);}
+  .status{
+    height:44px; flex:0 0 44px; display:flex; align-items:flex-end; justify-content:space-between;
+    padding:0 22px 9px; font-size:11px; color:var(--ink2);
+  }
+  .status .mode{font-size:10px; letter-spacing:.06em; color:var(--green);}
+  .status .mode:before{content:"●"; font-size:7px; margin-right:4px; vertical-align:1px;}
+  .tagline{
+    position:absolute; right:14px; bottom:7px; font-family:var(--mono); font-size:9px;
+    color:var(--faint); letter-spacing:.06em;
+  }
+  .head{padding:6px 22px 14px;}
+  .head .kicker{font-size:11px; letter-spacing:.18em; color:var(--ink2);}
+  .head .big{font-size:40px; font-weight:700; letter-spacing:-.02em; line-height:1.08; margin-top:6px;}
+  .head .big small{font-size:15px; font-weight:500; color:var(--ink2); letter-spacing:0; margin-left:8px;}
+  .head .sub{font-size:12px; color:var(--ink2); margin-top:6px; line-height:1.5;}
+  .rule{height:1px; background:var(--line); margin:0 22px;}
+  .scroll{flex:1; overflow:hidden;}
+
+  /* C1 agenda */
+  .daymeta{
+    display:flex; justify-content:space-between; align-items:center;
+    margin:12px 22px 0; padding:8px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+    font-size:11px; color:var(--ink2);
+  }
+  .daymeta b{font-family:var(--mono); font-weight:600; color:var(--ink); font-size:11px;}
+  .slot{padding:13px 22px 0;}
+  .slot-h{display:flex; align-items:baseline; gap:8px; margin-bottom:4px;}
+  .slot-h .t{font-family:var(--mono); font-size:10px; color:var(--faint); letter-spacing:.04em;}
+  .slot-h .n{font-size:12px; font-weight:600; letter-spacing:.06em;}
+  .slot.now .slot-h .n{color:var(--coral);}
+  .slot-h .c{margin-left:auto; font-size:10px; color:var(--faint); font-family:var(--mono);}
+  .task{
+    display:flex; gap:12px; align-items:flex-start; padding:11px 0;
+    border-bottom:1px solid var(--line);
+  }
+  .task:last-child{border-bottom:0;}
+  .mark{
+    width:16px; height:16px; flex:0 0 16px; border:1.5px solid var(--ink2); margin-top:2px;
+    display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--bg);
+  }
+  .mark.done{background:var(--ink); border-color:var(--ink);}
+  .mark.now{border-color:var(--coral); background:var(--coral);}
+  .task .main{flex:1; min-width:0;}
+  .task .t1{font-size:14px; line-height:1.45; font-weight:500;}
+  .task .t1 .code{font-family:var(--mono); font-size:12px; font-weight:600; margin-right:5px;}
+  .task .t2{font-size:11px; color:var(--ink2); margin-top:3px; line-height:1.5;}
+  .task .t2 b{font-family:var(--mono); font-weight:600; color:var(--ink);}
+  .task .end{font-size:11px; color:var(--ink2); white-space:nowrap; font-family:var(--mono); padding-top:2px; text-align:right;}
+  .task .end.go{color:var(--coral); font-weight:600;}
+  .task .end.wait{color:var(--faint);}
+  .guard{
+    margin:10px 22px 0; padding:9px 0 9px 10px; border-left:2px solid var(--line2);
+    font-size:11px; color:var(--ink2); line-height:1.6;
+  }
+  .guard b{font-family:var(--mono); color:var(--ink); font-weight:600;}
+  .cta{
+    flex:0 0 68px; border-top:1px solid var(--line2); background:var(--bg);
+    display:flex; align-items:center; gap:0; margin-top:auto;
+  }
+  .cta .mainbtn{
+    flex:1; height:44px; margin:0 0 0 22px; background:var(--ink); color:var(--bg);
+    display:flex; align-items:center; justify-content:center; font-size:14px; letter-spacing:.1em;
+  }
+  .cta .subbtn{
+    height:44px; padding:0 22px; display:flex; align-items:center; font-size:12px; color:var(--ink2);
+  }
+
+  /* C2 week */
+  .week{
+    display:grid; grid-template-columns:repeat(7,1fr); gap:0; padding:14px 22px 8px;
+  }
+  .week .d{
+    text-align:center; padding:6px 0 8px; border-bottom:2px solid transparent;
+  }
+  .week .d .w{font-size:10px; color:var(--faint);}
+  .week .d .n{font-family:var(--mono); font-size:17px; margin-top:2px; color:var(--ink2);}
+  .week .d .dot{width:4px; height:4px; margin:5px auto 0; background:var(--line2);}
+  .week .d.has .dot{background:var(--coral);}
+  .week .d.done .dot{background:var(--green);}
+  .week .d.today{border-bottom-color:var(--ink);}
+  .week .d.today .n{color:var(--ink); font-weight:700;}
+  .week .d.today .w{color:var(--ink);}
+  .listhead{
+    display:flex; justify-content:space-between; align-items:baseline; padding:12px 22px 6px;
+    font-size:11px; color:var(--ink2);
+  }
+  .listhead b{font-size:13px; color:var(--ink); font-weight:600; letter-spacing:.04em;}
+  .listhead .filter{font-family:var(--mono); font-size:10px; color:var(--faint);}
+  .group{padding:0 22px;}
+  .ghead{
+    display:flex; justify-content:space-between; padding:12px 0 4px; font-size:10px;
+    color:var(--faint); letter-spacing:.08em; border-bottom:1px solid var(--line2);
+  }
+  .ghead b{color:var(--ink2); font-weight:500;}
+  .trow{display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); align-items:flex-start;}
+  .trow .box{
+    width:15px; height:15px; flex:0 0 15px; border:1.5px solid var(--ink2); margin-top:2px;
+  }
+  .trow .box.on{background:var(--ink); border-color:var(--ink);}
+  .trow .txt{flex:1;}
+  .trow .a{font-size:13px; line-height:1.4;}
+  .trow .a .code{font-family:var(--mono); font-weight:600; font-size:11.5px; margin-right:4px;}
+  .trow .b{font-size:11px; color:var(--ink2); margin-top:2px; line-height:1.45;}
+  .trow .b .num{color:var(--ink);}
+  .trow .tag{font-size:10px; color:var(--coral); font-family:var(--mono); white-space:nowrap; padding-top:2px;}
+  .trow .tag.mut{color:var(--faint);}
+  .trow.finished .a{color:var(--faint); text-decoration:line-through;}
+  .trow.finished .b{color:var(--faint);}
+
+  /* C3 execution */
+  .crumb{padding:4px 22px 0; font-size:11px; color:var(--ink2); letter-spacing:.02em;}
+  .itemhead{padding:12px 22px 12px;}
+  .itemhead .code{font-family:var(--mono); font-size:12px; color:var(--ink2); letter-spacing:.06em;}
+  .itemhead h2{margin:3px 0 0; font-size:27px; font-weight:700; letter-spacing:-.01em; display:flex; align-items:baseline; justify-content:space-between;}
+  .itemhead h2 .px{font-family:var(--mono); font-size:20px; font-weight:600; color:var(--coral);}
+  .itemhead .sub{font-size:11.5px; color:var(--ink2); margin-top:5px; line-height:1.5;}
+  .itemhead .sub b{font-family:var(--mono); color:var(--ink);}
+  .band{
+    display:grid; grid-template-columns:1.1fr 1fr 1fr; border-top:1px solid var(--line2); border-bottom:1px solid var(--line2);
+    margin:0 22px;
+  }
+  .band div{padding:10px 0 10px 12px; border-left:1px solid var(--line);}
+  .band div:first-child{border-left:0; padding-left:0;}
+  .band .k{font-size:9px; color:var(--faint); letter-spacing:.08em;}
+  .band .v{font-family:var(--mono); font-size:13px; font-weight:600; margin-top:3px;}
+  .band .v small{font-family:var(--sans); font-size:9px; font-weight:400; color:var(--ink2); display:block; margin-top:2px;}
+  .csec{padding:13px 22px 0;}
+  .csec h4{margin:0 0 4px; font-size:11px; letter-spacing:.08em; color:var(--ink2); font-weight:600;}
+  .check{display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px;}
+  .check .m{width:16px; height:16px; flex:0 0 16px; border:1.5px solid var(--green); color:var(--green); font-size:11px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
+  .check small{display:block; font-size:10.5px; color:var(--ink2); margin-top:2px;}
+  .moods{display:flex; flex-wrap:wrap; gap:6px 8px; padding-top:4px;}
+  .moods span{font-size:11px; padding:3px 8px; border:1px solid var(--line2); color:var(--ink2);}
+  .moods .on{border-color:var(--ink); background:var(--ink); color:var(--bg);}
+  .thesis{font-size:12px; line-height:1.7; color:var(--ink2); margin:4px 0 0;}
+  .logline{display:flex; gap:10px; font-size:11px; color:var(--ink2); padding:4px 0; border-bottom:1px dotted var(--line);}
+  .logline .d{font-family:var(--mono); font-size:10px; color:var(--faint); width:38px; flex:0 0 38px;}
+  .logline .p{font-family:var(--mono); width:48px; flex:0 0 48px; text-align:right; color:var(--ink);}
+  .cactions{
+    flex:0 0 80px; padding:10px 22px 0; border-top:1px solid var(--line);
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .cactions .prim{
+    height:44px; background:var(--coral); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:600; letter-spacing:.04em;
+  }
+  .cactions .sec{height:22px; display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--ink2);}
+
+  /* C4 enter */
+  .enterhead{padding:4px 22px 10px;}
+  .enterhead h2{margin:0; font-size:27px; font-weight:700; letter-spacing:-.01em;}
+  .enterhead p{margin:4px 0 0; font-size:12px; color:var(--ink2);}
+  .eraseg{display:flex; gap:24px; padding:6px 22px 4px; border-bottom:1px solid var(--line2);}
+  .eraseg span{font-size:16px; color:var(--faint); padding:5px 0 8px; border-bottom:3px solid transparent; font-weight:600;}
+  .eraseg .on{color:var(--ink); border-bottom-color:var(--coral);}
+  .ef{padding:0 22px;}
+  .erow{display:flex; justify-content:space-between; align-items:baseline; padding:9px 0; border-bottom:1px solid var(--line);}
+  .erow .k{font-size:11px; color:var(--ink2); width:72px; flex:0 0 72px;}
+  .erow .v{flex:1; font-size:17px; font-weight:600; letter-spacing:.01em;}
+  .erow .v.num{font-family:var(--mono);}
+  .erow .v small{font-size:12px; font-weight:400; color:var(--ink2); margin-left:4px; font-family:var(--sans);}
+  .erow .u{font-size:10px; color:var(--faint); font-family:var(--mono);}
+  .erow .v.cn{font-size:14px; font-weight:500;}
+  .devq{padding:10px 22px 4px; font-size:11px; color:var(--ink2); display:flex; justify-content:space-between; align-items:center;}
+  .devq .opts{display:flex; gap:14px; font-size:12px;}
+  .devq .opts .on{color:var(--ink); font-weight:600; border-bottom:1.5px solid var(--ink); padding-bottom:2px;}
+  .pad{
+    flex:1; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(4,1fr);
+    margin-top:8px; border-top:1px solid var(--line2); min-height:0;
+  }
+  .pad span{
+    display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:19px;
+    border-right:1px solid var(--line); border-bottom:1px solid var(--line); color:var(--ink);
+  }
+  .pad span:nth-child(3n){border-right:0;}
+  .pad span.act{font-size:11px; color:var(--ink2); background:var(--bg2); font-family:var(--sans);}
+  .pad span.hit{background:var(--ink); color:var(--bg);}
+  .savebar{flex:0 0 70px; padding:10px 22px 0; border-top:1px solid var(--line2);}
+  .savebar .go{height:44px; background:var(--ink); color:var(--bg); display:flex; align-items:center; justify-content:center; font-size:14px; letter-spacing:.12em;}
+
+  /* C5 review */
+  .steps{display:flex; gap:0; padding:10px 22px 0; align-items:center;}
+  .steps .s{display:flex; align-items:center; gap:6px; font-size:10.5px; color:var(--faint);}
+  .steps .s b{width:18px; height:18px; border:1px solid var(--line2); display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:9px; font-weight:400;}
+  .steps .s.on{color:var(--ink); font-weight:600;}
+  .steps .s.on b{background:var(--ink); color:var(--bg); border-color:var(--ink);}
+  .steps .line{flex:1; height:1px; background:var(--line2); margin:0 8px;}
+  .rvtop{padding:10px 22px 12px;}
+  .rvtop .who{font-size:11px; color:var(--ink2);}
+  .rvtop .who b{font-family:var(--mono); color:var(--ink);}
+  .rvtop .pl{font-family:var(--mono); font-size:25px; font-weight:600; color:var(--green); margin-top:4px; letter-spacing:-.01em;}
+  .rvtop .pl small{font-family:var(--sans); font-size:11px; font-weight:400; color:var(--ink2); margin-left:8px;}
+  .rvsec{padding:11px 22px 0;}
+  .rvsec h4{margin:0 0 6px; font-size:11px; color:var(--ink2); letter-spacing:.06em; font-weight:600;}
+  .choice3{display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line2);}
+  .choice3 span{text-align:center; padding:9px 0; font-size:13px; color:var(--ink2); border-right:1px solid var(--line);}
+  .choice3 span:last-child{border-right:0;}
+  .choice3 .on{background:var(--green); color:#fff; font-weight:600;}
+  .choice2{display:grid; grid-template-columns:1fr 1fr; gap:0; border:1px solid var(--line2);}
+  .choice2 span{text-align:center; padding:9px 0; font-size:13px; color:var(--ink2); border-right:1px solid var(--line);}
+  .choice2 span:last-child{border-right:0;}
+  .choice2 .on{background:var(--ink); color:var(--bg); font-weight:600;}
+  .chips{display:flex; flex-wrap:wrap; gap:5px 6px;}
+  .chips span{font-size:11px; padding:3px 7px; border:1px solid var(--line2); color:var(--ink2);}
+  .chips .on{border-color:var(--coral); color:var(--coral);}
+  .chips .no{color:var(--faint); text-decoration:line-through;}
+  .rline{padding:5px 0; border-bottom:1px solid var(--line); font-size:12px; line-height:1.55; color:var(--ink);}
+  .rline .lab{font-size:9.5px; color:var(--faint); letter-spacing:.08em; display:block; margin-bottom:1px;}
+  .rline.cursor:after{content:"▍"; color:var(--coral); margin-left:1px;}
+  .rvsave{flex:0 0 72px; padding:12px 22px 0; border-top:1px solid var(--line2); margin-top:auto;}
+  .rvsave .go{height:44px; background:var(--coral); color:#fff; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:600; letter-spacing:.08em;}
+
+  /* C6 rhythm */
+  .rhhead{padding:4px 22px 8px;}
+  .rhhead .sentence{font-size:20px; font-weight:700; line-height:1.45; letter-spacing:-.01em;}
+  .rhhead .sentence em{font-style:normal; color:var(--coral);}
+  .rhhead .sentence strong{color:var(--green); font-weight:700;}
+  .rhhead .streak{font-size:11px; color:var(--ink2); margin-top:7px;}
+  .rhhead .streak b{font-family:var(--mono); color:var(--ink);}
+  .cal{padding:6px 22px 0;}
+  .cal .wd{display:grid; grid-template-columns:repeat(7,1fr); font-size:9px; color:var(--faint); text-align:center; margin-bottom:4px;}
+  .cal .grid{display:grid; grid-template-columns:repeat(7,1fr); gap:5px;}
+  .cal .cell{
+    height:27px; background:var(--bg2); display:flex; align-items:center; justify-content:center;
+    font-family:var(--mono); font-size:9px; color:var(--faint); position:relative;
+  }
+  .cal .cell.g{background:#C9DFC8; color:#255C40;}
+  .cal .cell.r{background:#F2C9B8; color:#9A3D20;}
+  .cal .cell.today{outline:2px solid var(--ink); outline-offset:-2px; color:var(--ink); font-weight:700;}
+  .cal .cell.empty{background:transparent;}
+  .legend{display:flex; gap:12px; padding:6px 22px 0; font-size:9.5px; color:var(--faint);}
+  .legend i{display:inline-block; width:8px; height:8px; margin-right:4px; vertical-align:0;}
+  .rblock{padding:12px 22px 0;}
+  .rblock h4{margin:0 0 5px; display:flex; justify-content:space-between; font-size:10px; color:var(--faint); letter-spacing:.08em; font-weight:500;}
+  .strrow{display:grid; grid-template-columns:78px 1fr 86px; gap:8px; align-items:center; padding:5px 0; border-bottom:1px solid var(--line); font-size:12px;}
+  .strrow .bar{height:5px; background:var(--bg2); position:relative;}
+  .strrow .bar i{position:absolute; left:0; top:0; bottom:0; background:var(--green);}
+  .strrow .bar i.bad{background:var(--coral);}
+  .strrow .v{font-family:var(--mono); font-size:10px; color:var(--ink2); text-align:right;}
+  .rline2{display:flex; justify-content:space-between; font-size:11.5px; color:var(--ink2); padding:5px 0; border-bottom:1px dotted var(--line);}
+  .rline2 b{font-family:var(--mono); color:var(--ink); font-weight:600;}
+  .spark{padding:8px 22px 0; display:flex; align-items:flex-end; gap:12px;}
+  .spark .nw{font-family:var(--mono); font-size:16px; font-weight:600;}
+  .spark .nw small{display:block; font-family:var(--sans); font-size:9.5px; color:var(--faint); font-weight:400; margin-top:2px;}
+  .spark svg{flex:1; height:44px; overflow:visible;}
+
+  /* C7 settings */
+  .sethead{padding:4px 22px 12px;}
+  .sethead h2{margin:0; font-size:28px; font-weight:700; letter-spacing:-.01em;}
+  .sethead p{margin:4px 0 0; font-size:11.5px; color:var(--ink2);}
+  .offlinenote{
+    margin:0 22px 6px; padding:7px 0 7px 10px; border-left:2px solid var(--coral); background:var(--bg2);
+    font-size:10.5px; color:var(--ink2); line-height:1.5;
+  }
+  .sgroup{padding:11px 22px 2px; font-size:10px; color:var(--faint); letter-spacing:.12em;}
+  .srow{display:flex; justify-content:space-between; align-items:center; padding:11px 22px; border-bottom:1px solid var(--line); font-size:13px;}
+  .srow .k small{display:block; font-size:10px; color:var(--faint); margin-top:2px;}
+  .srow .v{font-family:var(--mono); font-size:11px; color:var(--ink2); text-align:right;}
+  .srow .v.on{color:var(--green);}
+  .srow .v.off{color:var(--faint);}
+  .srow .v.warn{color:var(--coral);}
+
+  /* C8 empty */
+  .ehead{padding:6px 22px 0;}
+  .ehead .d{font-size:11px; color:var(--ink2); letter-spacing:.06em;}
+  .ehead .m{font-size:26px; font-weight:700; margin-top:4px; letter-spacing:-.01em;}
+  .ebody{padding:78px 22px 0; text-align:left;}
+  .ebody h2{margin:0; font-size:32px; font-weight:700; line-height:1.25; letter-spacing:-.02em;}
+  .ebody p{margin:12px 0 0; font-size:12.5px; line-height:1.8; color:var(--ink2); max-width:290px;}
+  .edraw{padding:54px 22px 0;}
+  .edraw svg{width:100%; height:96px; display:block;}
+  .enext{margin:24px 22px 0; padding:11px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:11.5px; color:var(--ink2); display:flex; justify-content:space-between;}
+  .enext b{font-family:var(--mono); color:var(--ink); font-weight:600;}
+  .eacts{margin:26px 22px 0; display:flex; flex-direction:column; gap:16px;}
+  .eacts .a{font-size:14px; font-weight:600; color:var(--ink); display:flex; justify-content:space-between; border-bottom:1px solid var(--ink); padding-bottom:7px;}
+  .eacts .a span{font-family:var(--mono); font-size:10px; font-weight:400; color:var(--faint); padding-top:3px;}
+  .efoot{position:absolute; left:22px; right:22px; bottom:26px; font-size:11px; color:var(--faint); display:flex; justify-content:space-between;}
+  .efoot span{border-bottom:1px solid var(--line2);}
+</style>
+</head>
+<body>
+
+<!-- ============ C1 主界面 今天 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">盘中 · 已同步</span></div>
+  <div class="head">
+    <div class="kicker">今天</div>
+    <div class="big">12月21日<small>周一 · 第 51 周</small></div>
+  </div>
+  <div class="daymeta">
+    <span>持仓 <b>5</b> 只 · 关注到位 <b>2</b> 个 · 待复盘 <b>2</b> 笔</span>
+    <span>冬至</span>
+  </div>
+  <div class="scroll">
+    <div class="slot">
+      <div class="slot-h"><span class="t">09:30</span><span class="n">开盘前</span><span class="c">1 项</span></div>
+      <div class="task">
+        <div class="mark"></div>
+        <div class="main">
+          <div class="t1"><span class="code">600519</span>贵州茅台 · 回踩 <b class="num">1480–1495</b> 买入</div>
+          <div class="t2">趋势回踩 · 止损 <b>1452.00</b> · 服务端仓位 <b>100 股</b> · A股 T+1</div>
+        </div>
+        <div class="end wait">等信号</div>
+      </div>
+    </div>
+    <div class="slot now">
+      <div class="slot-h"><span class="t">现在</span><span class="n">盘中</span><span class="c">2 项到位</span></div>
+      <div class="task">
+        <div class="mark now">!</div>
+        <div class="main">
+          <div class="t1"><span class="code">002594</span>比亚迪 · 已进入观察区间</div>
+          <div class="t2">现价 <b>271.40</b> · 区间 <b>268–275</b> · 到上沿 <b>1.3%</b> · 关注度 ★★★</div>
+        </div>
+        <div class="end go">看执行单 →</div>
+      </div>
+      <div class="task">
+        <div class="mark now">!</div>
+        <div class="main">
+          <div class="t1"><span class="code">588000</span>科创50ETF · 已进入观察区间</div>
+          <div class="t2">现价 <b>1.032</b> · 区间 <b>1.020–1.045</b> · T+0 · 关注度 ★★★</div>
+        </div>
+        <div class="end go">看执行单 →</div>
+      </div>
+    </div>
+    <div class="slot">
+      <div class="slot-h"><span class="t">15:00</span><span class="n">盘后</span><span class="c">2 项</span></div>
+      <div class="task">
+        <div class="mark"></div>
+        <div class="main">
+          <div class="t1"><span class="code">002415</span>海康威视 · 写复盘</div>
+          <div class="t2">昨日平仓 · 盈利 <b class="dn">+1,650</b> · 系统 R <b>+1.8</b> · 持有 4 天</div>
+        </div>
+        <div class="end">去复盘</div>
+      </div>
+      <div class="task">
+        <div class="mark"></div>
+        <div class="main">
+          <div class="t1"><span class="code">601318</span>中国平安 · 写复盘</div>
+          <div class="t2">昨日平仓 · 亏损 <b class="up">-800</b> · 系统 R <b>-1.0</b> · 持有 2 天</div>
+        </div>
+        <div class="end">去复盘</div>
+      </div>
+    </div>
+    <div class="guard">
+      持仓守护：<b>300750</b> 189.25，距止损 178.00 还有 <b>5.9%</b>；<b>600519</b> 1512.80，未到买点；其余 3 只无动作。
+    </div>
+  </div>
+  <div class="cta">
+    <div class="mainbtn">＋ 记一笔</div>
+    <div class="subbtn">写计划 / 加关注</div>
+  </div>
+  <div class="tagline">C1 · 主界面 今天</div>
+</div>
+
+<!-- ============ C2 核心 本周任务流 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">本周</span></div>
+  <div class="head" style="padding-bottom:4px;">
+    <div class="kicker">待办</div>
+    <div class="big" style="font-size:32px;">本周<small>12月21日 – 27日</small></div>
+  </div>
+  <div class="week">
+    <div class="d today has"><div class="w">一</div><div class="n">21</div><div class="dot"></div></div>
+    <div class="d has"><div class="w">二</div><div class="n">22</div><div class="dot"></div></div>
+    <div class="d has"><div class="w">三</div><div class="n">23</div><div class="dot"></div></div>
+    <div class="d done"><div class="w">四</div><div class="n">24</div><div class="dot"></div></div>
+    <div class="d"><div class="w">五</div><div class="n">25</div><div class="dot"></div></div>
+    <div class="d"><div class="w">六</div><div class="n">26</div><div class="dot"></div></div>
+    <div class="d"><div class="w">日</div><div class="n">27</div><div class="dot"></div></div>
+  </div>
+  <div class="listhead">
+    <span><b>今天 · 12月21日</b>　5 项</span>
+    <span class="filter">待办 / 历史</span>
+  </div>
+  <div class="scroll">
+    <div class="group">
+      <div class="ghead"><b>盘中 · 现在</b><span>2</span></div>
+      <div class="trow">
+        <div class="box"></div>
+        <div class="txt">
+          <div class="a"><span class="code">002594</span>比亚迪 · 到区间后决定是否买</div>
+          <div class="b">271.40 ∈ 268–275 · 止损 <span class="num">258.00</span> · 服务端仓位 <span class="num">300 股</span> · T+1</div>
+        </div>
+        <div class="tag">执行</div>
+      </div>
+      <div class="trow">
+        <div class="box"></div>
+        <div class="txt">
+          <div class="a"><span class="code">588000</span>科创50ETF · 到区间后决定是否买</div>
+          <div class="b">1.032 ∈ 1.020–1.045 · T+0 · 关注度 ★★★</div>
+        </div>
+        <div class="tag">执行</div>
+      </div>
+      <div class="ghead"><b>盘前 · 等信号</b><span>1</span></div>
+      <div class="trow">
+        <div class="box"></div>
+        <div class="txt">
+          <div class="a"><span class="code">600519</span>贵州茅台 · 回踩 1480–1495 买入</div>
+          <div class="b">现价 1512.80，距上限 1.2% · 止损 1452 · 100 股</div>
+        </div>
+        <div class="tag mut">等信号</div>
+      </div>
+      <div class="ghead"><b>盘后 · 待复盘</b><span>2</span></div>
+      <div class="trow">
+        <div class="box"></div>
+        <div class="txt">
+          <div class="a"><span class="code">002415</span>海康威视 · 写复盘</div>
+          <div class="b">盈利 +1,650 · +1.8R · 波段低吸</div>
+        </div>
+        <div class="tag">复盘</div>
+      </div>
+      <div class="trow">
+        <div class="box"></div>
+        <div class="txt">
+          <div class="a"><span class="code">601318</span>中国平安 · 写复盘</div>
+          <div class="b">亏损 -800 · -1.0R · 趋势回踩</div>
+        </div>
+        <div class="tag">复盘</div>
+      </div>
+      <div class="ghead"><b>已完成 · 今天</b><span>2</span></div>
+      <div class="trow finished">
+        <div class="box on"></div>
+        <div class="txt">
+          <div class="a"><span class="code">002415</span>海康威视 · 卖出 500 股 @ 32.85</div>
+          <div class="b">09:37 记录 · 手续费 5.10</div>
+        </div>
+      </div>
+      <div class="ghead"><b>明天 · 12月22日</b><span>2</span></div>
+      <div class="trow">
+        <div class="box"></div>
+        <div class="txt">
+          <div class="a"><span class="code">113052</span>兴业转债 · 继续观察，区间 117.5–119.5</div>
+          <div class="b">现价 121.35 高于区间 · T+0 · 关注度 ★★</div>
+        </div>
+        <div class="tag mut">关注</div>
+      </div>
+    </div>
+  </div>
+  <div class="cta">
+    <div class="mainbtn">＋ 添加任务</div>
+    <div class="subbtn">左滑改期</div>
+  </div>
+  <div class="tagline">C2 · 核心 本周任务流</div>
+</div>
+
+<!-- ============ C3 详情 执行单 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">盘中 · 执行单</span></div>
+  <div class="crumb">今天 › 盘中 › 002594 比亚迪</div>
+  <div class="itemhead">
+    <div class="code">002594 · A股 · T+1</div>
+    <h2>比亚迪 <span class="px">271.40</span></h2>
+    <div class="sub">已进入观察区间 <b>268–275</b>　关注度 ★★★　策略 波段低吸　关注 12 天</div>
+  </div>
+  <div class="scroll">
+    <div class="band">
+      <div><div class="k">买入区间</div><div class="v">268–275<small>当前 271.40</small></div></div>
+      <div><div class="k">止损</div><div class="v">258.00<small>单股风险 13.40</small></div></div>
+      <div><div class="k">服务端仓位</div><div class="v">300 股<small>名义 81,420 · 16.3%</small></div></div>
+    </div>
+    <div class="csec">
+      <h4>执行前，确认三件事</h4>
+      <div class="check"><span class="m">✓</span><div>趋势还在吗<small>周线向上，日线缩量回踩 20 日线，未破</small></div></div>
+      <div class="check"><span class="m">✓</span><div>愿意在 258.00 认错吗<small>单笔风险 4,020 / 本金 500,000 = 0.8%，低于 1.0% 上限</small></div></div>
+      <div class="check"><span class="m">✓</span><div>清单 5/5 通过吗<small>策略模板「波段低吸」· 立项快照 12-09 21:30</small></div></div>
+    </div>
+    <div class="csec">
+      <h4>情绪</h4>
+      <div class="moods">
+        <span class="on">平静</span><span>急躁</span><span>FOMO</span><span>焦虑</span><span>亢奋</span><span>报复性</span><span>疲惫</span>
+      </div>
+    </div>
+    <div class="csec">
+      <h4>为什么是现在</h4>
+      <p class="thesis">“6 月平台 258–262 反复夯实，8 月放量突破后首次缩量回踩。新能源车销量回暖，估值回到中枢下沿。268–275 是平台顶转支撑，止损 258 在平台下沿。”</p>
+    </div>
+    <div class="csec" style="padding-bottom:8px;">
+      <h4>观察日志</h4>
+      <div class="logline"><span class="d">12-19</span><span>缩量回踩 20 日线，量能萎缩至前日六成</span><span class="p">271.40</span></div>
+      <div class="logline"><span class="d">12-18</span><span>盘中触及区间上沿 275，等尾盘确认</span><span class="p">269.80</span></div>
+      <div class="logline" style="border-bottom:0;"><span class="d">12-16</span><span>首次记录：跌到 266 附近获支撑</span><span class="p">266.20</span></div>
+    </div>
+  </div>
+  <div class="cactions">
+    <div class="prim">记买入 · 300 股 @ 271.40</div>
+    <div class="sec">继续观察 · 不买</div>
+  </div>
+  <div class="tagline">C3 · 详情 执行单</div>
+</div>
+
+<!-- ============ C4 记录动作 记一笔 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">今天 · 09:42</span></div>
+  <div class="enterhead">
+    <h2>刚做成了一笔？</h2>
+    <p>记下来，它就属于今天。</p>
+  </div>
+  <div class="eraseg"><span>买入</span><span class="on">卖出</span></div>
+  <div class="ef">
+    <div class="erow"><span class="k">标的</span><span class="v">300750 <small>宁德时代</small></span><span class="u">A股 T+1</span></div>
+    <div class="erow"><span class="k">数量</span><span class="v num">200 <small>股</small></span><span class="u">可卖 200</span></div>
+    <div class="erow"><span class="k">价格</span><span class="v num">189.25 <small>CNY</small></span><span class="u">现价 189.25</span></div>
+    <div class="erow"><span class="k">手续费</span><span class="v num">5.00 <small>CNY</small></span><span class="u">自动带出</span></div>
+    <div class="erow"><span class="k">时间</span><span class="v cn">今天 09:42</span><span class="u">现在</span></div>
+    <div class="erow"><span class="k">关联</span><span class="v cn">趋势突破 · #P-0418</span><span class="u">自动</span></div>
+    <div class="erow" style="border-bottom:0;"><span class="k">备注</span><span class="v cn" style="font-weight:400;color:var(--ink2);">回踩 5 日线后按计划执行</span></div>
+  </div>
+  <div class="devq">
+    <span>这笔偏离计划了吗？</span>
+    <span class="opts"><span class="on">没有</span><span>有偏离</span></span>
+  </div>
+  <div class="pad">
+    <span>1</span><span>2</span><span>3</span>
+    <span>4</span><span>5</span><span>6</span>
+    <span>7</span><span>8</span><span class="hit">9</span>
+    <span class="act">数量 ↑</span><span>0</span><span class="act">⌫</span>
+  </div>
+  <div class="savebar"><div class="go">保存 · 计入今天</div></div>
+  <div class="tagline">C4 · 记录动作 记一笔</div>
+</div>
+
+<!-- ============ C5 复盘 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">盘后 · 复盘</span></div>
+  <div class="steps">
+    <div class="s"><b>1</b>结果</div><div class="line"></div>
+    <div class="s on"><b>2</b>执行</div><div class="line"></div>
+    <div class="s"><b>3</b>教训</div>
+  </div>
+  <div class="rvtop">
+    <div class="who"><b>002415</b> 海康威视 · 波段低吸 · 持有 4 天 · 2 笔成交</div>
+    <div class="pl">+1,650.00 <small>系统 R +1.80 · 成本 31.20 → 卖出 32.85</small></div>
+  </div>
+  <div class="scroll">
+    <div class="rvsec">
+      <h4>这笔交易的结果</h4>
+      <div class="choice3"><span class="on">盈利</span><span>亏损</span><span>打平</span></div>
+    </div>
+    <div class="rvsec">
+      <h4>你按计划做了吗？</h4>
+      <div class="choice2"><span class="on">是 · 按计划</span><span>否 · 有偏离</span></div>
+    </div>
+    <div class="rvsec">
+      <h4>计划 vs 实际</h4>
+      <div class="rline2" style="padding:3px 0;"><span>入场 30.80–31.40</span><b>31.20</b></div>
+      <div class="rline2" style="padding:3px 0;"><span>止损 30.30</span><b>未移动</b></div>
+      <div class="rline2" style="padding:3px 0;border-bottom:0;"><span>目标 33.50</span><b>32.85 先止盈</b></div>
+    </div>
+    <div class="rvsec">
+      <h4>偏差标签（没有就留空）</h4>
+      <div class="chips">
+        <span>提前进场</span><span class="no">追高</span><span>挪止损</span><span>情绪加仓</span>
+        <span>该走没走</span><span>仓位超标</span><span>计划外交易</span><span>没设止损</span>
+        <span>频繁交易</span><span>其它</span>
+      </div>
+    </div>
+    <div class="rvsec">
+      <h4>执行过程</h4>
+      <div class="rline cursor"><span class="lab">发生了什么</span>12-16 31.20 首笔买入；12-19 放量冲高 32.90 分两笔卖出，没贪最后一段。</div>
+    </div>
+    <div class="rvsec">
+      <h4>当时情绪</h4>
+      <div class="rline"><span class="lab">写下感受</span>平静，买入前有点犹豫，但清单核过 5 项后照做；卖出时没有 FOMO。</div>
+    </div>
+    <div class="rvsec">
+      <h4>写给下一次的一句话</h4>
+      <div class="rline"><span class="lab">教训</span>放量长阳不追，只在回踩确认后加仓；这次没加仓是对的。</div>
+    </div>
+  </div>
+  <div class="rvsave"><div class="go">完成复盘 · 封存这笔</div></div>
+  <div class="tagline">C5 · 复盘</div>
+</div>
+
+<!-- ============ C6 统计 节奏 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">统计 · 节奏</span></div>
+  <div class="rhhead">
+    <div class="kicker" style="font-size:11px;letter-spacing:.18em;color:var(--ink2);">这个月 · 12月</div>
+    <div class="sentence" style="margin-top:6px;">你遵守了 <strong>12</strong> 次计划，<br>仅有 <em>4</em> 次偏离。</div>
+    <div class="streak">连续 <b>5</b> 笔按计划执行 · 已复盘 <b>27</b> 笔 · 胜率 <b>55.6%</b> · 平均 <b>+0.62R</b></div>
+  </div>
+  <div class="scroll">
+    <div class="cal">
+      <div class="wd"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="grid">
+        <div class="cell empty"></div>
+        <div class="cell g">1</div><div class="cell g">2</div><div class="cell r">3</div><div class="cell g">4</div><div class="cell g">5</div><div class="cell empty"></div>
+        <div class="cell g">8</div><div class="cell g">9</div><div class="cell g">10</div><div class="cell r">11</div><div class="cell g">12</div><div class="cell empty"></div><div class="cell empty"></div>
+        <div class="cell g">15</div><div class="cell r">16</div><div class="cell g">17</div><div class="cell g">18</div><div class="cell g">19</div><div class="cell g">20</div><div class="cell today">21</div>
+        <div class="cell">22</div><div class="cell">23</div><div class="cell">24</div><div class="cell">25</div><div class="cell">26</div><div class="cell">27</div><div class="cell">28</div>
+        <div class="cell">29</div><div class="cell">30</div><div class="cell">31</div><div class="cell empty"></div><div class="cell empty"></div><div class="cell empty"></div><div class="cell empty"></div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#C9DFC8;"></i>遵守计划</span>
+      <span><i style="background:#F2C9B8;"></i>偏离</span>
+      <span><i style="background:var(--bg2);"></i>无交易</span>
+      <span><i style="outline:2px solid var(--ink); outline-offset:-2px;"></i>今天</span>
+    </div>
+    <div class="rblock">
+      <h4><span>手感 · 按策略</span><span>胜率 · 平均R</span></h4>
+      <div class="strrow"><span>趋势回踩</span><span class="bar"><i style="width:60%"></i></span><span class="v">60% · +0.85R</span></div>
+      <div class="strrow"><span>波段低吸</span><span class="bar"><i style="width:44%"></i></span><span class="v">44% · +0.18R</span></div>
+      <div class="strrow"><span>突破追势</span><span class="bar"><i class="bad" style="width:40%"></i></span><span class="v">40% · -0.22R</span></div>
+      <div class="strrow"><span>可转债套利</span><span class="bar"><i style="width:100%"></i></span><span class="v">100% · +0.71R</span></div>
+    </div>
+    <div class="rblock" style="padding-top:8px;">
+      <h4><span>遵守 vs 偏离</span><span>平均R</span></h4>
+      <div class="rline2"><span>遵守计划 · 18 笔 · 67%</span><b class="dn">+0.94R</b></div>
+      <div class="rline2"><span>偏离计划 · 9 笔 · 33%</span><b class="up">-0.31R</b></div>
+      <div class="rline2" style="border-bottom:0;"><span>最常犯：追高 5 次 · 提前进场 4 次 · 该走没走 3 次</span></div>
+    </div>
+    <div class="rblock" style="padding-top:8px;">
+      <h4><span>最近 4 个月</span><span>胜率 · 平均R</span></h4>
+      <div class="rline2"><span>2026-12 · 9 笔</span><b>56% · +0.75R</b></div>
+      <div class="rline2"><span>2026-11 · 8 笔</span><b>50% · +0.40R</b></div>
+      <div class="rline2" style="border-bottom:0;"><span>2026-10 · 6 笔</span><b>67% · +0.90R</b></div>
+    </div>
+    <div class="spark">
+      <div class="nw">512,545<small>账户净值 · 本月 +1.2%</small></div>
+      <svg viewBox="0 0 170 44" preserveAspectRatio="none">
+        <polyline points="0,36 15,33 30,35 45,29 60,31 75,25 90,27 105,21 120,24 135,16 150,18 170,10" fill="none" stroke="#2B7553" stroke-width="1.6"/>
+        <line x1="0" y1="42" x2="170" y2="42" stroke="#DFE5DB" stroke-width="1"/>
+      </svg>
+    </div>
+  </div>
+  <div class="tagline">C6 · 统计 节奏</div>
+</div>
+
+<!-- ============ C7 设置 我的规则 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">我的规则</span></div>
+  <div class="sethead">
+    <h2>我的规则</h2>
+    <p>提醒、风险、数据——以及这个 App 怎么替你记事。</p>
+  </div>
+  <div class="offlinenote">现在显示 <b>12-20 21:18</b> 的本地缓存；记下的内容会在联网后写进服务器。</div>
+  <div class="scroll">
+    <div class="sgroup">执行</div>
+    <div class="srow"><span class="k">账户本金<small>服务端仓位按它计算</small></span><span class="v">500,000 CNY</span></div>
+    <div class="srow"><span class="k">默认单笔风险<small>仓位 = 风险额 ÷ 距止损</small></span><span class="v">1.0%</span></div>
+    <div class="srow"><span class="k">策略模板</span><span class="v">4 个 ›</span></div>
+    <div class="srow"><span class="k">情绪词</span><span class="v">7 个 ›</span></div>
+    <div class="srow"><span class="k">T+0 判定</span><span class="v">服务端自动判断</span></div>
+    <div class="sgroup">提醒</div>
+    <div class="srow"><span class="k">开盘前提醒<small>检查计划与关注区间</small></span><span class="v on">09:25 · 开</span></div>
+    <div class="srow"><span class="k">收盘复盘提醒<small>把没写的复盘列出来</small></span><span class="v on">15:30 · 开</span></div>
+    <div class="srow"><span class="k">到区间提醒</span><span class="v on">开 · 触达 ±0.5%</span></div>
+    <div class="sgroup">数据</div>
+    <div class="srow"><span class="k">离线缓存<small>显示最近一次成功同步</small></span><span class="v on">开 · 30 天</span></div>
+    <div class="srow"><span class="k">上次同步</span><span class="v warn">12-20 21:18</span></div>
+    <div class="srow"><span class="k">行情刷新</span><span class="v">打开 App / 下拉</span></div>
+    <div class="srow"><span class="k">API 密钥</span><span class="v">1 个 ›</span></div>
+    <div class="srow"><span class="k" style="color:var(--coral);">退出登录</span><span class="v">7 天有效</span></div>
+  </div>
+  <div class="tagline">C7 · 设置 我的规则</div>
+</div>
+
+<!-- ============ C8 空态 ============ -->
+<div class="phone">
+  <div class="status"><span>09:42</span><span class="mode">盘中 · 无待办</span></div>
+  <div class="ehead">
+    <div class="d">今天 · 12月21日 周一</div>
+    <div class="m">没有需要你做的事。</div>
+  </div>
+  <div class="ebody">
+    <h2>今天没事可做。</h2>
+    <p>没有到区间的关注，没有待触发的计划，也没有等着复盘的交易。5 只持仓都离止损很远，不需要动。</p>
+    <p style="font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:14px;letter-spacing:.05em;">不操作，也是一种执行。</p>
+  </div>
+  <div class="edraw">
+    <svg viewBox="0 0 346 96" fill="none">
+      <line x1="0" y1="76" x2="346" y2="76" stroke="#C9D3C8" stroke-width="1"/>
+      <line x1="0" y1="88" x2="260" y2="88" stroke="#DFE5DB" stroke-width="1"/>
+      <circle cx="258" cy="54" r="14" fill="none" stroke="#E8B94B" stroke-width="1.5"/>
+      <path d="M258 26 L258 36 M236 38 L243 45 M280 38 L273 45 M228 60 L236 60 M280 60 L288 60" stroke="#E8B94B" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M0 76 C60 76 90 68 130 70 C170 72 200 76 346 76" stroke="#8D9A91" stroke-width="1"/>
+    </svg>
+  </div>
+  <div class="enext"><span>下一次提醒</span><b>明天 09:25 · 开盘前</b></div>
+  <div class="eacts">
+    <div class="a">写一个计划 <span>给明天</span></div>
+    <div class="a">关注一只标的 <span>等便宜价格</span></div>
+  </div>
+  <div class="efoot"><span>翻翻上周的历史</span><span>去设置提醒</span></div>
+  <div class="tagline">C8 · 空态</div>
+</div>
+
+</body>
+</html>

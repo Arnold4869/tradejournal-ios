@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向 A · 流水 — 交易日志设计稿</title>
+<style>
+  :root{
+    --paper:#F4EFE3; --paper2:#EBE4D4; --ink:#202922; --ink2:#5C6459;
+    --faint:#8B8576; --line:#D3C9B4; --line2:#BFB39A;
+    --red:#A83E2C; --green:#2E6B4D; --accent:#B8472A; --blue:#3E5F78;
+    --mono:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;
+    --serif:"Songti SC","STSong","Noto Serif CJK SC","SimSun",Georgia,serif;
+    --sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#CFC6B2; padding:40px; overflow-x:auto;
+    display:flex; flex-direction:row; gap:40px; align-items:flex-start;
+    font-family:var(--sans); color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  .phone{
+    width:390px; height:844px; flex:0 0 390px; position:relative;
+    background:var(--paper); overflow:hidden;
+    font-variant-numeric:tabular-nums;
+    display:flex; flex-direction:column;
+  }
+  .num{font-family:var(--mono); font-variant-numeric:tabular-nums;}
+  .up{color:var(--red);} .dn{color:var(--green);}
+  .topbar{
+    height:44px; flex:0 0 44px; display:flex; align-items:flex-end; justify-content:space-between;
+    padding:0 18px 8px; font-size:11px; color:var(--ink2); letter-spacing:.04em;
+  }
+  .topbar .sys{font-family:var(--mono); font-size:10px; letter-spacing:.08em; color:var(--faint);}
+  .masthead{
+    display:flex; align-items:baseline; justify-content:space-between;
+    padding:4px 18px 10px; border-bottom:1.5px solid var(--ink);
+  }
+  .masthead h1{font-family:var(--serif); font-weight:600; font-size:26px; letter-spacing:.12em; margin:0;}
+  .masthead .date{font-family:var(--mono); font-size:10px; color:var(--ink2); letter-spacing:.04em;}
+  .screen-tag{
+    position:absolute; right:12px; bottom:8px; font-family:var(--mono);
+    font-size:9px; color:var(--faint); letter-spacing:.06em; opacity:.75;
+  }
+  .filters{
+    display:flex; gap:16px; padding:9px 18px 0; font-size:12px; color:var(--ink2);
+    border-bottom:1px solid var(--line);
+  }
+  .filters span{padding-bottom:8px;}
+  .filters .on{color:var(--ink); border-bottom:2px solid var(--accent); font-weight:600;}
+  .filters .flag{margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--faint);}
+  .scroll{flex:1 1 auto; overflow:hidden; position:relative;}
+
+  /* A1 holdings cursor */
+  .cursor{
+    margin:14px 18px 0; border-top:2px solid var(--accent); border-bottom:1px solid var(--line2);
+    padding:8px 0 6px; position:relative;
+  }
+  .cursor-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px;}
+  .cursor-head b{font-family:var(--serif); font-size:13px; letter-spacing:.14em; font-weight:600;}
+  .cursor-head span{font-family:var(--mono); font-size:10px; color:var(--ink2);}
+  .hrow{
+    display:grid; grid-template-columns:1.25fr 1.15fr .72fr .8fr .66fr;
+    gap:6px; align-items:baseline; padding:3px 0; font-size:11px;
+  }
+  .hrow.head{font-size:9px; color:var(--faint); letter-spacing:.08em; padding-bottom:3px;}
+  .hrow .sym{font-family:var(--mono); font-size:11px;}
+  .hrow .nm{font-size:11px; color:var(--ink2); overflow:hidden; white-space:nowrap;}
+  .hrow .r{text-align:right; font-family:var(--mono);}
+  .t0{font-family:var(--mono); font-size:9px; color:var(--blue);}
+  .t1{font-family:var(--mono); font-size:9px; color:var(--faint);}
+
+  /* A stream */
+  .daymark{
+    display:flex; align-items:center; gap:10px; padding:12px 18px 6px;
+    font-family:var(--mono); font-size:10px; color:var(--ink2); letter-spacing:.06em;
+  }
+  .daymark:after{content:""; flex:1; height:1px; background:var(--line);}
+  .daymark.today{color:var(--accent);}
+  .stream{padding:0 18px 74px; position:relative;}
+  .stream:before{
+    content:""; position:absolute; left:69px; top:0; bottom:0; width:1px; background:var(--line);
+  }
+  .ev{
+    display:grid; grid-template-columns:44px 16px 1fr; column-gap:0;
+    padding:7px 0 7px 0; position:relative;
+  }
+  .ev .tm{font-family:var(--mono); font-size:10px; color:var(--faint); padding-top:2px;}
+  .ev .dot{
+    width:7px; height:7px; margin:4px 0 0 5px; background:var(--paper);
+    border:1.5px solid var(--ink); border-radius:50%; position:relative; z-index:1;
+  }
+  .ev.fill .dot{background:var(--accent); border-color:var(--accent);}
+  .ev.plan .dot{background:var(--ink);}
+  .ev.watch .dot{border-color:var(--blue);}
+  .ev.review .dot{background:var(--green); border-color:var(--green);}
+  .ev .body{padding-left:4px; border-bottom:1px solid var(--line); padding-bottom:7px;}
+  .ev .kind{
+    font-family:var(--mono); font-size:9px; letter-spacing:.12em; color:var(--faint); margin-bottom:2px;
+  }
+  .ev .title{font-size:13px; line-height:1.45;}
+  .ev .title b{font-family:var(--mono); font-weight:600; font-size:12px;}
+  .ev .meta{font-size:11px; color:var(--ink2); margin-top:3px; line-height:1.5;}
+  .ev .amount{font-family:var(--mono); font-size:12px; margin-top:3px;}
+  .ruleband{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:9px 18px; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+    font-family:var(--mono); font-size:10px; color:var(--ink2); background:var(--paper2);
+  }
+  .dock{
+    position:absolute; left:0; right:0; bottom:0; height:58px;
+    border-top:1.5px solid var(--ink); background:var(--paper);
+    display:flex; align-items:center; justify-content:space-between; padding:0 18px;
+  }
+  .dock .write{font-family:var(--serif); font-size:15px; letter-spacing:.08em;}
+  .dock .write i{font-style:normal; color:var(--accent); font-family:var(--sans); margin-right:6px;}
+  .dock .quick{font-family:var(--mono); font-size:10px; color:var(--ink2); letter-spacing:.04em;}
+
+  /* A2 symbol thread */
+  .symhead{padding:14px 18px 10px; border-bottom:1px solid var(--line);}
+  .symhead .line1{display:flex; align-items:baseline; justify-content:space-between;}
+  .symhead .code{font-family:var(--mono); font-size:22px; font-weight:600; letter-spacing:.02em;}
+  .symhead .name{font-family:var(--serif); font-size:16px; margin-left:8px; letter-spacing:.05em;}
+  .symhead .px{font-family:var(--mono); font-size:18px; text-align:right;}
+  .symhead .sub{display:flex; justify-content:space-between; margin-top:4px; font-size:10px; color:var(--ink2);}
+  .symhead .tags{display:flex; gap:10px; font-family:var(--mono); font-size:9px; margin-top:7px; color:var(--ink2);}
+  .symhead .tags .box{border:1px solid var(--line2); padding:1px 5px; letter-spacing:.06em;}
+  .thread{position:relative; padding:12px 18px 20px;}
+  .thread:before{content:""; position:absolute; left:82px; top:0; bottom:0; width:1px; background:var(--line);}
+  .thread .stage{
+    display:grid; grid-template-columns:54px 28px 1fr; margin-bottom:2px;
+  }
+  .stage .st{font-family:var(--mono); font-size:9px; color:var(--faint); padding-top:2px;}
+  .stage .node{position:relative; z-index:1;}
+  .stage .node i{
+    display:block; width:9px; height:9px; background:var(--paper); border:1.5px solid var(--ink);
+    border-radius:50%; margin:2px 0 0 4px;
+  }
+  .stage.holding .node i{background:var(--accent); border-color:var(--accent);}
+  .stage .txt{border-bottom:1px solid var(--line); padding-bottom:9px; margin-bottom:8px;}
+  .stage .txt h3{margin:0 0 3px; font-family:var(--serif); font-size:14px; font-weight:600; letter-spacing:.04em;}
+  .stage .txt p{margin:2px 0 0; font-size:11.5px; line-height:1.55; color:var(--ink2);}
+  .bracket{
+    display:inline-block; border-left:2px solid var(--accent); padding-left:6px;
+    font-family:var(--mono); font-size:9px; color:var(--accent); letter-spacing:.05em;
+    margin-bottom:2px;
+  }
+  .kv{display:grid; grid-template-columns:60px 1fr; gap:2px 8px; font-size:11px; line-height:1.6;}
+  .kv .k{font-family:var(--mono); font-size:9px; color:var(--faint); padding-top:2px; letter-spacing:.06em;}
+  .targets{display:flex; gap:0; margin-top:4px; border:1px solid var(--line2); width:100%;}
+  .targets div{flex:1; padding:4px 6px; border-right:1px solid var(--line); font-family:var(--mono); font-size:10px;}
+  .targets div:last-child{border-right:0;}
+  .targets small{display:block; font-size:8px; color:var(--faint); letter-spacing:.06em;}
+
+  /* A3 detail */
+  .detail-top{padding:12px 18px 8px; display:flex; justify-content:space-between; align-items:baseline; border-bottom:1.5px solid var(--ink);}
+  .detail-top .crumb{font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.08em;}
+  .detail-top .state{font-family:var(--mono); font-size:10px; color:var(--accent); letter-spacing:.06em;}
+  .dhead{padding:12px 18px 10px; border-bottom:1px solid var(--line);}
+  .dhead .t{display:flex; justify-content:space-between; align-items:baseline;}
+  .dhead .t b{font-family:var(--mono); font-size:19px;}
+  .dhead .t span{font-family:var(--serif); font-size:15px; margin-left:6px;}
+  .dhead .quote{display:flex; justify-content:space-between; margin-top:5px; font-size:11px; color:var(--ink2);}
+  .sec{padding:10px 18px; border-bottom:1px solid var(--line);}
+  .sec h4{margin:0 0 5px; font-family:var(--mono); font-size:9px; font-weight:500; letter-spacing:.14em; color:var(--faint);}
+  .sec p{margin:2px 0; font-size:11.5px; line-height:1.55;}
+  .lineitem{display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px dotted var(--line);}
+  .lineitem:last-child{border-bottom:0;}
+  .lineitem .m{font-family:var(--mono); font-size:10.5px;}
+  .sizebox{border-left:2px solid var(--ink); padding-left:8px; margin-top:4px;}
+  .sizebox .big{font-family:var(--mono); font-size:14px; font-weight:600;}
+  .sizebox .sm{font-size:10px; color:var(--ink2); line-height:1.5; margin-top:2px;}
+
+  /* A4 compose */
+  .compose-head{padding:14px 18px 8px; border-bottom:1.5px solid var(--ink);}
+  .compose-head .k{font-family:var(--mono); font-size:9px; letter-spacing:.12em; color:var(--faint);}
+  .compose-head h2{margin:3px 0 0; font-family:var(--serif); font-size:22px; letter-spacing:.08em; font-weight:600;}
+  .form{padding:6px 18px 0;}
+  .frow{display:flex; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line);}
+  .frow label{width:66px; flex:0 0 66px; font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.08em;}
+  .frow .val{flex:1; font-size:15px; font-family:var(--mono);}
+  .frow .val.cn{font-family:var(--sans); font-size:14px;}
+  .frow .unit{font-size:10px; color:var(--faint); font-family:var(--mono);}
+  .seg{display:inline-flex; gap:18px; font-family:var(--serif); font-size:16px;}
+  .seg span{color:var(--faint); padding-bottom:2px;}
+  .seg .on{color:var(--accent); border-bottom:2px solid var(--accent); font-weight:600;}
+  .hint{
+    margin:10px 18px 0; padding:8px 0; border-top:1px solid var(--line2); border-bottom:1px solid var(--line2);
+    font-size:11px; color:var(--ink2); line-height:1.6;
+  }
+  .hint b{font-family:var(--mono); font-size:10px; color:var(--ink); font-weight:600;}
+  .ruledpad{flex:1; margin:12px 18px 84px; background:repeating-linear-gradient(to bottom, transparent 0, transparent 31px, #DED5C2 31px, #DED5C2 32px); min-height:80px;}
+  .quote-line{margin:10px 18px 0; padding-left:9px; border-left:2px solid var(--line2); font-family:var(--serif); font-size:12px; line-height:1.65; color:var(--ink2);}
+  .primary{
+    position:absolute; left:18px; right:18px; bottom:22px; height:48px;
+    background:var(--ink); color:var(--paper); display:flex; align-items:center; justify-content:center;
+    font-family:var(--serif); font-size:16px; letter-spacing:.14em;
+  }
+
+  /* A5 review */
+  .review-head{padding:12px 18px 9px; border-bottom:1.5px solid var(--ink);}
+  .review-head .k{font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.1em;}
+  .review-head h2{margin:3px 0 2px; font-family:var(--serif); font-size:20px; letter-spacing:.06em;}
+  .review-head .res{display:flex; gap:16px; align-items:baseline; margin-top:4px; font-family:var(--mono); font-size:12px;}
+  .review-head .res .big{font-size:16px; color:var(--red); font-weight:600;}
+  .rsec{padding:9px 18px; border-bottom:1px solid var(--line);}
+  .rsec h4{margin:0 0 5px; font-family:var(--mono); font-size:9px; letter-spacing:.12em; color:var(--faint); font-weight:500;}
+  .tags{display:flex; flex-wrap:wrap; gap:5px 10px;}
+  .tag{font-size:11px; padding:1px 0; border-bottom:1px solid transparent; color:var(--faint);}
+  .tag.on{color:var(--accent); border-bottom-color:var(--accent); font-weight:600;}
+  .tag.off{text-decoration:line-through; color:var(--faint);}
+  .yn{display:inline-flex; gap:14px; font-family:var(--mono); font-size:12px;}
+  .yn .on{color:var(--accent); border-bottom:1.5px solid var(--accent);}
+  .yn .off{color:var(--faint);}
+  .note{font-size:12px; line-height:1.65; margin:2px 0 0;}
+  .note.lesson{font-family:var(--serif); font-size:13.5px; border-left:2px solid var(--accent); padding-left:8px;}
+
+  /* A6 stats */
+  .stat-head{padding:12px 18px 8px; border-bottom:1.5px solid var(--ink);}
+  .stat-head h2{margin:0; font-family:var(--serif); font-size:21px; letter-spacing:.1em;}
+  .stat-head .sum{font-size:11px; color:var(--ink2); margin-top:4px; line-height:1.6;}
+  .stat-head .sum b{font-family:var(--mono); color:var(--ink);}
+  .sblock{padding:9px 18px; border-bottom:1px solid var(--line);}
+  .sblock h4{margin:0 0 5px; display:flex; justify-content:space-between; font-family:var(--mono); font-size:9px; letter-spacing:.1em; color:var(--faint); font-weight:500;}
+  .srow{display:grid; grid-template-columns:74px 1fr 70px; gap:8px; align-items:center; padding:4px 0; font-size:11px;}
+  .srow .nm{white-space:nowrap; overflow:hidden;}
+  .srow .bar{height:4px; background:var(--paper2); position:relative;}
+  .srow .bar i{position:absolute; left:0; top:0; bottom:0; background:var(--green);}
+  .srow .bar i.neg{background:var(--red);}
+  .srow .v{font-family:var(--mono); font-size:10px; text-align:right; color:var(--ink2);}
+  .compare{font-size:11px; line-height:1.7;}
+  .compare div{display:flex; justify-content:space-between; border-bottom:1px dotted var(--line); padding:2px 0;}
+  .compare b{font-family:var(--mono); font-weight:600;}
+  .tagfreq{display:flex; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--ink2);}
+  .tagfreq b{font-family:var(--mono); color:var(--ink);}
+
+  /* A7 settings */
+  .setrow{
+    display:flex; justify-content:space-between; align-items:baseline;
+    padding:11px 18px; border-bottom:1px solid var(--line); font-size:13px;
+  }
+  .setrow .r{font-family:var(--mono); font-size:10.5px; color:var(--ink2);}
+  .setrow .r.accent{color:var(--accent);}
+  .setsection{padding:13px 18px 5px; font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.12em;}
+  .offline{
+    margin:12px 18px 0; padding:7px 0 7px 9px; border-left:2px solid var(--accent);
+    background:var(--paper2); font-size:11px; color:var(--ink2); line-height:1.5;
+  }
+  .offline b{font-family:var(--mono); font-size:10px; color:var(--ink);}
+
+  /* A8 empty */
+  .empty{padding:28px 18px 0; position:relative; flex:1;}
+  .empty .date{font-family:var(--mono); font-size:10px; color:var(--faint); letter-spacing:.1em;}
+  .empty h2{font-family:var(--serif); font-size:27px; font-weight:600; letter-spacing:.08em; margin:8px 0 10px;}
+  .empty p{font-size:12px; line-height:1.8; color:var(--ink2); margin:0 0 26px; max-width:270px;}
+  .ruled{margin:0 18px; flex:1; min-height:200px; background:repeating-linear-gradient(to bottom, transparent 0, transparent 31px, #DED5C2 31px, #DED5C2 32px);}
+  .emptylinks{position:absolute; left:18px; right:18px; bottom:24px; display:flex; gap:22px; font-family:var(--serif); font-size:13px;}
+  .emptylinks .a{color:var(--accent); border-bottom:1px solid var(--accent);}
+  .emptylinks .b{color:var(--ink2); border-bottom:1px solid var(--line2);}
+</style>
+</head>
+<body>
+
+<!-- ============ A1 主界面 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">离线 · 流水模式</span></div>
+  <div class="masthead">
+    <h1>流水</h1>
+    <div class="date">2026.12.21 · 周一</div>
+  </div>
+  <div class="filters">
+    <span class="on">全部</span><span>成交</span><span>计划</span><span>复盘</span><span>关注</span>
+    <span class="flag">流水 41</span>
+  </div>
+  <div class="scroll">
+    <div class="cursor">
+      <div class="cursor-head"><b>此刻 · 未平 5 笔</b><span>市值 321,545 · 浮盈 +6,125</span></div>
+      <div class="hrow head"><span>标的</span><span>名称</span><span class="r">现价</span><span class="r">数量</span><span class="r">浮盈</span></div>
+      <div class="hrow"><span class="sym">600519</span><span class="nm">贵州茅台</span><span class="r">1512.80</span><span class="r">100</span><span class="r up">+2,660</span></div>
+      <div class="hrow"><span class="sym">510300</span><span class="nm">沪深300ETF</span><span class="r">3.915</span><span class="r">20000</span><span class="r up">+1,460</span></div>
+      <div class="hrow"><span class="sym">113052</span><span class="nm">兴业转债</span><span class="r">121.35</span><span class="r">100</span><span class="r up">+295</span></div>
+      <div class="hrow"><span class="sym">300750</span><span class="nm">宁德时代</span><span class="r">189.25</span><span class="r">200</span><span class="r up">+930</span></div>
+      <div class="hrow"><span class="sym">00700</span><span class="nm">腾讯控股</span><span class="r">419.80</span><span class="r">100</span><span class="r up">+780</span></div>
+    </div>
+    <div class="daymark today">12月21日 · 今天</div>
+    <div class="stream">
+      <div class="ev watch">
+        <div class="tm">11:05</div><div class="dot"></div>
+        <div class="body">
+          <div class="kind">关注 · 打点</div>
+          <div class="title"><b>002594</b> 比亚迪 · 271.40</div>
+          <div class="meta">触及区间上沿 275 下方，量能不足；等尾盘确认。</div>
+          <div class="amount t1">区间 268.00–275.00 · T+1 · 关注度 ★★★</div>
+        </div>
+      </div>
+      <div class="ev plan">
+        <div class="tm">09:30</div><div class="dot"></div>
+        <div class="body">
+          <div class="kind">计划 · 等信号</div>
+          <div class="title"><b>600519</b> 贵州茅台 · 趋势回踩</div>
+          <div class="meta">现价 1512.80，距买点上限 1495 还差 1.2%。止损 1452.00，服务器算好 100 股。</div>
+          <div class="amount t1">本金 500,000 · 风险 1.0% · T+1</div>
+        </div>
+      </div>
+    </div>
+    <div class="daymark">12月20日 · 周日</div>
+    <div class="stream" style="padding-bottom:0;">
+      <div class="ev plan">
+        <div class="tm">21:40</div><div class="dot"></div>
+        <div class="body">
+          <div class="kind">立项 · 快照已存</div>
+          <div class="title"><b>600519</b> 贵州茅台 · 做多</div>
+          <div class="meta">回踩 1480–1495 分批建仓，跌破 1452 证伪。原文快照 618 字。</div>
+          <div class="amount" style="color:var(--ink2);">目标 1560 / 1620 / 1680 · 情绪 平静</div>
+        </div>
+      </div>
+      <div class="ev review">
+        <div class="tm">18:10</div><div class="dot"></div>
+        <div class="body">
+          <div class="kind">复盘 · 已封存</div>
+          <div class="title"><b>002415</b> 海康威视 · 盈利 +1,650</div>
+          <div class="meta">系统 R +1.8 · 遵守计划 · 教训：放量长阳不追。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="write"><i>＋</i>落一笔</div>
+    <div class="quick">记成交 / 写复盘 / 建计划</div>
+  </div>
+  <div class="screen-tag">A1 · 主界面 此刻</div>
+</div>
+
+<!-- ============ A2 核心流 · 单标的线程 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 流水</span></div>
+  <div class="masthead">
+    <h1>流水</h1>
+    <div class="date">按标的 · 600519</div>
+  </div>
+  <div class="filters">
+    <span>全部</span><span>成交</span><span class="on">标的</span><span>计划</span><span>关注</span>
+    <span class="flag">› 切换标的</span>
+  </div>
+  <div class="scroll">
+    <div class="symhead">
+      <div class="line1">
+        <div><span class="code">600519</span><span class="name">贵州茅台</span></div>
+        <div class="px up">1512.80</div>
+      </div>
+      <div class="sub"><span>日线 · 趋势回踩</span><span class="num up">+0.54% · +8.20</span></div>
+      <div class="tags">
+        <span class="box">A股 T+1</span><span>不支持当日卖出</span>
+        <span style="margin-left:auto;">本金 500,000 · 风险 1.0%</span>
+      </div>
+    </div>
+    <div class="thread">
+      <div class="stage holding">
+        <div class="st">12-21<br>09:42</div><div class="node"><i></i></div>
+        <div class="txt">
+          <div class="bracket">持仓中 · 计划 #P-0412</div>
+          <h3>等信号 · 回踩 1480–1495</h3>
+          <div class="kv">
+            <span class="k">SIZE</span><span class="num">100 股 · 名义 148,800 · 占账户 29.0%（服务端计算）</span>
+            <span class="k">STOP</span><span class="num">1452.00 · 单股风险 36.00 · 风险额 3,600</span>
+            <span class="k">TARGET</span><span>分三批卖出，见下方目标带</span>
+          </div>
+          <div class="targets">
+            <div><small>T1 · 40%</small>1560.00</div>
+            <div><small>T2 · 40%</small>1620.00</div>
+            <div><small>T3 · 20%</small>1680.00</div>
+          </div>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="st">12-20<br>21:40</div><div class="node"><i></i></div>
+        <div class="txt">
+          <h3>立项 · 计划已写下</h3>
+          <p>“周线上升趋势未破，日线缩量回踩 20 日线附近。1480–1495 是前高转支撑区，分批接，跌破 1452 无条件走。”</p>
+          <div class="kv" style="margin-top:4px;">
+            <span class="k">证伪</span><span>收盘跌破 1452 或放量跌破 20 日线</span>
+            <span class="k">最坏</span><span>缺口回补至 1420，亏损约 1.4%</span>
+            <span class="k">情绪</span><span>平静 · 心理分 8/10 · 清单 5/5</span>
+          </div>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="st">12-17<br>14:20</div><div class="node"><i></i></div>
+        <div class="txt">
+          <h3>关注来源 · 观察日志 3 条</h3>
+          <p>12-17 1518.00　“高位横盘，不追，等回踩。”<br>12-18 1501.50　“缩量，支撑位上移到 1490。”<br>12-19 1506.20　“继续等，区间不变。”</p>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="st">12-16<br>10:05</div><div class="node"><i></i></div>
+        <div class="txt">
+          <h3>关注 · 建入观察池</h3>
+          <p>策略 趋势回踩 · 关注度 ★★★ · 已转为计划 #P-0412，原始日志保留只读。</p>
+        </div>
+      </div>
+    </div>
+    <div class="ruleband">
+      <span>下一事件：触及 1495 触发提醒</span><span>未成交 0 笔</span>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="write"><i>＋</i>落一笔</div>
+    <div class="quick">给 600519 记成交</div>
+  </div>
+  <div class="screen-tag">A2 · 核心流 标的线程</div>
+</div>
+
+<!-- ============ A3 详情 · 线程展开 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 流水</span></div>
+  <div class="detail-top">
+    <span class="crumb">流水 › 300750 › 计划 #P-0418</span>
+    <span class="state">持仓中</span>
+  </div>
+  <div class="scroll">
+    <div class="dhead">
+      <div class="t"><div><b>300750</b><span>宁德时代</span></div><div class="num up" style="font-size:18px;">189.25</div></div>
+      <div class="quote">
+        <span>成本 184.60 · 200 股 · 市值 37,850</span>
+        <span class="num up">+930 · +2.52%</span>
+      </div>
+      <div class="tags" style="display:flex;gap:10px;font-family:var(--mono);font-size:9px;margin-top:7px;color:var(--ink2);">
+        <span class="box" style="border:1px solid var(--line2);padding:1px 5px;">A股 T+1</span>
+        <span>不支持 T+0 · 当日买入不可卖</span>
+        <span style="margin-left:auto;">趋势突破</span>
+      </div>
+    </div>
+    <div class="sec">
+      <h4>仓位（服务端计算 · 客户端只展示）</h4>
+      <div class="sizebox">
+        <div class="big">200 股 · 名义 36,920</div>
+        <div class="sm">账户 500,000 · 风险 1.0% = 5,000<br>买点 184.60 · 止损 178.00 · 单股风险 6.60<br>计划最大 400 股，实际首批 200 股（50%）</div>
+      </div>
+    </div>
+    <div class="sec">
+      <h4>批次与成交</h4>
+      <div class="lineitem"><span>12-17 10:12　买入 200 @ 184.60</span><span class="m">费 5.00</span></div>
+      <div class="lineitem"><span>12-19 14:05　卖出 0（未触发）</span><span class="m">目标 196.00</span></div>
+      <div class="lineitem"><span>剩余 200 股 · 挂念 T1 196.00 / T2 205.00</span><span class="m">R +0.90</span></div>
+    </div>
+    <div class="sec">
+      <h4>计划原文与快照</h4>
+      <p>“突破 183.5 平台后回踩不破，量能连续 3 日放大。188–185 分批接，止损 178 在平台下沿。”</p>
+      <div class="lineitem"><span>证伪：跌破 178.00 或平台失守</span><span class="m">情绪 平静</span></div>
+      <div class="lineitem"><span>最坏：回踩 172，亏损约 1.6%</span><span class="m">清单 5/5</span></div>
+      <div class="lineitem"><span>立项快照 12-16 21:18 · 已锁定</span><span class="m">心理分 7</span></div>
+    </div>
+    <div class="sec">
+      <h4>目标带</h4>
+      <div class="targets" style="margin-top:0;">
+        <div><small>T1 · 50%</small>196.00</div>
+        <div><small>T2 · 50%</small>205.00</div>
+        <div><small>止损</small>178.00</div>
+      </div>
+    </div>
+    <div class="sec" style="border-bottom:0;">
+      <h4>复盘</h4>
+      <p style="color:var(--ink2);">未平仓，复盘在清仓后解锁。平仓后交易逻辑锁定，只能补充复盘。</p>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="write"><i>＋</i>记一笔卖出</div>
+    <div class="quick">修改计划 / 同步现价</div>
+  </div>
+  <div class="screen-tag">A3 · 详情 线程展开</div>
+</div>
+
+<!-- ============ A4 记录动作 · 落笔 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 落笔</span></div>
+  <div class="compose-head">
+    <div class="k">NEW ENTRY · 写入流水</div>
+    <h2>记一笔成交</h2>
+  </div>
+  <div class="form">
+    <div class="frow">
+      <label>方向</label>
+      <div class="val cn"><span class="seg"><span class="on">买入</span><span>卖出</span></span></div>
+    </div>
+    <div class="frow">
+      <label>标的</label>
+      <div class="val">600519 <span style="font-family:var(--sans);font-size:13px;color:var(--ink2);">贵州茅台</span></div>
+      <span class="unit">A股</span>
+    </div>
+    <div class="frow">
+      <label>时间</label>
+      <div class="val">2026-12-21 09:42</div>
+      <span class="unit">现在</span>
+    </div>
+    <div class="frow">
+      <label>数量</label>
+      <div class="val">100</div>
+      <span class="unit">股</span>
+    </div>
+    <div class="frow">
+      <label>价格</label>
+      <div class="val">1492.00</div>
+      <span class="unit">CNY</span>
+    </div>
+    <div class="frow">
+      <label>手续费</label>
+      <div class="val">5.00</div>
+      <span class="unit">CNY</span>
+    </div>
+    <div class="frow">
+      <label>备注</label>
+      <div class="val cn" style="font-size:13px;">回踩区间内首笔，按计划执行</div>
+    </div>
+    <div class="frow">
+      <label>关联</label>
+      <div class="val cn" style="font-size:13px;">#P-0412 贵州茅台 · 等信号</div>
+      <span class="unit">自动</span>
+    </div>
+  </div>
+  <div class="quote-line">“回踩 1480–1495 分批接，跌破 1452 无条件走。”—— 计划 #P-0412 原文快照</div>
+  <div class="hint">
+    <b>T+1</b>　A 股股票 T+1，不支持 T+0。<br>
+    <b>仓位</b>　服务端核对：100 股 · 名义 149,200 · 风险额 4,000 / 上限 5,000 · 计划内。<br>
+    <b>离线</b>　当前显示本地缓存；提交后进入待同步队列，联网自动写入。
+  </div>
+  <div class="ruledpad"></div>
+  <div class="primary">记 入 流 水</div>
+  <div class="screen-tag">A4 · 记录动作 落笔</div>
+</div>
+
+<!-- ============ A5 复盘 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 批注</span></div>
+  <div class="detail-top">
+    <span class="crumb">流水 › 002415 › 复盘</span>
+    <span class="state" style="color:var(--green);">已平仓 12-19</span>
+  </div>
+  <div class="scroll">
+    <div class="review-head">
+      <div class="k">REVIEW · 给这笔交易写批注</div>
+      <h2>002415 海康威视</h2>
+      <div class="res">
+        <span class="big">盈利 +1,650.00</span>
+        <span>系统 R +1.80</span>
+        <span style="color:var(--ink2);">持有 4 天 · 2 笔成交</span>
+      </div>
+      <div class="lineitem" style="border-top:1px dotted var(--line); margin-top:7px; padding-top:5px;">
+        <span>波段低吸 · 做多 · 32.85 卖出 500 股</span><span class="m">成本 31.20</span>
+      </div>
+    </div>
+    <div class="rsec">
+      <h4>成交回放</h4>
+      <div class="lineitem"><span>12-16 10:22　买入 500 @ 31.20</span><span class="m">费 5.00</span></div>
+      <div class="lineitem"><span>12-19 14:05　卖出 200 @ 32.72</span><span class="m">费 2.00</span></div>
+      <div class="lineitem"><span>12-19 14:48　卖出 300 @ 32.85</span><span class="m">费 3.00</span></div>
+    </div>
+    <div class="rsec">
+      <h4>遵守计划吗</h4>
+      <div class="yn"><span class="on">是 · 按计划执行</span><span class="off">否 · 有偏离</span></div>
+    </div>
+    <div class="rsec">
+      <h4>偏差标签（点选，可多选）</h4>
+      <div class="tags">
+        <span class="tag">提前进场</span><span class="tag off">追高</span><span class="tag">挪止损</span>
+        <span class="tag">情绪加仓</span><span class="tag">该走没走</span><span class="tag">仓位超标</span>
+        <span class="tag">计划外交易</span><span class="tag">没设止损</span><span class="tag">频繁交易</span>
+        <span class="tag">其它</span>
+      </div>
+    </div>
+    <div class="rsec">
+      <h4>执行过程</h4>
+      <p class="note">12-16 在 31.20 按计划首笔买入，12-19 放量冲高至 32.90 时分两笔卖出，未贪最后一段。全程未移动止损。</p>
+    </div>
+    <div class="rsec">
+      <h4>当时情绪</h4>
+      <p class="note">平静，买入前有点犹豫但按清单核过 5 项；卖出时没有 FOMO。</p>
+    </div>
+    <div class="rsec">
+      <h4>教训 · 写给下一次</h4>
+      <p class="note lesson">放量长阳不追，只在回踩确认后加仓；这次没有加仓是对的。</p>
+    </div>
+  </div>
+  <div class="primary" style="background:var(--accent);">封 存 复 盘</div>
+  <div class="screen-tag">A5 · 复盘 批注</div>
+</div>
+
+<!-- ============ A6 统计 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 合计</span></div>
+  <div class="stat-head">
+    <h2>账本合计</h2>
+    <div class="sum">已复盘 <b>27</b> 笔 · 胜率 <b>55.6%</b> · 平均 <b>+0.62R</b> · 盈亏比 <b>1.70</b><br>账户净值 512,545 · 累计 <b class="up">+12,545 (+2.51%)</b></div>
+  </div>
+  <div class="scroll">
+    <div class="sblock">
+      <h4><span>策略 / 平均 R</span><span>已复盘 · 胜率 · 盈亏</span></h4>
+      <div class="srow"><span class="nm">趋势回踩</span><span class="bar"><i style="width:85%"></i></span><span class="v">10场 60% +0.85R</span></div>
+      <div class="srow"><span class="nm">波段低吸</span><span class="bar"><i style="width:18%"></i></span><span class="v">9场 44% +0.18R</span></div>
+      <div class="srow"><span class="nm">突破追势</span><span class="bar"><i class="neg" style="width:22%"></i></span><span class="v">5场 40% -0.22R</span></div>
+      <div class="srow"><span class="nm">可转债套利</span><span class="bar"><i style="width:71%"></i></span><span class="v">3场 100% +0.71R</span></div>
+    </div>
+    <div class="sblock">
+      <h4><span>遵守计划 vs 偏离</span><span>28 笔已复盘</span></h4>
+      <div class="compare">
+        <div><span>遵守计划 · 18 笔 · 胜率 67%</span><b class="up">+0.94R</b></div>
+        <div><span>偏离计划 · 9 笔 · 胜率 33%</span><b class="dn">-0.31R</b></div>
+      </div>
+      <p style="font-size:10.5px;color:var(--ink2);line-height:1.55;margin:6px 0 0;">偏离的 9 笔里，7 笔标了「追高」或「提前进场」；总盈亏比遵守组高 2.3 倍。</p>
+    </div>
+    <div class="sblock">
+      <h4><span>按月</span><span>已复盘 · 胜率 · 平均R</span></h4>
+      <div class="srow"><span class="nm">2026-12</span><span class="bar"><i style="width:75%"></i></span><span class="v">9场 56% +0.75R</span></div>
+      <div class="srow"><span class="nm">2026-11</span><span class="bar"><i style="width:40%"></i></span><span class="v">8场 50% +0.40R</span></div>
+      <div class="srow"><span class="nm">2026-10</span><span class="bar"><i style="width:90%"></i></span><span class="v">6场 67% +0.90R</span></div>
+      <div class="srow"><span class="nm">2026-09</span><span class="bar"><i style="width:30%"></i></span><span class="v">4场 50% +0.30R</span></div>
+    </div>
+    <div class="sblock">
+      <h4><span>挣得最多的标的</span><span>盈亏</span></h4>
+      <div class="lineitem"><span>600519 贵州茅台 · 5 笔 · 80%</span><span class="m up">+2,340</span></div>
+      <div class="lineitem"><span>002415 海康威视 · 3 笔 · 67%</span><span class="m up">+1,650</span></div>
+      <div class="lineitem"><span>601318 中国平安 · 3 笔 · 33%</span><span class="m dn">-800</span></div>
+    </div>
+    <div class="sblock">
+      <h4><span>账户净值</span><span>近 30 天</span></h4>
+      <div style="display:flex;align-items:flex-end;gap:14px;">
+        <div>
+          <div class="num" style="font-size:17px;font-weight:600;">512,545</div>
+          <div style="font-size:10px;color:var(--ink2);margin-top:2px;">本金 500,000 · 现金 191,000<br>已实现 +6,420 · 未实现 +6,125 · 今日 +1,412</div>
+        </div>
+        <svg viewBox="0 0 150 38" style="flex:1;height:38px;" preserveAspectRatio="none">
+          <polyline points="0,32 14,29 28,31 42,25 56,27 70,21 84,23 98,18 112,20 126,13 140,15 150,8" fill="none" stroke="#B8472A" stroke-width="1.4"/>
+          <line x1="0" y1="37" x2="150" y2="37" stroke="#D3C9B4" stroke-width="1"/>
+        </svg>
+      </div>
+    </div>
+    <div class="sblock" style="border-bottom:0;">
+      <h4><span>最常犯的偏差</span><span>次数</span></h4>
+      <div class="tagfreq">
+        <span>追高 <b>5</b></span><span>提前进场 <b>4</b></span><span>该走没走 <b>3</b></span>
+        <span>挪止损 <b>2</b></span><span>情绪加仓 <b>1</b></span><span>计划外交易 <b>1</b></span>
+      </div>
+    </div>
+  </div>
+  <div class="screen-tag">A6 · 统计 账本合计</div>
+</div>
+
+<!-- ============ A7 设置 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 规则</span></div>
+  <div class="masthead"><h1>账本规则</h1><div class="date">SETTINGS</div></div>
+  <div class="offline"><b>离线</b>　服务器连不上，显示 12-20 21:18 的本地缓存；新的落笔会排队到联网后写入。</div>
+  <div class="setsection">账户</div>
+  <div class="setrow"><span>账户本金</span><span class="r">500,000 CNY ›</span></div>
+  <div class="setrow"><span>当前净值</span><span class="r">512,545 · +2.51%</span></div>
+  <div class="setrow"><span>持仓</span><span class="r">5 只 · 市值 321,545</span></div>
+  <div class="setsection">交易口径</div>
+  <div class="setrow"><span>默认风险比例</span><span class="r">1.0% ›</span></div>
+  <div class="setrow"><span>T+0 判定</span><span class="r">由服务端按品种判定</span></div>
+  <div class="setrow"><span>服务端报价刷新</span><span class="r">打开 App / 手动同步</span></div>
+  <div class="setrow"><span>策略模板</span><span class="r">4 个 ›</span></div>
+  <div class="setrow"><span>情绪词</span><span class="r">平静 急躁 FOMO 焦虑 亢奋 报复性 疲惫</span></div>
+  <div class="setsection">本机</div>
+  <div class="setrow"><span>离线缓存</span><span class="r">保留最近 30 天 ›</span></div>
+  <div class="setrow"><span>外观</span><span class="r accent">纸墨 · 流水</span></div>
+  <div class="setrow"><span>服务器</span><span class="r">已连接 · 上次同步 09:41</span></div>
+  <div class="setrow"><span>API 密钥</span><span class="r">1 个 ›</span></div>
+  <div class="setsection">退出</div>
+  <div class="setrow"><span style="color:var(--accent);">退出登录</span><span class="r">token 7 天有效</span></div>
+  <div class="screen-tag">A7 · 设置 账本规则</div>
+</div>
+
+<!-- ============ A8 空态 ============ -->
+<div class="phone">
+  <div class="topbar"><span>09:42</span><span class="sys">A / 空账本</span></div>
+  <div class="masthead"><h1>流水</h1><div class="date">2026.12.21 · 周一</div></div>
+  <div class="filters"><span class="on">全部</span><span>成交</span><span>计划</span><span>复盘</span><span>关注</span><span class="flag">流水 0</span></div>
+  <div class="empty">
+    <div class="date">— 还没有任何事件 —</div>
+    <h2>账本还是空的。</h2>
+    <p>每一次建仓、成交、观察和复盘都会按时间落在这条线上。先写下第一条计划，或者从一只想关注的标的开始。</p>
+  </div>
+  <div class="ruled"></div>
+  <div class="emptylinks">
+    <span class="a">写下第一条计划</span>
+    <span class="b">从关注开始</span>
+  </div>
+  <div class="screen-tag">A8 · 空态</div>
+</div>
+
+</body>
+</html>
