@@ -251,6 +251,31 @@ struct Pill: View {
     }
 }
 
+/// 紧凑版 T+0 标注（1.21.0，P1-3）。
+///
+/// 列表行里用：`Pill` 的 8pt 水平 padding + 11pt 字号在 390pt 下和
+/// 19pt 名称、15pt 代码抢空间，最长组合「中国银行 sh600519 T+0」会把
+/// 名称截断。紧凑版无水平 padding（只 4pt）、字号 10、等宽字，
+/// `layoutPriority(0)` 排在名称(2)/代码(1)之后被挤的是它自己。
+/// 详情页仍用完整 `Pill`（那里一行只有几个标签，不挤）。
+/// `Pill` 现有签名不动——其它 12 处调用依赖它。
+struct T0Tag: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text("T+0")
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundColor(theme.accent)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(theme.accent.opacity(0.12))
+            )
+            .layoutPriority(0)
+    }
+}
+
 /// Status pill with a fixed semantic colour per status.
 struct StatusPill: View {
     @Environment(\.theme) private var theme
@@ -329,7 +354,13 @@ struct MetricCell: View {
             Text(label)
                 .font(.system(size: 11))
                 .foregroundColor(theme.ink3)
+                // 1.21.0（P1-2）：窄屏三格并排时，数字优先、标签可截断——
+                // 标签缩放截断，值走 NumText（已有 lineLimit(1) +
+                // minimumScaleFactor(0.7)）并给 layoutPriority 抢空间。
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             NumText(value, size: size, weight: .semibold, color: color)
+                .layoutPriority(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

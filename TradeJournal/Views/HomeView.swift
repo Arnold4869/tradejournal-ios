@@ -217,12 +217,12 @@ struct PlanRow: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                     // 1.19.0：T+0 标注。老板「如果是 T 加 0 的话，标注上
-                    // T 加 0」。只在 true 时出现，false 不占位（Pill 字号
-                    // 跟现有 pill 一致，不加大）。
+                    // T 加 0」。只在 true 时出现，false 不占位。
                     // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底，
-                    // 避免「缺字段 = 默默不显示」。
+                    // 避免「缺字段 = 默默不显示」；换紧凑版 T0Tag，列表行
+                    // 不再挤名称（P1-3）。
                     if plan.isDayTrade {
-                        Pill("T+0", tint: theme.accent)
+                        T0Tag()
                     }
                     Spacer(minLength: 4)
                     // Live price sits with the symbol, above the plan's own
@@ -245,7 +245,8 @@ struct PlanRow: View {
 
                 // 日 K 缩略图：列表里一眼看出最近是走强还是走弱，
                 // 不用点进详情。取不到时这块留白，行高不变。
-                KLineMini(symbol: plan.symbol, market: plan.market)
+                // 1.21.0：32→20pt 压行高（P1-1），只压矮不删。
+                KLineMini(symbol: plan.symbol, market: plan.market, height: 20)
 
                 HStack(spacing: 6) {
                     // 1.19.0：老板「因为默认都是做多的，没必要把做多给它标上」。
@@ -313,9 +314,9 @@ struct WatchRow: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                     // 1.19.0：T+0 标注，同 PlanRow；只在 true 时出现。
-                    // 1.21.0：改读 isDayTrade（同 PlanRow）。
+                    // 1.21.0：改读 isDayTrade（同 PlanRow）；紧凑版 T0Tag（P1-3）。
                     if watch.isDayTrade {
-                        Pill("T+0", tint: theme.accent)
+                        T0Tag()
                     }
                     Spacer(minLength: 4)
                     QuoteLine(watch.quote, label: "", size: 13)
@@ -337,7 +338,8 @@ struct WatchRow: View {
                 }
                 // 缩略图放在触发条件下面、区间上面：先看「我要等什么」，
                 // 再看「现在离它多远」，最后才是记账式的天数。
-                KLineMini(symbol: watch.symbol, market: watch.market)
+                // 1.21.0：32→20pt 压行高（P1-1），只压矮不删。
+                KLineMini(symbol: watch.symbol, market: watch.market, height: 20)
                 // 现价离区间多远，用服务端算好的 signal，App 不自己算。
                 SignalTag(watch.signal, size: 11)
                 HStack(spacing: 10) {

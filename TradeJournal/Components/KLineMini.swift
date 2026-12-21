@@ -26,6 +26,10 @@ struct KLineMini: View {
 
     var symbol: String
     var market: String
+    /// 高度可调（1.21.0）。默认 32pt 保持原规格不变；列表行（PlanRow /
+    /// WatchRow）传 20pt 压行高——老板要的「一眼看出强弱」是形状不是细节，
+    /// 缩略图不删只压矮。空态预留同高，行高不因有无图而跳。
+    var height: CGFloat = 32
 
     @State private var bars: [KBar] = []
 
@@ -34,11 +38,11 @@ struct KLineMini: View {
             if bars.count >= 2 {
                 KLineChart(bars: bars, period: .day, overlays: KOverlays(),
                            compact: true, showVolume: false)
-                    .frame(height: 32)
+                    .frame(height: height)
                     .opacity(0.9)
             } else {
                 // 预留同样高度，行高不因为有没有图而跳。
-                Color.clear.frame(height: 32)
+                Color.clear.frame(height: height)
             }
         }
         // 1.19.0：命中关在**整个 body** 上（含 `Color.clear` 分支），

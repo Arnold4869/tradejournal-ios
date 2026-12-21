@@ -286,9 +286,10 @@ struct AccountView: View {
                     .foregroundColor(theme.ink2)
                     .fixedSize(horizontal: true, vertical: false)
                     .layoutPriority(1)
-                // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底。
+                // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底；
+                // 持仓行同样换紧凑版 T0Tag（P1-3）。
                 if holding.isDayTrade {
-                    Pill("T+0", tint: theme.accent)
+                    T0Tag()
                 }
                 Spacer(minLength: 4)
                 NumText(TJFormat.price(holding.last), size: 13,
@@ -353,9 +354,10 @@ struct AccountView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(theme.ink)
                         .lineLimit(1)
-                    // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底。
+                    // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底；
+                    // 流水行紧凑版 T0Tag（P1-3）。
                     if fill.isDayTrade {
-                        Pill("T+0", tint: theme.accent)
+                        T0Tag()
                     }
                 }
                 Text("\(TJFormat.day(fill.tradedAt)) · \(TJFormat.qty(fill.qty)) @ \(TJFormat.price(fill.price))"
