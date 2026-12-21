@@ -92,7 +92,8 @@ final class OrientationLock {
         // 没有这层保护。0.35s 后补发一次同一方向；补发前复查实际朝向，
         // 已经到位就不补发（幂等——补发一次同一方向本身也无害）。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            if Self.shared.actualIsLandscape == !goingPortrait {
+            // 已经到位就不补发：`actualIsLandscape` 等于目标才算转成功。
+            if Self.shared.actualIsLandscape != !goingPortrait {
                 Self.shared.request(target)
             }
         }
