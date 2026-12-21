@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Record one fill, or edit an existing one. The server accepts `traded_at` as
-/// "yyyy-MM-ddTHH:mm" or RFC3339, so the form sends the compact local form.
-/// Passing `editing` seeds the form and saves through PATCH; without it the
-/// sheet is a plain "new fill" form.
+/// 计划成交流水的新增 / 修改表单。服务端接受 `traded_at` 为
+/// `yyyy-MM-ddTHH:mm` 或 RFC3339，这里发本地紧凑格式。
 struct TradeEntryView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
@@ -11,7 +9,6 @@ struct TradeEntryView: View {
 
     var planID: Int
     var defaultSide: TradeSide
-    /// nil = 新增成交；非 nil = 改这条。
     var editing: Trade? = nil
 
     @State private var side: TradeSide = .buy
@@ -28,46 +25,40 @@ struct TradeEntryView: View {
 
     var body: some View {
         NavigationView {
-            PageScroll {
-                TJSectionGroup {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            CardTitle("买卖方向")
-                            Picker("方向", selection: $side) {
-                                ForEach(TradeSide.allCases) { item in
-                                    Text(item.label).tag(item)
-                                }
-                            }
-                            .pickerStyle(SegmentedPickerStyle())
+            TJPage {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
+                        Text("买卖方向")
+                            .font(TJType.captionMedium())
+                            .foregroundColor(theme.ink2)
+                        TJSegmented(items: TradeSide.allCases,
+                                    label: { $0.label },
+                                    selection: $side)
 
-                            FormField("数量", placeholder: "100", text: $qty, keyboard: .decimalPad)
-                            FormField("成交价", placeholder: "1575.00", text: $price, keyboard: .decimalPad)
-                            FormField("手续费", placeholder: "0", text: $fee, keyboard: .decimalPad)
+                        TJField("数量", placeholder: "100", text: $qty, keyboard: .decimalPad)
+                        TJField("成交价", placeholder: "1575.00", text: $price, keyboard: .decimalPad)
+                        TJField("手续费", placeholder: "0", text: $fee, keyboard: .decimalPad)
 
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("成交时间")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.ink3)
-                                DatePicker("", selection: $tradedAt, displayedComponents: [.date, .hourAndMinute])
-                                    .labelsHidden()
-                                    .datePickerStyle(CompactDatePickerStyle())
-                            }
-
-                            FormField("备注", placeholder: "可选", text: $note, multiline: true)
+                        VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
+                            Text("成交时间")
+                                .font(TJType.captionMedium())
+                                .foregroundColor(theme.ink2)
+                            DatePicker("", selection: $tradedAt, displayedComponents: [.date, .hourAndMinute])
+                                .labelsHidden()
+                                .datePickerStyle(CompactDatePickerStyle())
                         }
+
+                        TJField("备注", placeholder: "可选", text: $note, multiline: true)
                     }
                 }
 
                 if let errorMessage = errorMessage {
-                    TJSectionGroup {
-                        InlineNotice(errorMessage, isError: true)
-                            .padding(.horizontal, 4)
-                    }
+                    TJNotice(errorMessage, isError: true)
                 }
 
-                TJSectionGroup {
+                VStack(alignment: .leading, spacing: TJSpace.sm) {
                     Button(action: save) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: TJSpace.sm) {
                             if isSaving {
                                 ProgressView()
                                     .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
@@ -75,7 +66,7 @@ struct TradeEntryView: View {
                             Text(isSaving ? "保存中…" : (isEditing ? "保存修改" : "保存成交"))
                         }
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(TJPrimaryButtonStyle())
                     .disabled(isSaving)
 
                     Button(action: {
@@ -83,7 +74,7 @@ struct TradeEntryView: View {
                     }) {
                         Text("取消")
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(TJSecondaryButtonStyle())
                 }
             }
             .navigationBarTitle(isEditing ? "改成交" : "录入成交", displayMode: .inline)
@@ -100,7 +91,6 @@ struct TradeEntryView: View {
         }
     }
 
-    /// Existing rows fill the form; a new row starts on the suggested side.
     private func seed() {
         guard let trade = editing else {
             side = defaultSide

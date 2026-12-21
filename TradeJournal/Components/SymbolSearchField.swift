@@ -27,7 +27,7 @@ struct SymbolSearchField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            FormField("代码", placeholder: "600519 / rb2701 / 00700", text: $symbol, multiline: false)
+            TJField("代码", placeholder: "600519 / rb2701 / 00700", text: $symbol)
                 .onChange(of: symbol) { newValue in
                     if applyingHit { return }
                     scheduleSearch(newValue)
@@ -35,13 +35,13 @@ struct SymbolSearchField: View {
 
             if searching {
                 Text("搜索中…")
-                    .font(.system(size: 11))
+                    .font(TJType.caption())
                     .foregroundColor(theme.ink3)
                     .padding(.leading, 2)
             } else if hits.isEmpty, !searched.isEmpty,
                       symbol.trimmingCharacters(in: .whitespacesAndNewlines) == searched {
                 Text("没有匹配「\(searched)」，可以直接手填")
-                    .font(.system(size: 11))
+                    .font(TJType.caption())
                     .foregroundColor(theme.ink3)
                     .padding(.leading, 2)
             }
@@ -71,12 +71,12 @@ struct SymbolSearchField: View {
                         }
                         .buttonStyle(PlainButtonStyle())
                         if hit.id != hits.prefix(6).last?.id {
-                            Hairline()
+                            TJDivider()
                         }
                     }
                 }
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                         .fill(theme.ground)
                 )
             }

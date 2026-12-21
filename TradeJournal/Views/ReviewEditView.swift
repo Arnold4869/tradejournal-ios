@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Review entry: result, deviation tags, three notes, followed-the-plan.
-///
-/// Deliberately absent: an R-multiple field. The system R comes from the fills
-/// (`pnl.r_multiple`) and the hand-typed review R is never shown or sent.
+/// 复盘表单：结果、偏差标签、三段记录、是否按计划。
+/// 故意没有手填 R：系统 R 来自实际成交（`pnl.r_multiple`）。
 struct ReviewEditView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
@@ -23,58 +21,52 @@ struct ReviewEditView: View {
 
     var body: some View {
         NavigationView {
-            PageScroll {
-                TJSectionGroup {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(plan.symbol)
-                                    .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(theme.ink)
-                                Text(plan.name)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(theme.ink2)
-                                Spacer(minLength: 0)
-                                StatusPill(status: plan.status)
-                            }
-                            if plan.pnl.hasR {
-                                KeyValueRow("系统 R（按成交计算）",
-                                            TJFormat.r(plan.pnl.rMultiple),
-                                            mono: true,
-                                            color: theme.pnlColor(plan.pnl.rMultiple))
-                            } else {
-                                KeyValueRow("系统 R", "—（无止损或无成交）", mono: false, color: theme.ink3)
-                            }
-                            if plan.pnl.hasTrades {
-                                KeyValueRow("总盈亏",
-                                            TJFormat.signedMoney(plan.pnl.totalPnl),
-                                            mono: true,
-                                            color: theme.pnlColor(plan.pnl.totalPnl))
-                            }
+            TJPage {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.sm) {
+                        HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
+                            Text(plan.symbol)
+                                .font(TJType.number(17, weight: .semibold))
+                                .foregroundColor(theme.ink)
+                            Text(plan.name)
+                                .font(TJType.subhead())
+                                .foregroundColor(theme.ink2)
+                            Spacer(minLength: 0)
+                            TJStatusBadge(status: plan.status)
+                        }
+                        if plan.pnl.hasR {
+                            TJKVRow("系统 R（按成交计算）",
+                                    TJFormat.r(plan.pnl.rMultiple),
+                                    mono: true,
+                                    color: theme.pnlColor(plan.pnl.rMultiple))
+                        } else {
+                            TJKVRow("系统 R", "—（无止损或无成交）", mono: false, color: theme.ink3)
+                        }
+                        if plan.pnl.hasTrades {
+                            TJKVRow("总盈亏",
+                                    TJFormat.signedMoney(plan.pnl.totalPnl),
+                                    mono: true,
+                                    color: theme.pnlColor(plan.pnl.totalPnl))
                         }
                     }
                 }
 
-                TJSection(SectionHeader(1, "结果")) {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Picker("结果", selection: $result) {
-                                ForEach(ReviewResult.allCases) { item in
-                                    Text(item.label).tag(item)
-                                }
-                            }
-                            .pickerStyle(SegmentedPickerStyle())
-                            .onChange(of: result) { _ in Haptics.select() }
+                TJSec("结果") {
+                    TJCard {
+                        VStack(alignment: .leading, spacing: TJSpace.sm) {
+                            TJSegmented(items: ReviewResult.allCases,
+                                        label: { $0.label },
+                                        selection: $result)
                             Text("「未结束」表示这笔交易还没走完，不会计入胜率。")
-                                .font(.system(size: 11))
+                                .font(TJType.caption())
                                 .foregroundColor(theme.ink3)
                         }
                     }
                 }
 
-                TJSection(SectionHeader(2, "偏差标签", subtitle: "多选，用于统计")) {
-                    FloatingCard {
-                        TagPicker(tags: DeviationVocabulary.all, selection: tags, onToggle: { tag in
+                TJSec("偏差标签", subtitle: "多选，用于统计") {
+                    TJCard {
+                        TJChipPicker(tags: DeviationVocabulary.all, selection: tags, onToggle: { tag in
                             Haptics.select()
                             if let index = tags.firstIndex(of: tag) {
                                 tags.remove(at: index)
@@ -85,19 +77,19 @@ struct ReviewEditView: View {
                     }
                 }
 
-                TJSection(SectionHeader(3, "写下三件事")) {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            FormField("执行说明", placeholder: "实际怎么进的、怎么出的", text: $executionNote, multiline: true)
-                            FormField("心理说明", placeholder: "当时在想什么，情绪有没有影响操作", text: $psychNote, multiline: true)
-                            FormField("教训", placeholder: "下次遇到同样情况怎么做", text: $lesson, multiline: true)
+                TJSec("写下三件事") {
+                    TJCard {
+                        VStack(alignment: .leading, spacing: TJSpace.md) {
+                            TJField("执行说明", placeholder: "实际怎么进的、怎么出的", text: $executionNote, multiline: true)
+                            TJField("心理说明", placeholder: "当时在想什么，情绪有没有影响操作", text: $psychNote, multiline: true)
+                            TJField("教训", placeholder: "下次遇到同样情况怎么做", text: $lesson, multiline: true)
                         }
                     }
                 }
 
-                TJSection(SectionHeader(4, "是否按计划")) {
-                    FloatingCard {
-                        HStack(spacing: 8) {
+                TJSec("是否按计划") {
+                    TJCard {
+                        HStack(spacing: TJSpace.sm) {
                             followButton("按计划", value: true)
                             followButton("没按计划", value: false)
                             followButton("未记录", value: nil)
@@ -106,15 +98,12 @@ struct ReviewEditView: View {
                 }
 
                 if let errorMessage = errorMessage {
-                    TJSectionGroup {
-                        InlineNotice(errorMessage, isError: true)
-                            .padding(.horizontal, 4)
-                    }
+                    TJNotice(errorMessage, isError: true)
                 }
 
-                TJSectionGroup {
+                VStack(alignment: .leading, spacing: TJSpace.sm) {
                     Button(action: save) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: TJSpace.sm) {
                             if isSaving {
                                 ProgressView()
                                     .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
@@ -122,7 +111,7 @@ struct ReviewEditView: View {
                             Text(isSaving ? "保存中…" : "保存复盘")
                         }
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(TJPrimaryButtonStyle())
                     .disabled(isSaving)
 
                     Button(action: {
@@ -130,7 +119,7 @@ struct ReviewEditView: View {
                     }) {
                         Text("取消")
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(TJSecondaryButtonStyle())
                 }
             }
             .navigationBarTitle("复盘", displayMode: .inline)
@@ -150,6 +139,7 @@ struct ReviewEditView: View {
     private func followButton(_ title: String, value: Bool?) -> some View {
         let selected = followedPlan == value
         return Button(action: {
+            Haptics.select()
             followedPlan = value
         }) {
             Text(title)
@@ -158,7 +148,7 @@ struct ReviewEditView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
                         .fill(selected ? theme.accent : theme.ground)
                 )
         }

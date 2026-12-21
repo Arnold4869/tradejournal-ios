@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The three list segments fixed by the spec: positions, planned, closed.
+/// 计划列表的三个分段：在建仓 / 已计划 / 已平仓。
 enum PlanSegment: Int, CaseIterable, Identifiable {
     case holding = 0
     case planned = 1
@@ -10,25 +10,16 @@ enum PlanSegment: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        // 1.21.0：「持仓中」→「在建仓」。主导航第 5 个 Tab 叫「持仓」（实仓
-        // 账户），分段再叫「持仓中」就是同名不同义；状态词表里的
-        // PlanStatus.entered「持仓中」保留（见 Plan.swift，那是状态标签）。
         case .holding: return "在建仓"
         case .planned: return "已计划"
         case .closed: return "已平仓"
         }
     }
 
-    /// Server-side statuses making up this segment.
     var statuses: [String] {
         switch self {
         case .holding: return ["entered"]
-        // 只有 planned。`watching` 是 watch 表的状态，不是 plan 的：
-        // 服务端 planStatuses 白名单是 planned/entered/closed/reviewed/cancelled，
-        // 带上 watching 会被整条查询拒掉。
         case .planned: return ["planned"]
-        // cancelled is the server's plan-level 放弃 state; dropped belongs to
-        // the watchlist and never appears on a plan.
         case .closed: return ["closed", "reviewed", "cancelled"]
         }
     }
@@ -62,24 +53,19 @@ struct PlanListView: View {
 
     var body: some View {
         NavigationView {
-            PageScroll {
-                // 1.21.0：分段控件与关注列表统一为手写按钮条（公共组件
-                // SegmentedBar，样式即原 WatchListView.segmentButton）。
-                // 系统胶囊被三个「持仓中/已计划/已平仓」压得太窄，见 P0-1。
-                FloatingCard(padding: 0) {
-                    SegmentedBar(items: PlanSegment.allCases,
-                                 label: { $0.title },
-                                 selection: $segment)
-                        .padding(8)
-                }
+            TJPage {
+                TJSegmented(items: PlanSegment.allCases,
+                            label: { $0.title },
+                            selection: $segment)
 
-                if case .loading = state {
-                    LoadingCards(count: 3, height: 120)
-                } else if case .failed(let message) = state {
-                    ErrorBanner(message: message, retry: {
+                switch state {
+                case .loading:
+                    TJLoading(count: 3, height: 120)
+                case .failed(let message):
+                    TJErrorState(message: message, retry: {
                         reload()
                     })
-                } else {
+                case .loaded:
                     content
                 }
             }
@@ -90,8 +76,10 @@ struct PlanListView: View {
                 Haptics.tap()
             }) {
                 Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(theme.accent)
-            })
+            }
+            .accessibilityLabel("新建计划"))
             .refreshable {
                 await load()
             }
@@ -135,25 +123,28 @@ struct PlanListView: View {
     private var content: some View {
         let rows = filtered
         if rows.isEmpty {
-            EmptyStateView(icon: "list.bullet.rectangle",
-                           title: segment.emptyTitle,
-                           message: searchText.isEmpty ? segment.emptyMessage : "没有匹配「\(searchText)」的计划。",
-                           actionTitle: searchText.isEmpty ? "新建计划" : nil,
-                           action: searchText.isEmpty ? { showCreate = true } : nil)
+            TJEmptyState(icon: "list.bullet.rectangle",
+                         title: segment.emptyTitle,
+                         message: searchText.isEmpty ? segment.emptyMessage : "没有匹配「\(searchText)」的计划。",
+                         actionTitle: searchText.isEmpty ? "新建计划" : nil,
+                         action: searchText.isEmpty ? { showCreate = true } : nil)
         } else {
-            ForEach(rows) { plan in
-                NavigationLink(destination: PlanDetailView(planID: plan.id)) {
-                    PlanRow(plan: plan)
+            TJSec(segment.title, subtitle: "\(rows.count) 笔") {
+                TJCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
+                            NavigationLink(destination: PlanDetailView(planID: pair.element.id)) {
+                                TJPlanRow(plan: pair.element)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .contentShape(Rectangle())
+                            .hapticTap()
+                            if pair.offset != rows.count - 1 {
+                                TJDivider().padding(.leading, TJSpace.lg)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(PlainButtonStyle())
-                // 1.19.0：点缩略图也要能进详情（老板：「我的意思是点那个 K 线
-                // 也能进到详情」）。`PlanRow` 内部已经给自己的 VStack 加了
-                // `.contentShape(Rectangle())`，这里在 NavigationLink 的 label
-                // 外面再兜一层：两处叠加不冲突，任一处生效就够——
-                // 这一条是「即使某天有人把 Row 内部的 contentShape 删了，
-                // 列表页仍然点得动」的保险。
-                .contentShape(Rectangle())
-                .hapticTap()
             }
         }
     }

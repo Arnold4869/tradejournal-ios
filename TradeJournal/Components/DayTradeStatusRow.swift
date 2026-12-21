@@ -33,16 +33,16 @@ struct DayTradeStatusRow: View {
             if !trimmedSymbol.isEmpty {
                 if isDayTradeValue {
                     HStack(spacing: 6) {
-                        Pill("T+0", tint: theme.accent)
+                        TJPill("T+0", tint: theme.accent)
                         Text(reasonText)
-                            .font(.system(size: 11))
+                            .font(TJType.caption())
                             .foregroundColor(theme.ink3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     // T+1 不用 pill（避免满屏胶囊），灰字提示即可。
                     Text("T+1 · 次日才能卖出")
-                        .font(.system(size: 11))
+                        .font(TJType.caption())
                         .foregroundColor(theme.ink3)
                 }
             }
