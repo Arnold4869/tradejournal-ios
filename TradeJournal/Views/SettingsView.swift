@@ -92,7 +92,37 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(3, "登录凭证")) {
+                // 1.20.0：统计从主导航收进这里。老板「持仓不应该隐藏起来，
+                // 可以把统计收纳起来，把持仓放到主导航」——iPhone 的 TabView
+                // 只放得下 5 个，持仓常驻后统计只能让位。
+                // push 目标传 `embedInStack: false`：设置页自己已经有一层
+                // NavigationView（本文件第 41 行），再包一层会把返回按钮吞掉。
+                TJSection(SectionHeader(3, "统计")) {
+                    FloatingCard(padding: 0) {
+                        NavigationLink(destination: StatsView(embedInStack: false).environmentObject(session)) {
+                            HStack(alignment: .center, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("交易统计")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(theme.ink)
+                                    Text("胜率、期望 R、盈亏分布与月度曲线")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(theme.ink3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(theme.ink3.opacity(0.6))
+                            }
+                            .padding(TJLayout.cardPadding)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                TJSection(SectionHeader(4, "登录凭证")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 6) {
@@ -141,7 +171,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(4, "主题")) {
+                TJSection(SectionHeader(5, "主题")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 14) {
                             LazyVGrid(columns: gridColumns, spacing: 12) {
@@ -170,7 +200,7 @@ struct SettingsView: View {
 
                 // 1.15.0：删掉「触感」整段。震动是产品行为，不再给用户开关；
                 // Haptics.isEnabled 现在恒为 true，这一屏不再有任何绑定。
-                TJSection(SectionHeader(5, "版本")) {
+                TJSection(SectionHeader(6, "版本")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .firstTextBaseline) {
@@ -202,7 +232,7 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(6, "关于")) {
+                TJSection(SectionHeader(7, "关于")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("交易日志")

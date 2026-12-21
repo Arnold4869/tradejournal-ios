@@ -9,33 +9,52 @@ struct StatsView: View {
     @State private var stats: Stats?
     @State private var state: LoadState = .loading
 
+    /// 1.20.0：统计不再是底部 Tab 的根视图，改成从「设置」页 push 进来的页面。
+    /// 作为 push 目标时外面已经有一层 `NavigationView`（SettingsView:41），
+    /// 这里再包一层会把返回按钮吞掉，所以 push 时传 `false` 只出内容。
+    /// 默认 `true`，根视图语义不变（万一以后又挂回 Tab）。
+    private let embedInStack: Bool
+
+    init(embedInStack: Bool = true) {
+        self.embedInStack = embedInStack
+    }
+
     var body: some View {
-        NavigationView {
-            PageScroll {
-                switch state {
-                case .loading:
-                    LoadingCards(count: 3, height: 120)
-                case .failed(let message):
-                    ErrorBanner(message: message, retry: {
-                        reload()
-                    })
-                case .loaded:
-                    if let stats = stats {
-                        loadedBody(stats)
-                    }
-                }
+        if embedInStack {
+            NavigationView {
+                statsPage
             }
-            .navigationBarTitle("统计", displayMode: .large)
-            .refreshable {
-                await load()
-            }
-            .onAppear {
-                if stats == nil {
+            .navigationViewStyle(StackNavigationViewStyle())
+        } else {
+            statsPage
+        }
+    }
+
+    /// 页面本体（不含导航容器），根视图与 push 目标共用。
+    private var statsPage: some View {
+        PageScroll {
+            switch state {
+            case .loading:
+                LoadingCards(count: 3, height: 120)
+            case .failed(let message):
+                ErrorBanner(message: message, retry: {
                     reload()
+                })
+            case .loaded:
+                if let stats = stats {
+                    loadedBody(stats)
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
+        .navigationBarTitle("统计", displayMode: .large)
+        .refreshable {
+            await load()
+        }
+        .onAppear {
+            if stats == nil {
+                reload()
+            }
+        }
     }
 
     @ViewBuilder
