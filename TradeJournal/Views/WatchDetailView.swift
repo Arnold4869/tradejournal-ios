@@ -146,7 +146,7 @@ struct WatchDetailView: View {
         // 观察区间和带价格的日志直接画在 K 线上：
         // 「等它跌到 1480」这种判断，看一眼图上离得多远比读日志清楚。
         TJSectionGroup {
-            KLineCard(symbol: watch.symbol, market: watch.market,
+            KLineCard(symbol: watch.symbol, name: watch.name, market: watch.market,
                       overlays: KOverlays.forWatch(watch))
         }
 

@@ -44,7 +44,34 @@ final class OrientationLock {
         request(.portrait)
     }
 
+    /// 系统此刻真实的朝向。读 `windowScene.interfaceOrientation` 而不是
+    /// `mask`——`mask` 是「允许哪些方向」的闸门，不是「现在是哪个方向」，
+    /// 用它判断会得出反向结论（1.17.0 之前 `toggle()` 就踩过：竖屏全屏下
+    /// `mask` 已经是 `.allButUpsideDown`，第一次点击被误判成「该切竖屏」）。
+    var actualIsLandscape: Bool {
+        if let scene = Self.activeScene() {
+            switch scene.interfaceOrientation {
+            case .landscapeLeft, .landscapeRight: return true
+            case .portrait, .portraitUpsideDown: return false
+            default: break
+            }
+        }
+        // 退路：拿不到 scene 时按窗口尺寸比（比 mask 可靠）。
+        // `default: break` 落在这里——scene 存在但朝向未知（转场动画中
+        // 偶发 `.unknown`），用宽高比判断。
+        if let scene = Self.activeScene() {
+            return scene.screen.bounds.width > scene.screen.bounds.height
+        }
+        return false
+    }
+
     /// 全屏里手动切横竖。返回切换后的「是否横屏」，供按钮图标立即更新。
+    ///
+    /// 1.17.0 起以 `actualIsLandscape`（实际朝向）决定目标，而不是
+    /// `mask != .portrait`（允许方向）。两种状态：
+    /// - 实际竖屏（mask 可能已经是 `.allButUpsideDown`）→ 放开 mask + 请求横屏；
+    /// - 实际横屏（mask 可能是 `.portrait`，比如方向锁拦过一次）→ 收回 mask + 请求竖屏。
+    /// 两种情况第一次点击都发对了请求，「点两次才生效」修复。
     ///
     /// 返回值的语义要谨慎：这里返回的是**我们请求的方向**，不是系统
     /// 真的转过去的结果。设备开着方向锁时 `requestGeometryUpdate` 会失败，
@@ -56,22 +83,26 @@ final class OrientationLock {
     /// 不崩、不卡、有反馈，优先于「图标与实际像素级一致」。
     @discardableResult
     func toggle() -> Bool {
-        let next: Bool
-        if mask == .portrait {
-            mask = .allButUpsideDown
-            next = true
-        } else {
-            mask = .portrait
-            next = false
+        let goingPortrait = actualIsLandscape
+        mask = goingPortrait ? .portrait : .allButUpsideDown
+        let target: UIInterfaceOrientationMask = goingPortrait ? .portrait : .landscapeRight
+        request(target)
+        // 呈现/转场动画期间 `requestGeometryUpdate` 会被 iOS 静默丢弃
+        // （`enterLandscape` 的 0.35s 延迟就是这个原因），`toggle()` 之前
+        // 没有这层保护。0.35s 后补发一次同一方向；补发前复查实际朝向，
+        // 已经到位就不补发（幂等——补发一次同一方向本身也无害）。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if Self.shared.actualIsLandscape == !goingPortrait {
+                Self.shared.request(target)
+            }
         }
-        request(next ? .landscapeRight : .portrait)
-        return next
+        return !goingPortrait
     }
 
-    /// 当前是否「允许横屏」。全屏按钮用它决定图标与初始状态。
-    var isLandscape: Bool {
-        return mask != .portrait
-    }
+    // 1.17.0：删掉了 `var isLandscape { mask != .portrait }`。
+    // 它就是「点两次」的病根本身——把「允许哪些方向」当成「现在是哪个方向」。
+    // 改完之后它一个调用点都没有了，留着只会让下一个人再踩一次。
+    // 要读方向一律用 `actualIsLandscape`。
 
     /// 真正向系统发转屏请求。失败一律吞掉：方向锁是用户的显式选择，
     /// 转不过去时界面必须照常可用。

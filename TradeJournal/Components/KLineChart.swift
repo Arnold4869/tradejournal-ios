@@ -45,7 +45,8 @@ struct KOverlays {
 //
 // 三个来源，全部由 `bars` 直接算出来，不调服务端、不存状态：
 //   1. 全局最高 / 最低：`max(high)` 与 `min(low)`，恒定标注；
-//   2. 阶段性摆动点：分形判定（左右各 5 根），去重后按极端程度挑 3 高 3 低；
+//   2. 阶段性摆动点：分形判定（左右各 5 根），去重后按**摆动幅度**挑 3 高 3 低
+//      （1.17.0 之前按价格绝对值挑，回撤低点会被更低的三个点挤掉，见 select()）；
 //   3. 副图最低点：副图自己的坐标系里画，绝不进主图价格轴（量纲不同）。
 //
 // 为什么不在可视窗口内算：1.15.0 的教训是指标必须在全序列上算，否则窗口
@@ -58,7 +59,10 @@ enum KMarkKind: String {
 }
 
 /// 一个自动识别出来的高低点。下标就是 `bars` 里的下标，价格取自那根的 high/low。
-struct KMark: Equatable {
+/// 1.17.0 起加 `Hashable`：`swingMagnitudes` 用 `KMark` 本身做幅度表的键。
+/// 三个存储属性（Int / Double / String 枚举）本来就都是 Hashable，
+/// 合成实现足够；不加的话 Dictionary 下标直接编译不过。
+struct KMark: Equatable, Hashable {
     var index: Int
     var price: Double
     var kind: KMarkKind
@@ -103,12 +107,16 @@ enum SwingMath {
             if b.high > bars[hiIndex].high { hiIndex = i }
             if b.low < bars[loIndex].low { loIndex = i }
         }
+        let top = KMark(index: hiIndex, price: bars[hiIndex].high, kind: .high)
+        let bottom = KMark(index: loIndex, price: bars[loIndex].low, kind: .low)
 
-        var rawHighs: [KMark] = [KMark(index: hiIndex, price: bars[hiIndex].high, kind: .high)]
-        var rawLows: [KMark] = [KMark(index: loIndex, price: bars[loIndex].low, kind: .low)]
+        var rawHighs: [KMark] = [top]
+        var rawLows: [KMark] = [bottom]
 
         // 分形：`index < span || index > count - span - 1` 的根没有完整邻域，
         // 一律不判定——用 clamp 出来的假邻域会把边界上的普通 K 线判成转折点。
+        // 摆动幅度需要高低两侧一起做参照（见 swingMagnitudes 的注释），
+        // 所以先收集完候选、再统一算幅度。
         if bars.count >= span * 2 + 1 {
             for i in span..<(bars.count - span) {
                 var isHigh = true
@@ -122,12 +130,55 @@ enum SwingMath {
             }
         }
 
+        let mags = swingMagnitudes(rawHighs, rawLows)
+
         // 全局极值在列表头部、分形点在其后（天然升序），两者顺序不保证升序，
         // 所以 dedupe 里先按 index 排一次再比相邻——否则「和 out.last 比」
         // 可能比到一个 index 更大的点，gap 变成负数。
-        let highs = select(dedupe(rawHighs, keepHigher: true), keepHigher: true)
-        let lows = select(dedupe(rawLows, keepHigher: false), keepHigher: false)
+        let highs = select(dedupe(rawHighs, keepHigher: true),
+                           magnitudes: mags.high, keepHigher: true)
+        let lows = select(dedupe(rawLows, keepHigher: false),
+                          magnitudes: mags.low, keepHigher: false)
         return (highs + lows).sorted { $0.index < $1.index }
+    }
+
+    /// 高、低候选**分开**算，再按 index 对齐合并成一条带 kind 的时间线，
+    /// 返回每个候选到同侧最近反向候选的价差百分比（取较大一侧）。
+    ///
+    /// 返回 `(high: [KMark: Double], low: [KMark: Double])`，键是候选本身——
+    /// 同一个 index 的高、低候选是两个不同的点，不能共用一把幅度表。
+    static func swingMagnitudes(_ rawHighs: [KMark], _ rawLows: [KMark])
+        -> (high: [KMark: Double], low: [KMark: Double]) {
+        struct Slot {
+            var index: Int
+            var price: Double
+            var kind: KMarkKind
+        }
+        let merged = rawHighs.map { Slot(index: $0.index, price: $0.price, kind: $0.kind) }
+            + rawLows.map { Slot(index: $0.index, price: $0.price, kind: $0.kind) }
+        let timeline = merged.sorted { $0.index < $1.index }
+        var outHigh: [KMark: Double] = [:]
+        var outLow: [KMark: Double] = [:]
+        for (k, slot) in timeline.enumerated() {
+            // 向两侧找第一个反向候选，取价差百分比较大的一侧；
+            // 首尾没有一侧时只算另一侧，两侧都没有记 0。
+            var best = 0.0
+            for j in (k - 1)...(k + 1) where j >= 0 && j < timeline.count {
+                guard timeline[j].kind != slot.kind else { continue }
+                let a = abs(slot.price)
+                let b = abs(timeline[j].price)
+                let base = min(a, b)
+                if base > 0 {
+                    best = max(best, abs(slot.price - timeline[j].price) / base * 100)
+                }
+            }
+            if slot.kind == .high {
+                outHigh[KMark(index: slot.index, price: slot.price, kind: .high)] = best
+            } else {
+                outLow[KMark(index: slot.index, price: slot.price, kind: .low)] = best
+            }
+        }
+        return (outHigh, outLow)
     }
 
     /// 副图最低点：只在该副图存在时算，取所有线里 `isFinite` 的最小值。
@@ -186,11 +237,29 @@ enum SwingMath {
         return out
     }
 
-    /// 从候选里挑最多 `limit` 个：越极端越优先，同类之间至少隔 `selectGap` 根。
-    private static func select(_ raw: [KMark], keepHigher: Bool) -> [KMark] {
+    /// 从候选里挑最多 `limit` 个：**摆动幅度**大的优先，幅度相同再按价格
+    /// 更极端（高点取更高、低点取更低），同类之间至少隔 `selectGap` 根。
+    ///
+    /// 1.17.0 之前排序键是价格绝对值：一屏里全局最低 + 两个更低的点就把
+    /// `limit` 个名额占满，中间那些「踩一下又涨出来」的回撤低点（幅度大、
+    /// 绝对价格不极端）全被砍掉——老板原话「向下踩到一个低点，然后又往
+    /// 上涨出来，这个低点也没显示出来」。改成幅度才是「哪个转折值得看」
+    /// 的正确度量，也是主流行情软件的做法。
+    ///
+    /// 幅度表由调用方用 `swingMagnitudes` 算好传入：它需要高低两侧一起做
+    /// 参照，分开挑之前必须统一算一遍。`KMark` 是 `Hashable`（1.17.0 加的），
+    /// 直接当字典键。`dedupe` 的输出项一定来自它的输入，所以查不到只可能是
+    /// 编程错误；`?? 0` 让那种情况排到最后，不会把真候选挤掉。
+    private static func select(_ raw: [KMark], magnitudes: [KMark: Double],
+                               keepHigher: Bool) -> [KMark] {
         let ranked = raw.sorted { a, b in
-            if a.price == b.price { return a.index < b.index }
-            return keepHigher ? a.price > b.price : a.price < b.price
+            let ma = magnitudes[a] ?? 0
+            let mb = magnitudes[b] ?? 0
+            if ma == mb {
+                if a.price == b.price { return a.index < b.index }
+                return keepHigher ? a.price > b.price : a.price < b.price
+            }
+            return ma > mb
         }
         var out: [KMark] = []
         for item in ranked {
@@ -659,11 +728,15 @@ struct KLineChart: View {
     /// 若按画布宽算（1.14.0 的做法），捏合放大画布后轴会跟着变宽变窄，
     /// 同一个价格刻度在两次缩放之间宽度都不一样。
     ///
-    /// 44pt 是按 390pt 竖屏定的：全屏横屏 ~800pt 时价格数字（9pt 等宽，
-    /// "1,234.56" 约 9 字宽 ≈ 49pt）挤在一条里会贴边。按视口宽 7% 放大
-    /// 并封顶 72：竖屏 390 → 44（不变），横屏 800 → 56。
+    /// 1.17.0：从 44/72 收窄到 32/56。A 股价格 4–5 个字符（"5.95" / "4.078"），
+    /// 9pt 等宽约 22–28pt 就够，44 有一半是空白——老板说的「竖着的长方形
+    /// 太宽了」。竖屏 390 → 32，横屏 800 → 44。
+    ///
+    /// `axisW - 4` 在 32pt 下是 28pt，装得下 `5.95` / `4.078`；`1234.56`
+    /// （7 字符）会略挤，由轴文字的 `minimumScaleFactor(0.8)` 兜住，
+    /// **不换行**——价格换行比缩字更糟。
     private func axisWidth(viewportWidth: CGFloat) -> CGFloat {
-        return min(max(44, viewportWidth * 0.07), 72)
+        return min(max(32, viewportWidth * 0.055), 56)
     }
 
     /// `viewportWidth` 是**视口**宽度（外层 geo），不是画布宽度：
@@ -852,7 +925,7 @@ struct KLineChart: View {
 
         // 副图：MACD / RSI / 均线 / 布林之一。
         if let sub = layout.sub, g.panelBot - g.panelTop >= 8 {
-            drawPanel(ctx, ind: sub, geom: g, x: x, width: size.width)
+            drawPanel(ctx, ind: sub, geom: g, x: x)
         }
 
         // 日期轴：首、中、尾三个，缩略图不画。
@@ -893,16 +966,20 @@ struct KLineChart: View {
 
     /// 自动高低点标注：一个三角标记 + 一条水平虚线 + 一个价格文字。
     ///
-    /// 三个约束写在代码里而不是靠记性：
+    /// 四个约束写在代码里而不是靠记性：
     /// 1. **标记不画圆点**——圆点已经被 `overlays.points`（成交 / 观察日志）
     ///    占用了，混在一起就分不清「这是自动算的」还是「这是用户记的」。
     ///    高点画朝下的实心三角（尖贴着 high），低点画朝上的。
-    /// 2. **价格只标一处**：贴在虚线右端靠左一点（`plotW - 4`，避让右侧价格轴），
-    ///    不再另在标记点旁边印一遍——同一个数字出现两次只会让人以为是两个价。
-    /// 3. **颜色比叠加线淡**：`ink3` 的 0.35（虚线）/ 0.6（标记与文字），
-    ///    叠加线是 0.85 起。先画的淡、后画的实，层次一眼就分得出来。
+    /// 2. **价格只标一处**：1.17.0 起贴在**三角旁边**（高点在上、低点在下的
+    ///    外侧 3pt），水平夹在图内。以前贴在虚线右端 `plotW - 4`，三角和文字
+    ///    分在两处，读者要连线才能配对；放一起才叫「标出是哪个点」。
+    /// 3. **颜色有语义**：高点用 `theme.up`（涨红）、低点用 `theme.down`（跌绿）——
+    ///    顶/底和涨红跌绿是同一套语言，一眼就能分辨，也不会和灰色说明文字混在
+    ///    一起。以前统一用最淡的 `ink3`，纸色底上几乎看不见。
+    /// 4. **不透明度分层**：虚线 0.55（横贯全屏，太实会盖住蜡烛）/ 三角 1.0 /
+    ///    文字 1.0（实心、必须看得见）。叠加线是 0.85 起，层次仍分得出来。
     ///
-    /// 光标选中某根时，那根若正好是标注点，标记与虚线**提亮**（0.6 → 0.95）：
+    /// 光标选中某根时，那根若正好是标注点，虚线**提亮**（0.55 → 0.95）：
     /// 不用换颜色、不新增图例，只是同一处更清楚。
     private func drawMarks(_ ctx: GraphicsContext, g: Geom,
                            x: (Int) -> CGFloat, y: (Double) -> CGFloat) {
@@ -910,19 +987,20 @@ struct KLineChart: View {
         // 绝不放进 @State——滚动 / 缩放都会重建视图，存下来的会过期。
         let marks = SwingMath.marks(bars)
         let dash = StrokeStyle(lineWidth: 0.8, dash: [3, 3])
-        let tri: CGFloat = 3.2
+        let tri: CGFloat = 4.0
         for mark in marks {
             let my = y(mark.price)
             guard my >= g.plotTop - 1, my <= g.plotBottom + 1 else { continue }
             let mx = x(mark.index)
             let active = cursor == mark.index
-            let lineAlpha: Double = active ? 0.95 : 0.35
-            let markAlpha: Double = active ? 1 : 0.6
+            let lineAlpha: Double = active ? 0.95 : 0.55
+            // 高低点各自有语义色，不再共用 ink3。
+            let color = mark.kind == .high ? theme.up : theme.down
 
             var line = Path()
             line.move(to: CGPoint(x: 0, y: my))
             line.addLine(to: CGPoint(x: g.plotW, y: my))
-            ctx.stroke(line, with: .color(theme.ink3.opacity(lineAlpha)), style: dash)
+            ctx.stroke(line, with: .color(color.opacity(lineAlpha)), style: dash)
 
             // 三角：高点尖朝下贴在 high 上方，低点尖朝上贴在 low 下方。
             // 纵向留 1pt 缝，免得和影线端点黏成一团。
@@ -937,16 +1015,25 @@ struct KLineChart: View {
                 shape.addLine(to: CGPoint(x: mx + tri, y: my + 1 + tri))
             }
             shape.closeSubpath()
-            ctx.fill(shape, with: .color(theme.ink3.opacity(markAlpha)))
+            ctx.fill(shape, with: .color(color))
 
-            // 价格文字：水平锚 .trailing、右端距绘图区右缘 4pt；
-            // 纵向按 kind 让字避开线本身（高点字在线下、低点字在线上），
-            // 否则虚线正好穿过字的中腰。
-            let text = Text(TJFormat.price(mark.price))
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundColor(theme.ink3.opacity(markAlpha))
-            let ty = mark.kind == .high ? my + 7 : my - 7
-            ctx.draw(text, at: CGPoint(x: g.plotW - 4, y: ty), anchor: .trailing)
+            // 价格文字：贴在三角外侧 3pt（高点在上、低点在下的外侧），
+            // 与标记同色、10pt semibold 等宽，衬一层极淡 card 底让字压在
+            // 蜡烛上也能读——衬底必须小且半透明，不能做成色块盖住行情。
+            let text = TJFormat.price(mark.price)
+            let textW = CGFloat(text.count) * 6 + 4
+            let textH: CGFloat = 14
+            let ty = mark.kind == .high ? my - 1 - tri - 3 - textH / 2
+                                        : my + 1 + tri + 3 + textH / 2
+            // 水平夹在图内：文字中心离左右边缘至少半个牌宽，否则贴边被裁。
+            let tx = min(max(mx, textW / 2 + 1), max(g.plotW - textW / 2 - 1, textW / 2 + 1))
+            let rect = CGRect(x: tx - textW / 2, y: ty - textH / 2, width: textW, height: textH)
+            ctx.fill(Path(roundedRect: rect, cornerRadius: 2),
+                     with: .color(theme.card.opacity(0.88)))
+            ctx.draw(Text(text)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(color),
+                     at: CGPoint(x: tx, y: ty), anchor: .center)
         }
     }
 
@@ -979,9 +1066,13 @@ struct KLineChart: View {
         // 否则最上/最下那根的价格标签会有一半跑到画布外。
         let labelText = TJFormat.price(bar.close)
         let labelH: CGFloat = 14
+        // 下限 34 **不能动**：光标读数牌比刻度字重要，宁可溢出轴宽。
+        // 但 1.17.0 轴宽收到 32 后 `plotW + 2 + 34` 会超出画布右缘 4pt，
+        // 牌子的右半截被裁掉——所以 x 再夹一次到画布内（牌宽优先于右内边距）。
         let labelW = max(g.axisW - 4, 34)
         let labelY = min(max(cy - labelH / 2, g.plotTop), size.height - labelH - 1)
-        let labelRect = CGRect(x: g.plotW + 2, y: labelY, width: labelW, height: labelH)
+        let labelX = min(g.plotW + 2, max(size.width - labelW - 1, g.plotW))
+        let labelRect = CGRect(x: labelX, y: labelY, width: labelW, height: labelH)
         ctx.fill(Path(roundedRect: labelRect, cornerRadius: 3),
                  with: .color(theme.ink))
         ctx.draw(Text(labelText)
@@ -1040,7 +1131,7 @@ struct KLineChart: View {
 
     /// 副图：一条分界线、一个可选的零轴、柱状图、折线、标题和右边缘刻度。
     private func drawPanel(_ ctx: GraphicsContext, ind: Indicator, geom g: Geom,
-                           x: (Int) -> CGFloat, width: CGFloat) {
+                           x: (Int) -> CGFloat) {
         var lo = ind.fixedLo
         var hi = ind.fixedHi
         if !ind.hasFixed {
@@ -1121,12 +1212,16 @@ struct KLineChart: View {
                  at: CGPoint(x: 2, y: top + 9), anchor: .leading)
 
         // 右边缘刻度只留两个，40pt 的带子里塞更多就挤成一团。
+        //
+        // 1.17.0 自查：原来画在 `width - 1`（画布右缘），而右侧价格轴是
+        // 贴视口右缘的 overlay、压在上面——副图刻度会钻到轴文字底下，
+        // 两者叠成一团。改画在 `g.plotW - 1`（绘图区右缘），与轴分居。
         if !ind.ratio {
-            ctx.draw(axisTextValue(TJFormat.price(hi)), at: CGPoint(x: width - 1, y: top + 9), anchor: .trailing)
+            ctx.draw(axisTextValue(TJFormat.price(hi)), at: CGPoint(x: g.plotW - 1, y: top + 9), anchor: .trailing)
         }
         if ind.hasFixed {
             ctx.draw(axisTextValue(String(format: "%.0f", lo)),
-                     at: CGPoint(x: width - 1, y: bot - 1), anchor: .trailing)
+                     at: CGPoint(x: g.plotW - 1, y: bot - 1), anchor: .trailing)
         }
 
         // 1.16.0：副图自己的最低点。**画在副图的坐标系里**（yOf），
@@ -1156,9 +1251,14 @@ struct KLineChart: View {
 
     /// 右侧价格轴。单独一层、不随横向滚动走，否则往左滑就看不到刻度了。
     ///
-    /// 宽度取 `g.axisW`（不再是写死的 44）：全屏横屏时按画布宽度放大，
-    /// 价格数字才不贴边。文字统一留 3pt 右内边距，否则最右一位数字会压到
-    /// 卡片边缘。
+    /// 宽度取 `g.axisW`（`axisWidth(viewportWidth:)`）：轴贴在视口右缘，
+    /// 跟视口宽走、不跟画布滚动。
+    ///
+    /// 1.17.0：删掉了铺满整条右缘的 `Rectangle` 底板（`card` 0.92，
+    /// 竖 32~72pt、横 800pt）——老板看到的「一直有一个竖着的长方形」
+    /// 就是它。轴文字直接压在纸色底上，`ink3` 的对比度本来就够；
+    /// 只给文字自己加极淡衬底（`card` 0.75 + 圆角 2 + 水平 1.5pt 内边距），
+    /// 压在蜡烛上也不会糊。
     @ViewBuilder
     private func axisOverlay(size: CGSize) -> some View {
         if compact {
@@ -1166,9 +1266,6 @@ struct KLineChart: View {
         } else if let range = priceRange(), let g = geometry(size, viewportWidth: size.width) {
             let plotH = max(g.plotBottom - g.plotTop, 1)
             ZStack(alignment: .topTrailing) {
-                Rectangle()
-                    .fill(theme.card.opacity(0.92))
-                    .frame(width: g.axisW)
                 VStack(alignment: .trailing, spacing: 0) {
                     axisText(TJFormat.price(range.hi))
                         // 顶部留 2pt：padTop 只有 6，减完是 0，字会顶到画布上沿。
@@ -1181,6 +1278,9 @@ struct KLineChart: View {
                 }
                 .frame(width: g.axisW, alignment: .trailing)
                 // 叠加线的价格，画在它自己的高度上：止损在哪一眼可见。
+                // 每项先被 ZStack 的 `.topTrailing` 对齐到顶（y=0），
+                // 再由 `.offset(y: ly - 6)` 下移到自己的高度——`offset` 是
+                // 布局之后的平移，所以这里的 y 确实是「离画布顶多远」。
                 ForEach(Array(overlays.levels.enumerated()), id: \.offset) { pair in
                     if pair.element.price > 0 {
                         let ly = g.plotTop + CGFloat((range.hi - pair.element.price) / (range.hi - range.lo)) * plotH
@@ -1192,7 +1292,7 @@ struct KLineChart: View {
                     }
                 }
             }
-            .frame(width: g.axisW, height: size.height)
+            .frame(width: g.axisW, height: size.height, alignment: .topTrailing)
         }
     }
 
@@ -1205,6 +1305,15 @@ struct KLineChart: View {
     private func axisText(_ text: String, color: Color? = nil) -> some View {
         Text(text)
             .font(.system(size: 9, design: .monospaced))
+            // 字号 32pt 轴下可用宽度 28pt，`1234.56` 这类 7 字符价格会略挤：
+            // 缩到 0.8 倍兜住，不换行（价格换行比缩字更糟）。
+            .minimumScaleFactor(0.8)
+            .lineLimit(1)
+            .padding(.horizontal, 1.5)
+            .background(
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(theme.card.opacity(0.75))
+            )
             .foregroundColor(color ?? theme.ink3)
     }
 

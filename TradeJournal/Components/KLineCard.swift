@@ -15,6 +15,9 @@ struct KLineCard: View {
     @Environment(\.theme) private var theme
 
     var symbol: String
+    /// 标的名称（「这是哪只票」的主信息）。空串或和代码相同时 header 不渲染，
+    /// 避免出现「601988 K线 601988」。标识文字恒用 ink/ink2，不跟涨跌变色。
+    var name: String = ""
     var market: String
     var overlays: KOverlays
 
@@ -52,9 +55,10 @@ struct KLineCard: View {
     /// OrientationLock 持有，这里只是它的一份界面镜像。
     @State private var isLandscape = true
 
-    init(symbol: String, market: String, overlays: KOverlays = KOverlays(),
+    init(symbol: String, name: String = "", market: String, overlays: KOverlays = KOverlays(),
          period: KPeriod = .day) {
         self.symbol = symbol
+        self.name = name
         self.market = market
         self.overlays = overlays
         _period = State(initialValue: period)
@@ -93,7 +97,8 @@ struct KLineCard: View {
                           prefs: $prefs, savingSlot: $savingSlot,
                           prefsError: $prefsError, slotWidth: $slotWidth,
                           cursor: $cursor,
-                          layout: layout, symbol: symbol, overlays: overlays,
+                          layout: layout, symbol: symbol, name: name,
+                          overlays: overlays,
                           fullscreen: fullscreen, isLandscape: isLandscape,
                           onSelectPeriod: selectPeriod,
                           onRefresh: refresh,
@@ -140,7 +145,12 @@ struct KLineCard: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 guard fullscreen else { return }
                 OrientationLock.shared.enterLandscape()
-                isLandscape = OrientationLock.shared.isLandscape
+                // 1.17.0：这里校正的是「实际朝向」而不是 mask 镜像。
+                // `isLandscape` 这个 @State 的初值 true 是「这张全屏要横着
+                // 看」的**意图**；0.35s 后拿 `actualIsLandscape`（读
+                // windowScene.interfaceOrientation）校正——设备方向锁拦下
+                // 转屏时，按钮图标显示的是真实方向，不再停在意图上。
+                isLandscape = OrientationLock.shared.actualIsLandscape
             }
         }
         .statusBarHidden(true)

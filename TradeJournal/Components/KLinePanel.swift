@@ -31,6 +31,9 @@ struct KLinePanel: View {
 
     var layout: ChartLayout
     var symbol: String
+    /// 标的名称。卡片态与全屏态都显示（老板只提了全屏，但两处一致才不割裂）；
+    /// 空串或与代码相同时不渲染。恒用 `theme.ink2`，不跟涨跌变色。
+    var name: String = ""
     var overlays: KOverlays
     /// 全屏：不画卡片标题、右上角换成关闭按钮、图占满剩余高度。
     var fullscreen: Bool
@@ -231,22 +234,46 @@ struct KLinePanel: View {
         return code + tail
     }
 
+    /// 标的名：空串或与代码相同时不渲染（避免「601988 K线 601988」）。
+    ///
+    /// 字号比代码小 2pt、不用等宽体——名称是「哪只票」的补充信息，
+    /// 代码才是唯一标识。恒用 `ink2`，**不跟涨跌变色**（1.14.0 铁律）。
+    private var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != symbol else { return "" }
+        return trimmed
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // 卡片态以前只写「K线」，标的代码要抬头看别处才知道是哪只；
             // 现在两种状态统一成「代码 + K线」，代码用等宽体，和列表里
             // 的标的名是同一套字形。字号卡片态反而更大一点：卡片态没有
             // 全屏那样一整屏的留白，字小了会被右边的现价压没。
+            //
+            // 1.17.0：代码后面接标的名（老板：「进入全屏之后，你光显示代码，
+            // 不显示这个标的名字了」）。名称是「这是哪只票」的主信息，
+            // 必须紧跟代码，不能推到行尾。挤的时候先截名称、再挤现价。
             headerTitle
                 .foregroundColor(theme.ink)
                 // 横向 fixedSize：宁可挤掉右边的现价，也绝不截断标的代码。
                 // 代码是「这是哪只」的唯一标识，截一半等于换了一只股。
                 .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(2)
+                .layoutPriority(3)
+            if !displayName.isEmpty {
+                Text(displayName)
+                    .font(.system(size: (fullscreen ? 17 : 18) - 2))
+                    .foregroundColor(theme.ink2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
+            }
             if let last = series?.lastClose {
                 Text(TJFormat.price(last))
                     .font(.system(size: 13, weight: .medium, design: .monospaced))
                     .foregroundColor(theme.ink2)
+                    .lineLimit(1)
+                    .layoutPriority(0)
             }
             Spacer(minLength: 8)
             if series?.stale == true {
@@ -254,61 +281,65 @@ struct KLinePanel: View {
             }
             // 捏合放大过之后给一个明确的回默认出口：没有它，用户捏到 26pt
             // 就只能反着捏回去，很难捏准。全屏里规则完全相同。
+            //
+            // 1.17.0 自查：这几个图标按钮原来只有字形本身可点（12–13pt），
+            // 远小于 30pt 的最小命中区。统一套 `headerIconButton`，
+            // 字形不变、命中区补到 30×30。
             if abs(slotWidth - KLineChart.defaultSlot) > 0.01 {
-                Button(action: {
-                    Haptics.tap()
+                headerIconButton("arrow.left.and.right.square", size: 12,
+                                 tint: theme.ink3, label: "复位缩放") {
                     onResetSlot()
-                }) {
-                    Image(systemName: "arrow.left.and.right.square")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(theme.ink3)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityLabel("复位缩放")
             }
-            Button(action: {
-                Haptics.tap()
+            headerIconButton("arrow.clockwise", size: 12, tint: theme.accent,
+                             label: "刷新 K 线", disabled: isBusy) {
                 onRefresh()
-            }) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.accent)
             }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(isBusy)
-            .accessibilityLabel("刷新 K 线")
 
             if fullscreen {
                 // 横竖切换。图标表示「点下去会变成什么」，不是当前是什么：
                 // 现在是横屏就显示「转到竖屏」的那个符号。让人猜图标含义
                 // 是这类按钮最常见的失败。
-                Button(action: {
-                    Haptics.tap()
+                headerIconButton(isLandscape
+                                 ? "rectangle.portrait.rotate"
+                                 : "rectangle.landscape.rotate",
+                                 size: 13, tint: theme.ink2,
+                                 label: isLandscape ? "切到竖屏" : "切到横屏",
+                                 disabled: onToggleOrientation == nil) {
                     onToggleOrientation?()
-                }) {
-                    Image(systemName: isLandscape
-                          ? "rectangle.portrait.rotate"
-                          : "rectangle.landscape.rotate")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(theme.ink2)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(onToggleOrientation == nil)
-                .accessibilityLabel(isLandscape ? "切到竖屏" : "切到横屏")
 
                 // 全屏唯一的关闭出口：右上角 ×。
-                Button(action: {
-                    Haptics.tap()
+                headerIconButton("xmark", size: 13, weight: .semibold,
+                                 tint: theme.ink2, label: "退出全屏") {
                     onExpand?()
-                }) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.ink2)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityLabel("退出全屏")
             }
         }
+    }
+
+    /// 头部图标按钮：字形 + 30×30 命中区。
+    ///
+    /// 字形本身只有 12–13pt，直接当按钮的话手指点不准（HIG 的下限是 30pt）。
+    /// 用 `.frame(width:height:)` 而不是 `contentShape` + padding：前者
+    /// 参与布局，header 的横向空间按真实命中区算，不会被相邻按钮叠住。
+    private func headerIconButton(_ symbol: String, size: CGFloat,
+                                  weight: Font.Weight = .medium,
+                                  tint: Color, label: String,
+                                  disabled: Bool = false,
+                                  action: @escaping () -> Void) -> some View {
+        return Button(action: {
+            Haptics.tap()
+            action()
+        }) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: weight))
+                .foregroundColor(tint)
+                .frame(width: 30, height: 30)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(disabled)
+        .accessibilityLabel(label)
     }
 
     // MARK: 周期切换
@@ -348,12 +379,16 @@ struct KLinePanel: View {
                 .foregroundColor(selected ? theme.ink : theme.ink3)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 5)
+                // 1.17.0 自查：12pt 字 + 上下各 5pt = 约 24pt 高，不到 30pt。
+                // `minHeight` 只补高度、不改字号，选中态的底色仍只包住文字。
+                .frame(minHeight: 30)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(selected ? theme.card : Color.clear)
                 )
         }
         .buttonStyle(PlainButtonStyle())
+        .contentShape(Rectangle())
     }
 
     // MARK: 指标开关
@@ -369,17 +404,20 @@ struct KLinePanel: View {
                     Haptics.tap()
                     onOpenSettings()
                 }) {
+                    // 1.17.0 自查：命中区补到 30pt 高（同 periodButton / slotChip）。
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(theme.ink3)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
+                        .frame(minHeight: 30)
                         .background(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(theme.ground)
                         )
                 }
                 .buttonStyle(PlainButtonStyle())
+                .contentShape(Rectangle())
                 .disabled(prefs == nil)
             }
             if let message = prefsError {
@@ -410,24 +448,33 @@ struct KLinePanel: View {
             Haptics.select()
             onToggleSlot(slot)
         }) {
-            HStack(spacing: 4) {
-                if busy {
-                    ProgressView()
-                        .scaleEffect(0.6)
-                        .frame(width: 8, height: 8)
+            // 1.17.0 自查：`if busy { ProgressView() }` 是条件渲染，
+            // 它插进 HStack 会让 chip 宽度在「保存中」跳一下（12pt），
+            // 三个 chip 一起挤，kindBar 那一行会横向抖。改成 overlay：
+            // 转圈叠在右侧、不占布局宽度，子视图数量恒定。
+            //
+            // 命中区：11pt 字 + 上下各 5pt ≈ 23pt 高，补 `minHeight: 30`。
+            Text(slotLabel(slot))
+                .font(.system(size: 11, weight: on ? .semibold : .regular))
+                .foregroundColor(on ? theme.ink : theme.ink3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(minHeight: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(on ? theme.accent.opacity(0.14) : theme.ground)
+                )
+                .overlay(alignment: .trailing) {
+                    // 转圈落在 chip 右侧那 8pt 内边距里（不压字、不加宽）。
+                    if busy {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .frame(width: 8, height: 8)
+                    }
                 }
-                Text(slotLabel(slot))
-                    .font(.system(size: 11, weight: on ? .semibold : .regular))
-            }
-            .foregroundColor(on ? theme.ink : theme.ink3)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(on ? theme.accent.opacity(0.14) : theme.ground)
-            )
         }
         .buttonStyle(PlainButtonStyle())
+        .contentShape(Rectangle())
         .disabled(prefs == nil || savingSlot != nil)
     }
 
@@ -437,9 +484,12 @@ struct KLinePanel: View {
     private var chart: some View {
         switch state {
         case .loading:
+            // 1.17.0 自查：卡片态的占位块原来写死 220，而真图是
+            // `cardChartHeight`（260）——数据一到，整块往下跳 40pt，
+            // 正是 1.16.0 修过的同一类「高度跳变」。占位块改用同一个常量。
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(theme.ground)
-                .frame(height: fullscreen ? 260 : 220)
+                .frame(height: fullscreen ? 260 : Self.cardChartHeight)
                 .overlay(
                     Text("取 K 线…")
                         .font(.system(size: 12))
@@ -452,21 +502,35 @@ struct KLinePanel: View {
                     .font(.system(size: 12))
                     .foregroundColor(theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("重试") {
+                // 1.17.0 自查：裸 `Button("重试")` 的命中区就是 12pt 字本身，
+                // 补内边距 + minHeight 30，并给明确的 contentShape。
+                Button {
                     Haptics.tap()
                     onRefresh()
+                } label: {
+                    Text("重试")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(theme.accent)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 30)
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(theme.accent)
+                .buttonStyle(PlainButtonStyle())
+                .contentShape(Rectangle())
             }
             .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
             .padding(.vertical, 8)
         case .loaded:
             if let series = series, !series.isEmpty {
+                // 1.17.0：图上方那行 `indicatorLegend` 已删。1.16.0 把读数条改成
+                // 恒定存在后，指标数值（`readoutIndicators`）已经全部列在读数条里，
+                // 图上方那行渲染的是**同一批**「20:1.078」chip——老板说的
+                // 「显示了两行均线的数据，重复了」。指标数值的唯一来源是读数条。
+                // `ChartLayout.legendGroups` 保留不删（它是服务端布局的镜像，
+                // 删字段会牵动解码），只是不再有视图引用它。
+                //
+                // 这里只剩 `chartCanvas`，外面仍包一层 VStack + frame：
+                // 子视图数量与 1.16.0 一致（1 个），高度结论不变。
                 VStack(alignment: .leading, spacing: 6) {
-                    if !layout.isEmpty {
-                        indicatorLegend
-                    }
                     chartCanvas(series)
                 }
                 .frame(maxWidth: .infinity, maxHeight: fullscreen ? CGFloat.infinity : nil,
@@ -511,7 +575,10 @@ struct KLinePanel: View {
             // - 底色 theme.card 0.86 + 圆角 6：图表右下角可能有蜡烛和量能柱，
             //   纯图标压在上面看不清；不透明一点又太抢，0.86 刚好透出底下；
             // - padding 4：贴着图边缘会被当成滚动条；
-            // - 宽 30 + padding 4 = 34pt < 轴宽 44pt，**不覆盖右侧价格轴**；
+            // - 宽 30 + padding 4 = 34pt。1.17.0 轴宽从 44 收到 32，34 > 32
+            //   横向**已经压进轴内 2pt**，但不会遮住刻度：竖屏 390×260 下
+            //   轴下端刻度底边在 y≈198、按钮顶边在 y=226，纵向差 28pt；
+            //   全屏态根本没有这个按钮，而全屏才是横屏宽轴（44pt）的场景；
             // - 它在 overlay 层、自己消费点击，长按光标在图上其他区域照常工作；
             //   而它不消费长按，长按落在按钮上时按钮的点击判定会取消，
             //   事件照常往上传给 KLineChart 的 cursorGesture。
@@ -536,52 +603,6 @@ struct KLinePanel: View {
                     .padding(.bottom, 4)
                     .accessibilityLabel("全屏查看 K 线")
                 }
-        }
-    }
-
-    /// 指标图例。和网页端一样画在图的紧上方：一行组名 + 「20:1.078」这样的 chip。
-    private var indicatorLegend: some View {
-        ViewThatFits(in: .horizontal) {
-            legendLine(wrapped: false)
-            legendLine(wrapped: true)
-        }
-    }
-
-    private func legendLine(wrapped: Bool) -> some View {
-        let groups = layout.legendGroups
-        return Group {
-            if wrapped {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(groups) { group in
-                        legendGroupView(group)
-                    }
-                }
-            } else {
-                HStack(spacing: 10) {
-                    ForEach(groups) { group in
-                        legendGroupView(group)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-    }
-
-    private func legendGroupView(_ group: LegendGroup) -> some View {
-        HStack(spacing: 6) {
-            Text(group.name)
-                .font(.system(size: 10))
-                .foregroundColor(theme.ink3)
-            ForEach(group.chips) { chip in
-                HStack(spacing: 3) {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(indColor(chip.color))
-                        .frame(width: 8, height: 2)
-                    Text(chip.text)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundColor(theme.ink2)
-                }
-            }
         }
     }
 
