@@ -13,6 +13,7 @@ struct ReviewSheet: View {
     let api: APIClient
     let symbol: String
     let name: String
+    let dayTrade: Bool
     let roundSeq: Int
     let planID: Int?
 
@@ -91,7 +92,7 @@ struct ReviewSheet: View {
                     Text(name)
                         .font(.system(size: 15, design: .serif))
                         .foregroundColor(DossierTheme.ink)
-                    DossierMarketBadge(dayTrade: false)
+                    DossierMarketBadge(dayTrade: dayTrade)
                 }
             }
             .padding(.top, 5)
