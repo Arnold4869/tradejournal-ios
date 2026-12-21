@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<!--
+方向 H · 标的档案（基于方向 E 的实现级深化稿 v7）
+基准：mockups-E.html（commit f5c456d）。核心交互模型不变：以标的为中心，每个标的一份持续累积的档案；
+6 个固定栏目（立项/建仓/加减仓/观察/平仓/复盘）；同一标的多轮交易分为「当前轮次」与「历史轮次」。
+本稿只补完成度：档案脊边界、六栏密度、轮次表形态、记成交归属与动作状态、复盘两类、档案柜排序。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向 H · 标的档案深化 — 交易日志设计稿 v7</title>
+<style>
+  :root{
+    --bg:#FBFAF7; --ink:#1B1F24; --ink2:#565D65; --faint:#9BA1A7;
+    --line:#DCDFE3; --line2:#B7BDC4; --accent:#2B4C7E;
+    --up:#B04230; --dn:#2C6A52;
+    --sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#D8DBDE; padding:40px; overflow-x:auto;
+    display:flex; flex-direction:row; gap:40px; align-items:flex-start;
+    font-family:var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased;
+  }
+  .phone{
+    width:390px; height:844px; flex:0 0 390px; position:relative;
+    background:var(--bg); overflow:hidden; font-variant-numeric:tabular-nums;
+    display:flex; flex-direction:column;
+  }
+  .num{font-family:var(--mono); font-variant-numeric:tabular-nums;}
+  .up{color:var(--up);} .dn{color:var(--dn);}
+  .tmk{font-family:var(--mono); font-size:9px; font-weight:400; color:var(--faint); letter-spacing:.02em; margin-left:5px;}
+  .stbar{
+    height:38px; flex:0 0 38px; display:flex; align-items:flex-end; justify-content:space-between;
+    padding:0 20px 8px; font-size:10.5px; color:var(--ink2); border-bottom:1px solid var(--line);
+  }
+  .stbar .sys{font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; color:var(--faint);}
+  .tagline{
+    position:absolute; right:14px; bottom:7px; font-family:var(--mono); font-size:9px;
+    color:var(--faint); letter-spacing:.06em;
+  }
+  .dochead{padding:12px 20px 0; border-bottom:1.5px solid var(--ink);}
+  .dochead .kicker{font-family:var(--mono); font-size:9px; letter-spacing:.18em; color:var(--faint);}
+  .dochead h1{margin:5px 0 2px; font-size:29px; font-weight:600; letter-spacing:-.02em; line-height:1.1;}
+  .dochead h1 .nm{font-size:17px; font-weight:500; letter-spacing:.02em; margin-left:8px;}
+  .dochead .sub{font-size:10.5px; color:var(--ink2); margin:7px 0 11px; letter-spacing:.01em;}
+  .spine{
+    display:flex; align-items:center; gap:0; padding:8px 20px 0; border-bottom:1px solid var(--line);
+    font-family:var(--mono); font-size:10px; color:var(--faint);
+  }
+  .spine .cap{font-family:var(--sans); font-size:9.5px; letter-spacing:.14em; margin-right:10px;}
+  .spine .arrow{font-size:14px; color:var(--ink2); padding:0 8px;}
+  .spine .arrow.off{color:var(--line);}
+  .spine .ids{display:flex; gap:11px; align-items:flex-end; padding-bottom:7px;}
+  .spine .ids i{font-style:normal; padding-bottom:2px;}
+  .spine .ids .on{color:var(--ink); font-weight:700; font-size:12px; border-bottom:2px solid var(--accent);}
+  .scroll{flex:1 1 auto; overflow:hidden;}
+  .sect{padding:11px 20px 0;}
+  .sect h4{
+    margin:0 0 6px; display:flex; justify-content:space-between; align-items:baseline;
+    font-size:10px; letter-spacing:.16em; color:var(--ink2); font-weight:600;
+  }
+  .sect h4 .n{font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.06em; font-weight:400;}
+  .rule{height:1px; background:var(--line2); margin:0 20px;}
+  .ladder{padding:0 20px;}
+  .lrow{
+    display:grid; grid-template-columns:24px 62px 1fr; gap:8px; align-items:baseline;
+    padding:9px 0 8px; border-bottom:1px solid var(--line);
+  }
+  .lrow .ix{font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.06em;}
+  .lrow .col{font-size:11px; color:var(--ink2); letter-spacing:.06em;}
+  .lrow .v{font-size:12px; line-height:1.45; color:var(--ink);}
+  .lrow .v em{font-style:normal; color:var(--ink2); font-size:10.5px;}
+  .lrow .empty{color:var(--faint); font-family:var(--mono);}
+  .lrow .orig{font-size:11.5px; line-height:1.55;}
+  .fields{padding:9px 20px 0; font-size:10.5px; color:var(--ink2); line-height:1.7;}
+  .fields b{font-family:var(--mono); font-weight:600; color:var(--ink); font-size:10.5px;}
+  .tbl{padding:0 20px;}
+  .tr{
+    display:grid; align-items:center; padding:8px 0; border-bottom:1px solid var(--line);
+    font-size:11px; gap:6px;
+  }
+  .tr.th{font-size:9px; letter-spacing:.1em; color:var(--faint); font-family:var(--mono); border-bottom:1px solid var(--line2); padding:6px 0;}
+  .tr .r{text-align:right; font-family:var(--mono); font-size:10.5px;}
+  .tr.on{font-weight:600;}
+  .tr.on .ix{color:var(--accent);}
+  .tr .ix{font-family:var(--mono); font-size:10px; color:var(--faint);}
+  .batch{display:grid; grid-template-columns:20px 1fr 54px 68px 62px; gap:6px;}
+  .rounds{display:grid; grid-template-columns:34px 62px 62px 42px 1fr 54px; gap:5px;}
+  .cabinet{display:grid; grid-template-columns:60px 1fr 34px 34px 66px 44px; gap:5px;}
+  .obs{padding:0 20px;}
+  .obs .o{padding:7px 0; border-bottom:1px solid var(--line); font-size:11px; line-height:1.5;}
+  .obs .o .d{font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.06em; display:block; margin-bottom:2px;}
+  .form{padding:0 20px;}
+  .frow{display:flex; align-items:baseline; padding:9px 0; border-bottom:1px solid var(--line);}
+  .frow label{width:66px; flex:0 0 66px; font-size:9.5px; letter-spacing:.12em; color:var(--faint); font-family:var(--mono);}
+  .frow .val{flex:1; font-size:14px; font-family:var(--mono);}
+  .frow .val.cn{font-family:var(--sans); font-size:13px;}
+  .frow .unit{font-size:10px; color:var(--faint);}
+  .seg{display:flex; gap:18px; padding:9px 20px 8px; border-bottom:1px solid var(--line); font-size:12px; color:var(--faint);}
+  .seg .on{color:var(--accent); font-weight:600; border-bottom:2px solid var(--accent); padding-bottom:2px;}
+  .primary{
+    position:absolute; left:20px; right:20px; bottom:24px; height:46px;
+    background:var(--ink); color:var(--bg); display:flex; align-items:center; justify-content:center;
+    font-size:13px; letter-spacing:.16em;
+  }
+  .setrow{display:flex; justify-content:space-between; align-items:baseline; padding:11px 0; border-bottom:1px solid var(--line); font-size:11.5px;}
+  .setrow .v{font-family:var(--mono); font-size:11px; color:var(--ink2);}
+  .setrow .v.on{color:var(--accent);}
+  .empty-screen{display:flex; flex-direction:column; justify-content:center; padding:0 26px; height:100%;}
+  .empty-screen h2{margin:0 0 10px; font-size:26px; font-weight:600; letter-spacing:-.01em;}
+  .empty-screen .fl{font-size:11px; color:var(--ink2); line-height:1.7;}
+  .empty-screen .acts{display:flex; gap:20px; margin-top:26px; font-size:13px; color:var(--accent); font-weight:600;}
+
+  /* ---- v7 新增：状态与边界 ---- */
+  .blk{padding:12px 20px 0;}
+  .blk .cap{font-family:var(--mono); font-size:9px; letter-spacing:.12em; color:var(--faint); margin-bottom:6px;}
+  .blk .cap b{color:var(--accent); font-weight:600;}
+  .note{font-family:var(--mono); font-size:9px; color:var(--faint); line-height:1.6; padding-top:5px;}
+  .searchrow{display:flex; align-items:center; gap:8px; padding:7px 20px 0; font-size:11px; color:var(--ink2);}
+  .searchrow .box{flex:1; border-bottom:1px solid var(--line2); padding:5px 0; color:var(--faint); font-family:var(--mono); font-size:10px;}
+  .pgr{font-family:var(--mono); font-size:9px; color:var(--faint); letter-spacing:.06em; padding:5px 0 0;}
+  .trunc{display:inline-block; max-width:128px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom;}
+  .badge{font-family:var(--mono); font-size:9px; letter-spacing:.1em; color:var(--accent); border-bottom:1px solid var(--accent); padding-bottom:1px;}
+  .badge.bad{color:var(--up); border-color:var(--up);}
+  .badge.mid{color:var(--ink2); border-color:var(--line2);}
+  .acts2{display:flex; gap:18px; padding:7px 0 0; font-size:11px; color:var(--accent);}
+  .keypad{display:grid; grid-template-columns:repeat(3,1fr); gap:0 8px; padding:8px 20px 0; font-family:var(--mono); font-size:13px; color:var(--ink2);}
+  .keypad span{text-align:center; padding:6px 0; border-bottom:1px solid var(--line);}
+  .menu{display:flex; gap:16px; padding:7px 0 0; font-size:11px; color:var(--ink2);}
+  .menu span:first-child{color:var(--accent);}
+</style>
+</head>
+<body>
+
+<!-- ============ H1 档案 主界面（标准态） ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">档案 03 / 12</span></div>
+  <div class="spine">
+    <span class="cap">档案脊</span><span class="arrow">‹</span>
+    <span class="ids"><i>01</i><i>02</i><i class="on">03</i><i>04</i><i>05</i><i>06</i><i>07</i></span>
+    <span class="arrow">›</span>
+  </div>
+  <div class="dochead">
+    <div class="kicker">DOSSIER 03 / 12</div>
+    <h1>600519<span class="nm">贵州茅台<span class="tmk">T+1</span></span></h1>
+    <div class="sub">12 份档案 · 累计 3 轮 · 累计 +12,480 · 平均 +0.71R</div>
+  </div>
+  <div class="scroll">
+    <div class="sect" style="padding-top:12px;">
+      <h4>档案栏目<span class="n">6 栏固定 · 空栏以 — 标记</span></h4>
+    </div>
+    <div class="ladder">
+      <div class="lrow"><span class="ix">01</span><span class="col">立项</span><span class="v orig">回踩 1480–1495 分批接，跌破 1452 无条件走。</span></div>
+      <div class="lrow"><span class="ix">02</span><span class="col">建仓</span><span class="v">12-19 09:42 · 100 股 @ 1486.00 <em>· 趋势回踩</em></span></div>
+      <div class="lrow"><span class="ix">03</span><span class="col">加减仓</span><span class="v">2 批 · 累计 200 股 <em>· 均价 1489.00 · 多条见 H3</em></span></div>
+      <div class="lrow"><span class="ix">04</span><span class="col">观察</span><span class="v">7 条 <em>· 最近 12-21 11:05 · 现价 1512.80</em></span></div>
+      <div class="lrow"><span class="ix">05</span><span class="col">平仓</span><span class="v empty">—</span></div>
+      <div class="lrow"><span class="ix">06</span><span class="col">复盘</span><span class="v empty">—</span></div>
+    </div>
+    <div class="sect" style="padding-top:14px;">
+      <h4>当前轮次<span class="n">轮次 03 / 03 · 进行中</span></h4>
+    </div>
+    <div class="fields">
+      <b>03</b> · 12-19 起始 · 200 股 · 名义 297,800 · 浮盈 +2,660 · 止损 1452.00 · 风险额 4,000
+    </div>
+    <div class="sect" style="padding-top:16px;">
+      <h4>历史轮次<span class="n">平仓后结案</span></h4>
+    </div>
+    <div class="tbl">
+      <div class="tr rounds th"><span>轮次</span><span>建仓</span><span>平仓</span><span>持有</span><span>盈亏</span><span class="r">R</span></div>
+      <div class="tr rounds"><span class="ix">01</span><span>12-02</span><span>12-09</span><span>7 日</span><span class="up">+3,120</span><span class="r">+0.78R</span></div>
+      <div class="tr rounds"><span class="ix">02</span><span>12-11</span><span>12-18</span><span>7 日</span><span class="dn">-1,240</span><span class="r">-0.31R</span></div>
+      <div class="tr rounds on"><span class="ix">03</span><span>12-19</span><span>—</span><span>3 日</span><span class="up">+2,660</span><span class="r">持仓</span></div>
+    </div>
+  </div>
+  <div class="tagline">H1 · 档案 标准态</div>
+</div>
+
+<!-- ============ H2 档案脊 边界态 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">档案脊 · 边界</span></div>
+  <div class="dochead">
+    <h1 style="font-size:26px;">档案脊</h1>
+    <div class="sub">翻到头 / 翻到尾 / 只剩一份 / 50+ 份，四种边界</div>
+  </div>
+  <div class="scroll">
+    <div class="blk">
+      <div class="cap"><b>A</b> · 01 / 12 · 翻到头</div>
+      <div class="spine" style="padding-left:0;">
+        <span class="arrow off">‹</span>
+        <span class="ids"><i class="on">01</i><i>02</i><i>03</i><i>04</i><i>05</i></span>
+        <span class="arrow">›</span>
+      </div>
+      <div class="note">左箭头淡出，不可再向左；编号从 01 起，不显示负向序号。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>B</b> · 12 / 12 · 翻到尾</div>
+      <div class="spine" style="padding-left:0;">
+        <span class="arrow">‹</span>
+        <span class="ids"><i>08</i><i>09</i><i>10</i><i>11</i><i class="on">12</i></span>
+        <span class="arrow off">›</span>
+      </div>
+      <div class="note">右箭头淡出，不可再向右；当前编号固定停在末位。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>C</b> · 01 / 01 · 只剩一份</div>
+      <div class="spine" style="padding-left:0;">
+        <span class="arrow off">‹</span>
+        <span class="ids"><i class="on">01</i></span>
+        <span class="arrow off">›</span>
+      </div>
+      <div class="note">左右箭头隐藏、不占位；单个编号居中，不再显示档案脊可翻的视觉暗示。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>D</b> · 01 / 50 · 50 份以上</div>
+      <div class="spine" style="padding-left:0;">
+        <span class="arrow">‹</span>
+        <span class="ids"><i class="on">01</i><i>02</i><i>03</i><i>04</i><i>05</i></span>
+        <span class="arrow">›</span>
+      </div>
+      <div class="searchrow"><span>检索</span><span class="box">代码 / 名称</span></div>
+      <div class="pgr">检索优先 · 第 1 / 5 页 · 每页 10 份</div>
+      <div class="note">50+ 时档案脊退化为「检索 + 分页」：输入代码定位，翻页在目录内完成，不拉成长游标。</div>
+    </div>
+  </div>
+  <div class="tagline">H2 · 档案脊 边界态</div>
+</div>
+
+<!-- ============ H3 栏目 多条展开 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">档案 03 · 栏目 03 / 04</span></div>
+  <div class="dochead">
+    <div class="kicker">COLUMN 03 · 600519</div>
+    <h1>加减仓<span class="nm">贵州茅台<span class="tmk">T+1</span></span></h1>
+    <div class="sub">轮次 03 · 2 批 · 累计 200 股 · 均价 1489.00</div>
+  </div>
+  <div class="scroll">
+    <div class="sect" style="padding-top:12px;"><h4>批次台账<span class="n">多条 · 按批次序号</span></h4></div>
+    <div class="tbl">
+      <div class="tr batch th"><span>批</span><span>方向</span><span class="r">数量</span><span class="r">价格</span><span class="r">名义</span></div>
+      <div class="tr batch"><span class="ix">01</span><span>建仓</span><span class="r">100</span><span class="r">1486.00</span><span class="r">148,600</span></div>
+      <div class="tr batch"><span class="ix">02</span><span>加仓</span><span class="r">100</span><span class="r">1492.00</span><span class="r">149,200</span></div>
+      <div class="tr batch on"><span class="ix">Σ</span><span>累计</span><span class="r">200</span><span class="r">1489.00</span><span class="r">297,800</span></div>
+    </div>
+    <div class="blk" style="padding-top:9px;">
+      <div class="cap">长按批次 02</div>
+      <div class="menu"><span>复制价格</span><span>改备注</span><span>删除批次</span></div>
+      <div class="note">长按就地弹菜单，不进入详情页；菜单消失后批次行保持原位。</div>
+    </div>
+    <div class="fields" style="padding-top:12px;">
+      <b>仓位</b> 100 股 · 名义 149,200 · 占账户 29.8% · 风险额 4,000 / 上限 5,000
+    </div>
+    <div class="sect" style="padding-top:16px;"><h4>栏目 04 观察<span class="n">7 条 · 展开 3 条</span></h4></div>
+    <div class="obs">
+      <div class="o"><span class="d">12-21 11:05 · 现价 1512.80</span>触及区间上沿 275 下方，量能不足；等尾盘确认。</div>
+      <div class="o"><span class="d">12-20 14:32 · 现价 1504.20</span>周线上升趋势未破，回踩区间内首笔未触发。</div>
+      <div class="o"><span class="d">12-19 10:14 · 现价 1489.60</span>放量长阳不追。</div>
+    </div>
+    <div class="sect" style="padding-top:14px;"><h4>空栏并列<span class="n">不以空白消失</span></h4></div>
+    <div class="ladder">
+      <div class="lrow"><span class="ix">05</span><span class="col">平仓</span><span class="v empty">—</span></div>
+      <div class="lrow"><span class="ix">06</span><span class="col">复盘</span><span class="v empty">—</span></div>
+    </div>
+  </div>
+  <div class="tagline">H3 · 栏目 多条展开</div>
+</div>
+
+<!-- ============ H4 轮次表 三种形态 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">档案 03 · 轮次形态</span></div>
+  <div class="dochead">
+    <h1 style="font-size:26px;">轮次表</h1>
+    <div class="sub">只有当前轮次 / 全部平仓 / 超过 10 轮</div>
+  </div>
+  <div class="scroll">
+    <div class="blk" style="padding-top:10px;">
+      <div class="cap"><b>A</b> · 一轮未平（只有当前轮次）</div>
+      <div class="tbl" style="padding:0;">
+        <div class="tr rounds th"><span>轮次</span><span>建仓</span><span>平仓</span><span>持有</span><span>盈亏</span><span class="r">R</span></div>
+        <div class="tr rounds on"><span class="ix">01</span><span>12-19</span><span>—</span><span>3 日</span><span class="up">+2,660</span><span class="r">持仓</span></div>
+      </div>
+      <div class="note">历史轮次区不渲染；「当前轮次」与「历史轮次」两个标题保留，历史区只显示「—」。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>B</b> · 多轮全部平仓</div>
+      <div class="tbl" style="padding:0;">
+        <div class="tr rounds"><span class="ix">01</span><span>12-02</span><span>12-09</span><span>7 日</span><span class="up">+3,120</span><span class="r">+0.78R</span></div>
+        <div class="tr rounds"><span class="ix">02</span><span>12-11</span><span>12-18</span><span>7 日</span><span class="dn">-1,240</span><span class="r">-0.31R</span></div>
+        <div class="tr rounds"><span class="ix">03</span><span>12-19</span><span>12-21</span><span>3 日</span><span class="up">+4,180</span><span class="r">+1.05R</span></div>
+      </div>
+      <div class="note">当前轮次区转为「—」；全部行有平仓日期与 R，不再出现「持仓」字样。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>C</b> · 超过 10 轮</div>
+      <div class="tbl" style="padding:0;">
+        <div class="tr rounds th"><span>轮次</span><span>建仓</span><span>平仓</span><span>持有</span><span>盈亏</span><span class="r">R</span></div>
+        <div class="tr rounds"><span class="ix">01</span><span>09-02</span><span>09-09</span><span>7 日</span><span class="up">+2,120</span><span class="r">+0.53R</span></div>
+        <div class="tr rounds"><span class="ix">02</span><span>09-11</span><span>09-18</span><span>7 日</span><span class="dn">-940</span><span class="r">-0.24R</span></div>
+        <div class="tr rounds"><span class="ix">…</span><span>…</span><span>…</span><span>…</span><span>…</span><span class="r">…</span></div>
+        <div class="tr rounds"><span class="ix">10</span><span>11-19</span><span>11-26</span><span>7 日</span><span class="up">+1,860</span><span class="r">+0.47R</span></div>
+      </div>
+      <div class="pgr">01–10 / 21 · 下一页 ›</div>
+      <div class="note">每页 10 轮，翻页在轮次表内完成；换页不改变当前档案与栏目内容。</div>
+    </div>
+  </div>
+  <div class="tagline">H4 · 轮次表 形态</div>
+</div>
+
+<!-- ============ H5 记成交 归属分支 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">归档 · 记成交</span></div>
+  <div class="dochead">
+    <h1 style="font-size:27px;">记成交</h1>
+    <div class="sub">成交写入档案对应栏目，不生成独立流水</div>
+  </div>
+  <div class="seg"><span>建仓</span><span class="on">加仓</span><span>减仓</span><span>平仓</span></div>
+  <div class="scroll">
+    <div class="form">
+      <div class="frow"><label>档案</label><span class="val cn">600519 贵州茅台<span class="tmk">T+1</span></span></div>
+      <div class="frow"><label>轮次</label><span class="val">03</span><span class="unit">进行中</span></div>
+      <div class="frow"><label>方向</label><span class="val cn">买入</span></div>
+      <div class="frow"><label>数量</label><span class="val">100</span><span class="unit">股</span></div>
+      <div class="frow"><label>价格</label><span class="val">1492.00</span></div>
+      <div class="frow"><label>时间</label><span class="val">12-21 09:42</span></div>
+      <div class="frow"><label>备注</label><span class="val cn" style="color:var(--faint);">—</span></div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>归属 A</b> · 买入 / 加仓 → 追加当前轮次</div>
+      <div class="fields" style="padding:0;">
+        <b>归档位置</b> 栏目 03 加减仓 · 批次 02 · 轮次 03 · 进行中<br>
+        <b>结果</b> 累计 200 股 · 均价 1489.00 · 风险额 4,000 / 上限 5,000
+      </div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>归属 B</b> · 卖出 / 平仓 → 结案后自然进入下一轮</div>
+      <div class="fields" style="padding:0;">
+        <b>归档位置</b> 栏目 05 平仓 → 栏目 06 复盘结案 → 生成轮次 04<br>
+        <b>轮次号</b> 按起始日期顺延；结案前不出现轮次 04 的可写位置
+      </div>
+      <div class="note">归属由方向字段与归档位置表达，不另设提问；平仓成交只写 05，复盘完成才生成 04。</div>
+    </div>
+    <div class="blk">
+      <div class="cap">输入方式</div>
+      <div class="keypad">
+        <span>1</span><span>2</span><span>3</span>
+        <span>4</span><span>5</span><span>6</span>
+        <span>7</span><span>8</span><span>9</span>
+        <span>.</span><span>0</span><span>⌫</span>
+      </div>
+      <div class="note">数量 / 价格唤起数字键盘；时间唤起日期滚轮；备注为纯文本行。</div>
+    </div>
+  </div>
+  <div class="primary">保存成交</div>
+  <div class="tagline">H5 · 记成交 归属分支</div>
+</div>
+
+<!-- ============ H6 记成交 动作状态 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">归档 · 成交状态</span></div>
+  <div class="dochead">
+    <h1 style="font-size:27px;">成交状态</h1>
+    <div class="sub">默认 / 进行中 / 成功 / 失败 / 超长与缺失</div>
+  </div>
+  <div class="scroll">
+    <div class="blk" style="padding-top:10px;">
+      <div class="cap"><span class="badge mid">默认</span></div>
+      <div class="fields" style="padding:0;"><b>数量</b> 100 股 · <b>价格</b> 1492.00 · <b>备注</b> —</div>
+      <div class="note">字段缺失显示「—」，不填空字符串、不显示占位文案。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><span class="badge mid">进行中</span></div>
+      <div class="fields" style="padding:0;"><b>按钮</b> 保存中… · <b>本地</b> 已暂存草稿 · <b>输入</b> 锁定</div>
+      <div class="note">提交期间重复点击无效；退出页面草稿保留。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><span class="badge">成功</span></div>
+      <div class="fields" style="padding:0;"><b>归档</b> 栏目 03 批次 02 · <b>时间</b> 12-21 09:42 · <b>同步</b> 待同步 1</div>
+      <div class="note">成功后回到所属栏目，不跳到独立流水页；轮次仍为 03。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><span class="badge bad">失败</span></div>
+      <div class="fields" style="padding:0;"><b>原因</b> 网络不可用 · <b>本地</b> 已保留 · <b>队列</b> 待重试 1</div>
+      <div class="acts2"><span>重试</span><span>留在表单</span></div>
+    </div>
+    <div class="blk">
+      <div class="cap"><span class="badge bad">超长截断</span></div>
+      <div class="fields" style="padding:0;">
+        <b>数量</b> 1,234,567.89 股<br>
+        <b>名称</b> <span class="trunc" style="max-width:190px;">科创50ETF基金A</span><span class="tmk">T+0</span>
+      </div>
+      <div class="note">长数字右对齐不换行；长名称单行省略，T+0 标记仍紧跟其后不被截断吞掉。</div>
+    </div>
+  </div>
+  <div class="tagline">H6 · 记成交 状态</div>
+</div>
+
+<!-- ============ H7 复盘 两类 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">档案 03 · 栏目 06</span></div>
+  <div class="dochead">
+    <div class="kicker">REVIEW · 600519</div>
+    <h1>复盘<span class="nm">贵州茅台<span class="tmk">T+1</span></span></h1>
+    <div class="sub">轮次内复盘：这笔怎么走的 / 轮次结案：这轮学到了什么</div>
+  </div>
+  <div class="scroll">
+    <div class="blk" style="padding-top:10px;">
+      <div class="cap"><b>A</b> · 轮次内复盘 · 轮次 03 进行中 · 可追加多条</div>
+      <div class="obs" style="padding:0;">
+        <div class="o"><span class="d">12-21 11:05 · 现价 1512.80</span>触及区间上沿后量能不足，未加仓；止损未动。</div>
+        <div class="o"><span class="d">12-20 14:32 · 现价 1504.20</span>周线趋势未破，回踩区间内首笔未触发。</div>
+      </div>
+      <div class="note">持仓期间只记过程，不生成 R，不写入栏目 05；结案前可多次追加。</div>
+    </div>
+    <div class="blk">
+      <div class="cap"><b>B</b> · 轮次结案 · 平仓完成后一次性</div>
+      <div class="fields" style="padding:0;">
+        <b>建仓</b> 12-19 09:42 · 200 股 @ 1489.00<br>
+        <b>平仓</b> 12-21 14:06 · 200 股 @ 1509.90<br>
+        <b>结果</b> +4,180 · +1.05R · 持有 3 日 · 风险额 4,000
+      </div>
+    </div>
+    <div class="sect" style="padding-top:14px;"><h4>栏目 01 立项原文<span class="n">结案时并列显示</span></h4></div>
+    <div class="obs">
+      <div class="o">回踩 1480–1495 分批接，跌破 1452 无条件走。</div>
+    </div>
+    <div class="sect" style="padding-top:14px;"><h4>栏目 06 教训<span class="n">结案正文</span></h4></div>
+    <div class="obs">
+      <div class="o" style="font-size:12.5px; line-height:1.7;">放量长阳不追，只在回踩确认后加仓；这次没有加仓是对的。</div>
+    </div>
+    <div class="sect" style="padding-top:14px;"><h4>当时情绪<span class="n">单词</span></h4></div>
+    <div class="fields"><b>平静</b> · 犹豫 · 追涨 · 焦虑</div>
+    <div class="sect" style="padding-top:14px;"><h4>归档结果<span class="n">结案后生成轮次 04</span></h4></div>
+    <div class="fields">栏目 05、06 写入本轮 · 档案累计更新为 4 轮 · 平均 +0.79R</div>
+  </div>
+  <div class="primary">完成复盘</div>
+  <div class="tagline">H7 · 复盘 两类</div>
+</div>
+
+<!-- ============ H8 档案柜 排序切换 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">统计 · 档案柜</span></div>
+  <div class="dochead">
+    <kicker class="kicker">CABINET · BY SYMBOL</kicker>
+    <h1 style="font-size:27px;">档案柜</h1>
+    <div class="sub">12 份档案 · 31 轮 · 平仓 28 轮 · 胜率 60.7% · 平均 +0.62R</div>
+  </div>
+  <div class="seg"><span class="on">按活跃度</span><span>按累计盈亏</span><span>按最近操作</span></div>
+  <div class="scroll">
+    <div class="sect" style="padding-top:11px;"><h4>按标的汇总<span class="n">当前排序 · 活跃度</span></h4></div>
+    <div class="tbl">
+      <div class="tr cabinet th"><span>标的</span><span>名称</span><span class="r">轮次</span><span class="r">胜</span><span class="r">累计盈亏</span><span class="r">R</span></div>
+      <div class="tr cabinet on"><span class="ix">600519</span><span class="trunc">贵州茅台<span class="tmk">T+1</span></span><span class="r">3</span><span class="r">2</span><span class="r up">+12,480</span><span class="r">+0.71R</span></div>
+      <div class="tr cabinet"><span class="ix">300750</span><span>宁德时代<span class="tmk">T+1</span></span><span class="r">4</span><span class="r">3</span><span class="r up">+8,940</span><span class="r">+0.58R</span></div>
+      <div class="tr cabinet"><span class="ix">002594</span><span>比亚迪<span class="tmk">T+1</span></span><span class="r">2</span><span class="r">1</span><span class="r up">+3,260</span><span class="r">+0.41R</span></div>
+      <div class="tr cabinet"><span class="ix">518880</span><span class="trunc">科创50ETF基金A<span class="tmk">T+0</span></span><span class="r">5</span><span class="r">4</span><span class="r up">+2,180</span><span class="r">+0.36R</span></div>
+      <div class="tr cabinet"><span class="ix">113052</span><span>兴业转债<span class="tmk">T+0</span></span><span class="r">3</span><span class="r">2</span><span class="r up">+1,760</span><span class="r">+0.29R</span></div>
+      <div class="tr cabinet"><span class="ix">00700</span><span>腾讯控股<span class="tmk">T+1</span></span><span class="r">2</span><span class="r">1</span><span class="r dn">-620</span><span class="r">-0.16R</span></div>
+      <div class="tr cabinet"><span class="ix">510300</span><span>沪深300ETF<span class="tmk">T+1</span></span><span class="r">3</span><span class="r">1</span><span class="r dn">-1,340</span><span class="r">-0.22R</span></div>
+      <div class="tr cabinet"><span class="ix">601318</span><span>中国平安<span class="tmk">T+1</span></span><span class="r">2</span><span class="r">1</span><span class="r dn">-2,010</span><span class="r">-0.34R</span></div>
+    </div>
+    <div class="blk" style="padding-top:10px;">
+      <div class="note">活跃度 = 最近 30 日写入次数 · 累计盈亏 = 已平仓合计 · 最近操作 = 最后写入时间；切换只改顺序，不改字段。50+ 份时先检索再排序。</div>
+    </div>
+    <div class="sect" style="padding-top:14px;"><h4>轮次分布<span class="n">按持有天数</span></h4></div>
+    <div class="fields">
+      <b>1–3 日</b> 9 轮 · <b>4–7 日</b> 13 轮 · <b>8–14 日</b> 5 轮 · <b>&gt;14 日</b> 1 轮<br>
+      <b>最长</b> 18 日 · <b>中位</b> 5 日 · <b>单轮最大</b> +4,180 / +1.05R
+    </div>
+  </div>
+  <div class="tagline">H8 · 档案柜 排序</div>
+</div>
+
+<!-- ============ H9 设置 档案规则 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">设置 · 档案规则</span></div>
+  <div class="dochead">
+    <h1 style="font-size:27px;">档案规则</h1>
+    <div class="sub">栏目骨架与归档口径</div>
+  </div>
+  <div class="scroll">
+    <div class="sect" style="padding-top:12px;"><h4>档案结构</h4></div>
+    <div class="form">
+      <div class="setrow"><span>栏目模板</span><span class="v on">6 栏固定</span></div>
+      <div class="setrow"><span>空栏标记</span><span class="v">—</span></div>
+      <div class="setrow"><span>栏目顺序</span><span class="v">立项 → 复盘</span></div>
+      <div class="setrow"><span>轮次判定</span><span class="v">平仓后结案</span></div>
+      <div class="setrow"><span>轮次编号</span><span class="v">按起始日期</span></div>
+      <div class="setrow"><span>归档字段</span><span class="v">原文快照 · 仓位 · 风险额</span></div>
+    </div>
+    <div class="sect" style="padding-top:18px;"><h4>账户</h4></div>
+    <div class="form">
+      <div class="setrow"><span>本金</span><span class="v">500,000</span></div>
+      <div class="setrow"><span>默认风险比例</span><span class="v on">1.0%</span></div>
+      <div class="setrow"><span>单笔风险额上限</span><span class="v">5,000</span></div>
+      <div class="setrow"><span>仓位口径</span><span class="v">服务端字段</span></div>
+    </div>
+    <div class="sect" style="padding-top:18px;"><h4>数据与缓存</h4></div>
+    <div class="form">
+      <div class="setrow"><span>缓存时间</span><span class="v">12-20 21:18</span></div>
+      <div class="setrow"><span>离线保留</span><span class="v">30 日</span></div>
+      <div class="setrow"><span>待同步</span><span class="v">2</span></div>
+      <div class="setrow"><span>提醒时间</span><span class="v">09:25 · 15:30</span></div>
+    </div>
+  </div>
+  <div class="tagline">H9 · 设置 档案规则</div>
+</div>
+
+<!-- ============ H10 空态 ============ -->
+<div class="phone">
+  <div class="stbar"><span>09:42</span><span class="sys">档案 00 / 00</span></div>
+  <div class="empty-screen">
+    <h2>档案为空</h2>
+    <div class="fl">标的 0 · 轮次 0 · 成交 0 · 复盘 0</div>
+    <div class="fl" style="margin-top:8px; color:var(--faint);">栏目 01 立项 / 02 建仓 / 03 加减仓 / 04 观察 / 05 平仓 / 06 复盘</div>
+    <div class="fl" style="margin-top:8px; color:var(--faint);">档案脊不渲染 · 当前轮次与历史轮次区显示「—」</div>
+    <div class="acts"><span>建关注</span><span>建计划</span><span>记成交</span></div>
+  </div>
+  <div class="tagline">H10 · 空态</div>
+</div>
+
+</body>
+</html>
