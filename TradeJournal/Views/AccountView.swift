@@ -295,11 +295,16 @@ struct AccountView: View {
                         .font(TJType.number(12, weight: .regular))
                         .foregroundColor(theme.pnlColor(holding.pnl))
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
+                Text("已实现 \(TJFormat.signedMoney(holding.realized))")
+                    .font(TJType.number(11, weight: .regular))
+                    .foregroundColor(theme.pnlColor(holding.realized))
+                    .lineLimit(1)
                 if let weight = holding.weight, weight.isFinite {
-                    Text("占 \(TJFormat.pct(weight))")
+                    Text("· 占 \(TJFormat.pct(weight))")
                         .font(TJType.number(11, weight: .regular))
                         .foregroundColor(theme.ink3)
+                        .lineLimit(1)
                 }
             }
 

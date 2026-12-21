@@ -409,7 +409,7 @@ struct TJPlanRow: View {
                     TJT0Tag()
                 }
                 Spacer(minLength: 4)
-                QuoteLine(plan.quote, label: "", size: 13)
+                TJQuoteLine(plan.quote, size: 13)
                 TJStatusBadge(status: plan.status)
             }
 
@@ -480,7 +480,7 @@ struct TJWatchRow: View {
                     TJT0Tag()
                 }
                 Spacer(minLength: 4)
-                QuoteLine(watch.quote, label: "", size: 13)
+                TJQuoteLine(watch.quote, size: 13)
                 if let level = PriorityLevel(rawValue: watch.priority) {
                     StarRating(level: level)
                 }
