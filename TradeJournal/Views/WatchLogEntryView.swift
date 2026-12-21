@@ -1,15 +1,12 @@
 import SwiftUI
 
-/// Add one observation log to a watch record, or edit an existing one.
-/// Passing `editing` switches the sheet to update mode: the same form, seeded
-/// from the stored entry, saving through PATCH instead of POST.
+/// 新增 / 修改一条观察日志。
 struct WatchLogEntryView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
     @Environment(\.presentationMode) private var presentationMode
 
     var watchID: Int
-    /// nil = 新增；非 nil = 改这条。
     var editing: WatchLog? = nil
 
     @State private var date = Date()
@@ -23,34 +20,29 @@ struct WatchLogEntryView: View {
 
     var body: some View {
         NavigationView {
-            PageScroll {
-                TJSectionGroup {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("日期")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.ink3)
-                                DatePicker("", selection: $date, displayedComponents: [.date])
-                                    .labelsHidden()
-                                    .datePickerStyle(CompactDatePickerStyle())
-                            }
-                            FormField("当日价格", placeholder: "182.5（可留空）", text: $price, keyboard: .decimalPad)
-                            FormField("观察记录", placeholder: "缩量横盘，等待突破", text: $note, multiline: true)
+            TJPage {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
+                        VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
+                            Text("日期")
+                                .font(TJType.captionMedium())
+                                .foregroundColor(theme.ink2)
+                            DatePicker("", selection: $date, displayedComponents: [.date])
+                                .labelsHidden()
+                                .datePickerStyle(CompactDatePickerStyle())
                         }
+                        TJField("当日价格", placeholder: "182.5（可留空）", text: $price, keyboard: .decimalPad)
+                        TJField("观察记录", placeholder: "缩量横盘，等待突破", text: $note, multiline: true)
                     }
                 }
 
                 if let errorMessage = errorMessage {
-                    TJSectionGroup {
-                        InlineNotice(errorMessage, isError: true)
-                            .padding(.horizontal, 4)
-                    }
+                    TJNotice(errorMessage, isError: true)
                 }
 
-                TJSectionGroup {
+                VStack(alignment: .leading, spacing: TJSpace.sm) {
                     Button(action: save) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: TJSpace.sm) {
                             if isSaving {
                                 ProgressView()
                                     .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
@@ -58,7 +50,7 @@ struct WatchLogEntryView: View {
                             Text(isSaving ? "保存中…" : (isEditing ? "保存修改" : "保存日志"))
                         }
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(TJPrimaryButtonStyle())
                     .disabled(isSaving)
 
                     Button(action: {
@@ -66,7 +58,7 @@ struct WatchLogEntryView: View {
                     }) {
                         Text("取消")
                     }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(TJSecondaryButtonStyle())
                 }
             }
             .navigationBarTitle(isEditing ? "改日志" : "加日志", displayMode: .inline)
