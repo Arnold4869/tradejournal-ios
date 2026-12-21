@@ -136,7 +136,10 @@ struct WatchDetailView: View {
                         if watch.direction == "short" {
                             Pill(watch.directionLabel, tint: theme.down)
                         }
-                        Pill(watch.marketLabel, tint: theme.ink2)
+                        // 1.19.0：同上——基金不标（见 PlanDetailView.headerCard）。
+                        if watch.market != "fund" {
+                            Pill(watch.marketLabel, tint: theme.ink2)
+                        }
                         if PriorityLevel(rawValue: watch.priority) != nil {
                             Pill(watch.priorityLabel, tint: theme.up)
                         }

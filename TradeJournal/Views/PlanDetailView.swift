@@ -248,7 +248,14 @@ struct PlanDetailView: View {
                     if plan.direction == "short" {
                         Pill(plan.directionLabel, tint: theme.down)
                     }
-                    Pill(plan.marketLabel, tint: theme.ink2)
+                    // 1.19.0：老板「然后是长期基金，也不用标，因为现在关注都是
+                    // 长期基金」——`market == "fund"` 时不显示「场内基金」。
+                    // **只隐藏 fund**，不是隐藏所有市场标签：将来加了期货/港股，
+                    // 那些标签仍然有意义。`Market.label` 一个字没动（列表页/
+                    // 网页端还在用）。
+                    if plan.market != "fund" {
+                        Pill(plan.marketLabel, tint: theme.ink2)
+                    }
                     if !plan.timeframe.isEmpty {
                         Pill(plan.timeframe, tint: theme.ink2)
                     }
