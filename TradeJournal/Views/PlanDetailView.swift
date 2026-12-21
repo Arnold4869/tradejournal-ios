@@ -223,17 +223,20 @@ struct PlanDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     // 1.15.0：与列表行同一套层次——名称 24 bold 是主信息，
-                    // 代码 17 semibold 等宽退回次要。顺序仍是「代码 → 名称」。
-                    Text(plan.symbol)
-                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
-                        .foregroundColor(theme.ink2)
-                        .layoutPriority(1)
+                    // 代码 17 semibold 等宽退回次要。
+                    // 1.19.0：顺序改成「名在前、码在后」（老板要求，样式不动），
+                    // 代码加 `fixedSize` 保证它总被完整显示。
                     Text(plan.name)
                         .font(.system(size: 24, weight: .bold))
                         .foregroundColor(theme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .layoutPriority(2)
+                    Text(plan.symbol)
+                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.ink2)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                     Spacer(minLength: 4)
                     StatusPill(status: plan.status)
                 }

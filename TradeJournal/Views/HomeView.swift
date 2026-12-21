@@ -192,20 +192,27 @@ struct PlanRow: View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    // 1.15.0：老板要放大的是「标的名」（中国银行），不是代码（601988）。
-                    // 顺序保持「代码 → 名称」不动，只把字号与字重反过来：
-                    // 名称 19 bold 成为主信息，代码 15 semibold 退回次要。
-                    // 两者恒色、不跟涨跌变色（1.14.0 定的），层次靠字号/字重/颜色。
-                    Text(plan.symbol)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                        .foregroundColor(theme.ink2)
-                        .layoutPriority(1)
+                    // 1.15.0：老板要放大的是「标的名」（中国银行），不是代码（601988），
+                    // 只把字号与字重反过来：名称 19 bold 成为主信息，代码 15 semibold
+                    // 退回次要。两者恒色、不跟涨跌变色（1.14.0 定的），
+                    // 层次靠字号/字重/颜色。
+                    //
+                    // 1.19.0：老板要求「名在前、码在后」（「列表页跟详情页那个标的
+                    // 名跟它的代码位置反一下……现在它俩的样式不用动，就照现在样式」）。
+                    // 所以这里**只调顺序**，字号/字重/颜色/layoutPriority 一个字没动。
+                    // 代码加 `fixedSize(horizontal:)`：名称在前时，挤的时候先截名称
+                    // （lineLimit(1) + .tail 不变），代码被挤出去会很难看。
                     Text(plan.name)
                         .font(.system(size: 19, weight: .bold))
                         .foregroundColor(theme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .layoutPriority(2)
+                    Text(plan.symbol)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.ink2)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                     Spacer(minLength: 4)
                     // Live price sits with the symbol, above the plan's own
                     // numbers, so 实时价 and 加权成本 are never mistaken for
@@ -266,16 +273,19 @@ struct WatchRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     // 同计划行：名称 19 bold 是主信息，代码 15 semibold 次要，恒色。
-                    Text(watch.symbol)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                        .foregroundColor(theme.ink2)
-                        .layoutPriority(1)
+                    // 1.19.0：顺序改成「名在前、码在后」（样式不变），代码加
+                    // `fixedSize` 保证它总被完整显示。见 PlanRow 的注释。
                     Text(watch.name)
                         .font(.system(size: 19, weight: .bold))
                         .foregroundColor(theme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .layoutPriority(2)
+                    Text(watch.symbol)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .foregroundColor(theme.ink2)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                     Spacer(minLength: 4)
                     QuoteLine(watch.quote, label: "", size: 13)
                     if PriorityLevel(rawValue: watch.priority) != nil {
@@ -325,16 +335,18 @@ struct ReviewSummaryRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // 复盘行比计划/关注行低一档（名称 16 / 代码 13），它本身就是二级信息。
                 // 层次仍是「名称主、代码次」，与列表其它行同一套规则。
-                Text(row.symbol)
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    .foregroundColor(theme.ink2)
-                    .layoutPriority(1)
+                // 1.19.0：顺序改成「名在前、码在后」，样式不变（代码加 fixedSize）。
                 Text(row.name)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(theme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(2)
+                Text(row.symbol)
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundColor(theme.ink2)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
                 Spacer(minLength: 4)
                 Text(row.resultLabel)
                     .font(.system(size: 12, weight: .medium))
