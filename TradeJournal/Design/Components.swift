@@ -204,6 +204,42 @@ struct TJStackedCell: View {
     }
 }
 
+/// Group-header strip (level 2 of the hierarchy): hairline row with small
+/// tracked labels. Column widths are identical to the rows below, so every
+/// number lines up under its label across rows.
+struct TJTableHeader: View {
+    @Environment(\.theme) private var theme
+    var leadingTitle: String
+    var columns: [(String, CGFloat)]
+
+    init(_ leadingTitle: String, columns: [(String, CGFloat)]) {
+        self.leadingTitle = leadingTitle
+        self.columns = columns
+    }
+
+    var body: some View {
+        return HStack(spacing: 0) {
+            Text(leadingTitle)
+                .font(TJType.label())
+                .tracking(0.5)
+                .foregroundColor(theme.ink3)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, TJGrid.gutter)
+            ForEach(columns.indices, id: \.self) { index in
+                TJColumnLabel(columns[index].0, width: columns[index].1)
+            }
+        }
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.card)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.divider).frame(height: 1)
+        }
+    }
+}
+
 /// Column heading cell used in the group-header strip above a list.
 struct TJColumnLabel: View {
     @Environment(\.theme) private var theme

@@ -35,7 +35,7 @@ struct AccountView: View {
                 sheet = .addFill
             }) {
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(theme.accent)
             }
             .accessibilityLabel("记一笔成交"))
@@ -83,118 +83,39 @@ struct AccountView: View {
 
     @ViewBuilder
     private func loadedBody(_ account: Account) -> some View {
-        TJBlock {
-            summaryCard(account)
-        }
+        TJBand("账户", subtitle: "实仓 · 全部数字来自服务端")
+        TJAccountStatement(account: account,
+                           actionTitle: account.initialCapital <= 0 ? "填写本金" : "改本金",
+                           onAction: {
+                               Haptics.tap()
+                               sheet = .capital
+                           })
 
-        TJSec("持仓", subtitle: holdingsSubtitle(account)) {
-            holdingsCard(account)
-        }
-
-        Button(action: {
-            Haptics.tap()
-            sheet = .addFill
-        }) {
-            Text("＋ 记一笔成交")
-        }
-        .buttonStyle(TJSecondaryButtonStyle())
-
-        if !fills.isEmpty {
-            TJSec("成交流水", subtitle: "\(fills.count) 笔") {
-                TJCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(fills.enumerated()), id: \.element.id) { pair in
-                            fillRow(pair.element)
-                            if pair.offset != fills.count - 1 {
-                                TJDivider().padding(.leading, TJSpace.lg)
-                            }
-                        }
-                    }
+        TJSpan(padding: TJSpace.md) {
+            Button(action: {
+                Haptics.tap()
+                sheet = .addFill
+            }) {
+                HStack(spacing: TJSpace.sm) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("记一笔成交")
+                        .font(TJType.subheadMedium())
+                    Spacer(minLength: 0)
                 }
             }
+            .buttonStyle(TJSecondaryButtonStyle())
         }
-    }
 
-    // MARK: - Summary
+        holdingsSection(account)
 
-    private func summaryCard(_ account: Account) -> some View {
-        return TJCard {
-            if account.initialCapital <= 0 {
-                VStack(alignment: .leading, spacing: TJSpace.sm) {
-                    Text("还没填本金")
-                        .font(TJType.headline())
-                        .foregroundColor(theme.ink)
-                    Text("填了才能算余额、收益率和每只标的的占比。")
-                        .font(TJType.caption())
-                        .foregroundColor(theme.ink3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(action: {
-                        Haptics.tap()
-                        sheet = .capital
-                    }) {
-                        Text("填写本金")
-                    }
-                    .buttonStyle(TJSecondaryButtonStyle())
-                }
-            } else {
-                VStack(alignment: .leading, spacing: TJSpace.md) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("总资产")
-                            .font(TJType.caption())
-                            .foregroundColor(theme.ink3)
-                        Spacer(minLength: 4)
-                        Button(action: {
-                            Haptics.tap()
-                            sheet = .capital
-                        }) {
-                            Text("改本金")
-                                .font(TJType.captionMedium())
-                                .foregroundColor(theme.accent)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                    TJNum(TJFormat.money(account.totalAssets), size: 28, weight: .bold, color: theme.ink)
-
-                    if let dayPnL = account.dayPnL, dayPnL.isFinite {
-                        HStack(alignment: .firstTextBaseline, spacing: TJSpace.xs) {
-                            Text("今日")
-                                .font(TJType.caption())
-                                .foregroundColor(theme.ink3)
-                            TJNum(TJFormat.signedMoney(dayPnL), size: 14, weight: .medium,
-                                  color: theme.pnlColor(dayPnL))
-                            Spacer(minLength: 0)
-                        }
-                    }
-
-                    HStack(alignment: .top, spacing: TJSpace.sm) {
-                        TJStat("持仓市值", TJFormat.money(account.marketValue), color: theme.ink, size: 14)
-                        TJStat("可用余额", TJFormat.money(account.cash), color: theme.ink, size: 14)
-                        TJStat("总盈亏", TJFormat.signedMoney(account.totalPnL),
-                               color: theme.pnlColor(account.totalPnL), size: 14)
-                    }
-
-                    HStack(alignment: .top, spacing: TJSpace.sm) {
-                        TJStat("本金", TJFormat.money(account.initialCapital), color: theme.ink2, size: 13)
-                        TJStat("已实现", TJFormat.signedMoney(account.realized),
-                               color: theme.pnlColor(account.realized), size: 13)
-                        TJStat("浮动盈亏", TJFormat.signedMoney(account.unrealized),
-                               color: theme.pnlColor(account.unrealized), size: 13)
-                    }
-
-                    if let pct = account.pnlPct, pct.isFinite {
-                        Text("总收益率 \(TJFormat.signedPct(pct))")
-                            .font(TJType.caption())
-                            .foregroundColor(theme.pnlColor(pct))
-                    }
-
-                    if account.pricesMissing > 0 {
-                        Text("\(account.pricesMissing) 只无行情，未计入市值")
-                            .font(TJType.caption())
-                            .foregroundColor(theme.ink3)
-                    } else if !account.quoteNote.isEmpty {
-                        Text(account.quoteNote)
-                            .font(TJType.caption())
-                            .foregroundColor(theme.ink3)
+        if !fills.isEmpty {
+            TJBand("成交流水", subtitle: "按时间倒序", trailing: "\(fills.count) 笔")
+            TJList {
+                ForEach(Array(fills.enumerated()), id: \.element.id) { pair in
+                    fillRow(pair.element)
+                    if pair.offset != fills.count - 1 {
+                        TJRowDivider()
                     }
                 }
             }
@@ -205,7 +126,7 @@ struct AccountView: View {
 
     private func holdingsSubtitle(_ account: Account) -> String {
         if account.holdings.isEmpty { return "还没有持仓" }
-        return "\(account.holdings.count) 只"
+        return "\(account.holdings.count) 只 · 按浮动盈亏排序"
     }
 
     private func sortedHoldings(_ holdings: [Holding]) -> [Holding] {
@@ -224,11 +145,12 @@ struct AccountView: View {
     }
 
     @ViewBuilder
-    private func holdingsCard(_ account: Account) -> some View {
+    private func holdingsSection(_ account: Account) -> some View {
         let rows = sortedHoldings(account.holdings)
-        TJCard(padding: 0) {
-            if account.holdings.isEmpty {
-                VStack(alignment: .leading, spacing: TJSpace.xs) {
+        TJBand("持仓", subtitle: holdingsSubtitle(account))
+        if account.holdings.isEmpty {
+            TJSpan(bottomRule: true) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("还没记任何成交")
                         .font(TJType.bodyMedium())
                         .foregroundColor(theme.ink2)
@@ -236,20 +158,21 @@ struct AccountView: View {
                         .font(TJType.caption())
                         .foregroundColor(theme.ink3)
                 }
-                .padding(TJSpace.lg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
-                        NavigationLink(destination: HoldingDetailView(holding: pair.element)
-                            .environmentObject(session)) {
-                            holdingRow(pair.element)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .hapticTap()
-                        if pair.offset != rows.count - 1 {
-                            TJDivider().padding(.leading, TJSpace.lg)
-                        }
+            }
+        } else {
+            TJTableHeader("标的 / 数量 · 成本 · 市值",
+                          columns: [("现价", TJGrid.quote),
+                                    ("浮动盈亏", TJGrid.money)])
+            TJList {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
+                    NavigationLink(destination: HoldingDetailView(holding: pair.element)
+                        .environmentObject(session)) {
+                        holdingRow(pair.element)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .hapticTap()
+                    if pair.offset != rows.count - 1 {
+                        TJRowDivider()
                     }
                 }
             }
@@ -257,116 +180,127 @@ struct AccountView: View {
     }
 
     private func holdingRow(_ holding: Holding) -> some View {
-        return VStack(alignment: .leading, spacing: TJSpace.xs + 1) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(holding.displayName)
-                    .font(TJType.bodyMedium())
-                    .foregroundColor(theme.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(2)
-                Text(holding.symbol)
-                    .font(TJType.number(11, weight: .medium))
-                    .foregroundColor(theme.ink3)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                if holding.isDayTrade {
-                    TJT0Tag()
+        let day = dayChange(holding)
+        let lastText = holding.last == nil ? "—" : TJFormat.price(holding.last)
+        let lastColor: Color = holding.last == nil ? theme.ink3 : day.color
+        let pnlSecondary: String? = {
+            guard let pct = holding.pnlPct, pct.isFinite else { return nil }
+            return TJFormat.signedPct(pct)
+        }()
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(holding.displayName)
+                            .font(TJType.headline())
+                            .foregroundColor(theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(2)
+                        if holding.isDayTrade {
+                            TJT0Tag()
+                        }
+                    }
+                    Text(positionLine(holding))
+                        .font(TJType.number(10, weight: .regular))
+                        .foregroundColor(theme.ink3)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
                 }
-                Spacer(minLength: 4)
-                TJNum(TJFormat.price(holding.last), size: 14, weight: .semibold,
-                      color: holding.last == nil ? theme.ink3 : theme.ink)
-                dayChgText(holding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, TJGrid.gutter)
+
+                TJStackedCell(primary: lastText, primaryColor: lastColor,
+                              secondary: day.text, secondaryColor: day.color,
+                              width: TJGrid.quote)
+                TJStackedCell(primary: TJFormat.signedMoney(holding.pnl),
+                              primaryColor: theme.pnlColor(holding.pnl),
+                              secondary: pnlSecondary,
+                              secondaryColor: theme.pnlColor(holding.pnl),
+                              width: TJGrid.money)
             }
 
-            Text("\(TJFormat.qty(holding.qty)) \(TJFormat.qtyUnit(market: holding.market, symbol: holding.symbol))"
-                 + " · 成本 \(TJFormat.price(holding.avgCost))"
-                 + " · 市值 \(TJFormat.money(holding.marketValue))")
-                .font(TJType.number(11, weight: .regular))
-                .foregroundColor(theme.ink3)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            HStack(spacing: 6) {
-                TJNum(TJFormat.signedMoney(holding.pnl), size: 13, weight: .medium,
-                      color: theme.pnlColor(holding.pnl))
-                if let pct = holding.pnlPct, pct.isFinite {
-                    Text("(\(TJFormat.signedPct(pct)))")
-                        .font(TJType.number(12, weight: .regular))
-                        .foregroundColor(theme.pnlColor(holding.pnl))
-                }
-                Spacer(minLength: 4)
-                Text("已实现 \(TJFormat.signedMoney(holding.realized))")
-                    .font(TJType.number(11, weight: .regular))
-                    .foregroundColor(theme.pnlColor(holding.realized))
-                    .lineLimit(1)
-                if let weight = holding.weight, weight.isFinite {
-                    Text("· 占 \(TJFormat.pct(weight))")
-                        .font(TJType.number(11, weight: .regular))
+            HStack(spacing: TJSpace.xs) {
+                Text("已实现")
+                    .font(TJType.label())
+                    .foregroundColor(theme.ink3)
+                TJNum(TJFormat.signedMoney(holding.realized), size: 10, weight: .medium,
+                      color: theme.pnlColor(holding.realized))
+                if holding.last == nil && !holding.quoteNote.isEmpty {
+                    Text("· \(holding.quoteNote)")
+                        .font(TJType.micro())
                         .foregroundColor(theme.ink3)
                         .lineLimit(1)
                 }
-            }
-
-            if holding.last == nil && !holding.quoteNote.isEmpty {
-                Text(holding.quoteNote)
-                    .font(TJType.micro())
-                    .foregroundColor(theme.ink3)
+                Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder
-    private func dayChgText(_ holding: Holding) -> some View {
-        if let pct = holding.chgPct, pct.isFinite {
-            Text(TJFormat.signedPct(pct))
-                .font(TJType.number(11, weight: .regular))
-                .foregroundColor(theme.pnlColor(pct))
-                .fixedSize(horizontal: true, vertical: false)
-        } else if let chg = holding.chg, chg.isFinite {
-            Text(TJFormat.signedMoney(chg))
-                .font(TJType.number(11, weight: .regular))
-                .foregroundColor(theme.pnlColor(chg))
-                .fixedSize(horizontal: true, vertical: false)
-        } else {
-            Text("—")
-                .font(TJType.number(11, weight: .regular))
-                .foregroundColor(theme.ink3)
+    private func positionLine(_ holding: Holding) -> String {
+        var parts: [String] = []
+        parts.append("\(TJFormat.qty(holding.qty)) \(TJFormat.qtyUnit(market: holding.market, symbol: holding.symbol))")
+        parts.append("成本 \(TJFormat.price(holding.avgCost))")
+        parts.append("市值 \(TJFormat.money(holding.marketValue))")
+        if let weight = holding.weight, weight.isFinite {
+            parts.append("占 \(TJFormat.pct(weight))")
         }
+        return parts.joined(separator: " · ")
+    }
+
+    private func dayChange(_ holding: Holding) -> (text: String, color: Color) {
+        if let pct = holding.chgPct, pct.isFinite {
+            return (TJFormat.signedPct(pct), theme.pnlColor(pct))
+        }
+        if let chg = holding.chg, chg.isFinite {
+            return (TJFormat.signedMoney(chg), theme.pnlColor(chg))
+        }
+        return ("—", theme.ink3)
     }
 
     // MARK: - Fills
 
     private func fillRow(_ fill: AccountFill) -> some View {
-        return HStack(alignment: .top, spacing: TJSpace.sm) {
-            VStack(alignment: .leading, spacing: TJSpace.xs) {
+        return HStack(alignment: .top, spacing: TJGrid.gutter) {
+            Text(fill.sideLabel)
+                .font(TJType.label())
+                .foregroundColor(fill.side == "sell" ? theme.down : theme.up)
+                .frame(width: 22, alignment: .leading)
+                .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(fill.sideLabel)
-                        .font(TJType.captionMedium())
-                        .foregroundColor(fill.side == "sell" ? theme.down : theme.up)
                     Text(fill.name.isEmpty ? fill.symbol : fill.name)
-                        .font(TJType.subheadMedium())
+                        .font(TJType.bodyMedium())
                         .foregroundColor(theme.ink)
                         .lineLimit(1)
                     if fill.isDayTrade {
                         TJT0Tag()
                     }
                 }
-                Text("\(TJFormat.day(fill.tradedAt)) · \(TJFormat.qty(fill.qty)) @ \(TJFormat.price(fill.price))"
+                Text(TJFormat.day(fill.tradedAt)
                      + (fill.fee > 0 ? " · 费 \(TJFormat.money(fill.fee))" : ""))
-                    .font(TJType.number(11, weight: .regular))
+                    .font(TJType.number(10, weight: .regular))
                     .foregroundColor(theme.ink3)
+                    .lineLimit(1)
                 if !fill.note.isEmpty {
                     Text(fill.note)
-                        .font(TJType.serifSmall())
+                        .font(TJType.readingSmall())
                         .foregroundColor(theme.ink2)
                         .lineLimit(2)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            TJStackedCell(primary: TJFormat.price(fill.price),
+                          primaryColor: theme.ink,
+                          secondary: "× \(TJFormat.qty(fill.qty))",
+                          secondaryColor: theme.ink3,
+                          width: 76)
+
             if !busy {
                 Menu {
                     Button(action: {
@@ -385,13 +319,17 @@ struct AccountView: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(theme.ink3)
-                        .frame(width: 32, height: 28)
+                        .frame(width: 28, height: 26)
                         .contentShape(Rectangle())
                 }
+            } else {
+                ProgressView()
+                    .scaleEffect(0.7)
+                    .frame(width: 28, height: 26)
             }
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
     }
 
     // MARK: - Data

@@ -387,76 +387,95 @@ struct HomeView: View {
 }
 
 // MARK: - Rows
+//
+// 2.1.0 的行不是卡片：它直接坐在连续的 TJList 表面里，左侧是「这是什么」，
+// 右侧是固定的三列数字（现价 / 金额或信号 / R 或关注度）。列宽来自 TJGrid，
+// 所以不同行、不同屏幕的同一指标都在同一条竖线上。
 
-/// 计划列表行（2.0.0 版）。列表与概览共用同一套层次：
-/// 名称主、代码次、右侧现价与状态；下面一行三个服务端口径的指标。
 struct TJPlanRow: View {
     @Environment(\.theme) private var theme
     var plan: Plan
 
+    private var quotePrimary: String {
+        guard let quote = plan.quote, quote.hasPrice else { return "—" }
+        return TJFormat.price(quote.last)
+    }
+
+    private var quoteSecondary: String? {
+        guard let quote = plan.quote, quote.hasPrice,
+              let pct = quote.changePct, pct.isFinite, pct != 0 else { return nil }
+        return TJFormat.signedPct(pct)
+    }
+
+    private var quoteColor: Color {
+        guard let quote = plan.quote, quote.hasPrice else { return theme.ink3 }
+        if quote.isUp { return theme.up }
+        if quote.isDown { return theme.down }
+        return theme.ink
+    }
+
+    private var subline: String {
+        var parts: [String] = []
+        if plan.pnl.hasTrades { parts.append("成本 \(TJFormat.price(plan.pnl.avgCost))") }
+        if plan.direction == "short" { parts.append(plan.directionLabel) }
+        if !plan.timeframe.isEmpty { parts.append(plan.timeframe) }
+        parts.append(plan.strategyName.isEmpty ? "无策略" : plan.strategyName)
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        return VStack(alignment: .leading, spacing: TJSpace.sm) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(plan.name)
-                    .font(TJType.headline())
-                    .foregroundColor(theme.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(2)
-                Text(plan.symbol)
-                    .font(TJType.number(12, weight: .medium))
-                    .foregroundColor(theme.ink3)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                if plan.isDayTrade {
-                    TJT0Tag()
+        return VStack(alignment: .leading, spacing: TJSpace.xs) {
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(plan.name)
+                            .font(TJType.headline())
+                            .foregroundColor(theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(2)
+                        Text(plan.symbol)
+                            .font(TJType.number(10, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
+                        if plan.isDayTrade {
+                            TJT0Tag()
+                        }
+                        if !plan.planSnapshot.isEmpty {
+                            Text("已冻结")
+                                .font(TJType.micro())
+                                .foregroundColor(theme.ink3)
+                                .lineLimit(1)
+                        }
+                    }
+                    HStack(spacing: 4) {
+                        TJStatusBadge(status: plan.status)
+                        Text(subline)
+                            .font(TJType.caption())
+                            .foregroundColor(theme.ink3)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
-                Spacer(minLength: 4)
-                TJQuoteLine(plan.quote, size: 13)
-                TJStatusBadge(status: plan.status)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, TJGrid.gutter)
+
+                TJStackedCell(primary: quotePrimary, primaryColor: quoteColor,
+                              secondary: quoteSecondary, secondaryColor: quoteColor,
+                              width: TJGrid.quote)
+                TJStackedCell(primary: plan.pnl.hasTrades ? TJFormat.signedMoney(plan.pnl.realized) : "—",
+                              primaryColor: plan.pnl.hasTrades ? theme.pnlColor(plan.pnl.realized) : theme.ink3,
+                              width: TJGrid.money)
+                TJStackedCell(primary: plan.pnl.hasR ? TJFormat.r(plan.pnl.rMultiple) : "—",
+                              primaryColor: plan.pnl.hasR ? theme.pnlColor(plan.pnl.rMultiple) : theme.ink3,
+                              width: TJGrid.r)
             }
 
-            HStack(alignment: .top, spacing: TJSpace.sm) {
-                TJStat("加权成本",
-                       plan.pnl.hasTrades ? TJFormat.price(plan.pnl.avgCost) : "—",
-                       color: plan.pnl.hasTrades ? theme.ink : theme.ink3, size: 13)
-                TJStat("已实现",
-                       plan.pnl.hasTrades ? TJFormat.signedMoney(plan.pnl.realized) : "—",
-                       color: plan.pnl.hasTrades ? theme.pnlColor(plan.pnl.realized) : theme.ink3,
-                       size: 13)
-                TJStat("R",
-                       plan.pnl.hasR ? TJFormat.r(plan.pnl.rMultiple) : "—",
-                       color: plan.pnl.hasR ? theme.pnlColor(plan.pnl.rMultiple) : theme.ink3,
-                       size: 13)
-            }
-
-            KLineMini(symbol: plan.symbol, market: plan.market, height: 24)
-
-            HStack(spacing: 6) {
-                if plan.direction == "short" {
-                    Text(plan.directionLabel)
-                        .font(TJType.caption())
-                        .foregroundColor(theme.ink3)
-                    Text("·").foregroundColor(theme.ink3)
-                }
-                Text(plan.timeframe.isEmpty ? "—" : plan.timeframe)
-                    .font(TJType.caption())
-                    .foregroundColor(theme.ink3)
-                Text("·").foregroundColor(theme.ink3)
-                Text(plan.strategyName.isEmpty ? "无策略" : plan.strategyName)
-                    .font(TJType.caption())
-                    .foregroundColor(theme.ink3)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if !plan.planSnapshot.isEmpty {
-                    Text("已冻结")
-                        .font(TJType.micro())
-                        .foregroundColor(theme.ink3)
-                }
-            }
+            KLineMini(symbol: plan.symbol, market: plan.market, height: 20)
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
         .contentShape(Rectangle())
     }
 }
@@ -465,66 +484,102 @@ struct TJWatchRow: View {
     @Environment(\.theme) private var theme
     var watch: Watch
 
+    private var quotePrimary: String {
+        guard let quote = watch.quote, quote.hasPrice else { return "—" }
+        return TJFormat.price(quote.last)
+    }
+
+    private var quoteSecondary: String? {
+        guard let quote = watch.quote, quote.hasPrice,
+              let pct = quote.changePct, pct.isFinite, pct != 0 else { return nil }
+        return TJFormat.signedPct(pct)
+    }
+
+    private var quoteColor: Color {
+        guard let quote = watch.quote, quote.hasPrice else { return theme.ink3 }
+        if quote.isUp { return theme.up }
+        if quote.isDown { return theme.down }
+        return theme.ink
+    }
+
     var body: some View {
-        return VStack(alignment: .leading, spacing: TJSpace.sm) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(watch.name.isEmpty ? watch.symbol : watch.name)
-                    .font(TJType.headline())
-                    .foregroundColor(theme.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(2)
-                Text(watch.symbol)
-                    .font(TJType.number(12, weight: .medium))
-                    .foregroundColor(theme.ink3)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                if watch.isDayTrade {
-                    TJT0Tag()
-                }
-                Spacer(minLength: 4)
-                TJQuoteLine(watch.quote, size: 13)
-                if let level = PriorityLevel(rawValue: watch.priority) {
-                    StarRating(level: level)
-                }
-            }
-
-            if !watch.triggerCondition.isEmpty {
-                Text(watch.triggerCondition)
-                    .font(TJType.subhead())
-                    .foregroundColor(theme.ink)
-                    .lineLimit(2)
-            }
-
-            KLineMini(symbol: watch.symbol, market: watch.market, height: 24)
-
-            HStack(spacing: 6) {
-                if let signal = watch.signal,
-                   signal.isDisplayable, signal.state != "no_range", signal.isInRange {
-                    TJPill(signal.text, tint: theme.up, filled: true)
-                }
-                Text("区间 \(watch.rangeText)")
-                    .font(TJType.number(11, weight: .regular))
-                    .foregroundColor(theme.ink3)
-                    .lineLimit(1)
-                Text("·").foregroundColor(theme.ink3)
-                Text("观察 \(watch.watchingDays) 天")
-                    .font(TJType.number(11, weight: .regular))
-                    .foregroundColor(theme.ink3)
-                    .lineLimit(1)
-                if let signal = watch.signal,
-                   signal.isDisplayable, signal.state != "no_range", !signal.isInRange {
-                    Text("·").foregroundColor(theme.ink3)
-                    Text(signal.text)
-                        .font(TJType.number(11, weight: .regular))
-                        .foregroundColor(theme.ink3)
+        return VStack(alignment: .leading, spacing: TJSpace.xs) {
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(watch.name.isEmpty ? watch.symbol : watch.name)
+                            .font(TJType.headline())
+                            .foregroundColor(theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(2)
+                        Text(watch.symbol)
+                            .font(TJType.number(10, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
+                        if watch.isDayTrade {
+                            TJT0Tag()
+                        }
+                    }
+                    Text(watch.triggerCondition.isEmpty ? (watch.thesis.isEmpty ? "—" : watch.thesis) : watch.triggerCondition)
+                        .font(TJType.caption())
+                        .foregroundColor(theme.ink2)
                         .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, TJGrid.gutter)
+
+                TJStackedCell(primary: quotePrimary, primaryColor: quoteColor,
+                              secondary: quoteSecondary, secondaryColor: quoteColor,
+                              width: TJGrid.quote)
+
+                Group {
+                    if let signal = watch.signal, signal.isDisplayable {
+                        if signal.isInRange {
+                            TJPill(signal.text, tint: theme.up, filled: true)
+                        } else {
+                            Text(signal.text)
+                                .font(TJType.number(10, weight: .regular))
+                                .foregroundColor(theme.ink3)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text("—")
+                            .font(TJType.number(11, weight: .regular))
+                            .foregroundColor(theme.ink3)
+                    }
+                }
+                .frame(width: TJGrid.signal, alignment: .trailing)
+
+                Group {
+                    if let level = PriorityLevel(rawValue: watch.priority) {
+                        StarRating(level: level, size: 10)
+                    } else {
+                        Text("—")
+                            .font(TJType.number(11, weight: .regular))
+                            .foregroundColor(theme.ink3)
+                    }
+                }
+                .frame(width: TJGrid.aux, alignment: .trailing)
+            }
+
+            HStack(spacing: TJSpace.sm) {
+                Text("区间 \(watch.rangeText)")
+                    .font(TJType.number(10, weight: .regular))
+                    .foregroundColor(theme.ink3)
+                    .lineLimit(1)
+                Text("观察 \(watch.watchingDays) 天")
+                    .font(TJType.number(10, weight: .regular))
+                    .foregroundColor(theme.ink3)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
+
+            KLineMini(symbol: watch.symbol, market: watch.market, height: 20)
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
         .contentShape(Rectangle())
     }
 }
@@ -534,50 +589,43 @@ struct TJPendingRow: View {
     var row: PendingReview
 
     var body: some View {
-        return VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(row.name.isEmpty ? row.symbol : row.name)
-                    .font(TJType.bodyMedium())
-                    .foregroundColor(theme.ink)
-                    .lineLimit(1)
-                Text(row.symbol)
-                    .font(TJType.number(11, weight: .medium))
-                    .foregroundColor(theme.ink3)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 4)
-                if let realized = row.realized {
-                    TJNum(TJFormat.signedMoney(realized), size: 13, weight: .medium,
-                          color: theme.pnlColor(realized))
-                } else {
-                    TJNum("—", size: 13, weight: .medium, color: theme.ink3)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(row.name.isEmpty ? row.symbol : row.name)
+                            .font(TJType.bodyMedium())
+                            .foregroundColor(theme.ink)
+                            .lineLimit(1)
+                        Text(row.symbol)
+                            .font(TJType.number(10, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    Text("\(TJFormat.day(row.closedAt)) · 持有 \(row.holdingDays) 天 · \(row.tradesCount) 笔")
+                        .font(TJType.number(10, weight: .regular))
+                        .foregroundColor(theme.ink3)
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, TJGrid.gutter)
+
+                TJStackedCell(primary: row.realized == nil ? "—" : TJFormat.signedMoney(row.realized),
+                              primaryColor: theme.pnlColor(row.realized),
+                              width: TJGrid.money)
+                TJStackedCell(primary: row.systemR == nil ? "—" : TJFormat.r(row.systemR),
+                              primaryColor: theme.pnlColor(row.systemR),
+                              width: TJGrid.r)
             }
-            HStack(spacing: TJSpace.sm) {
-                Text(TJFormat.day(row.closedAt))
-                    .font(TJType.number(11, weight: .regular))
-                    .foregroundColor(theme.ink3)
-                if let r = row.systemR {
-                    Text(TJFormat.r(r))
-                        .font(TJType.number(11, weight: .regular))
-                        .foregroundColor(theme.pnlColor(r))
-                } else {
-                    Text("R —")
-                        .font(TJType.number(11, weight: .regular))
-                        .foregroundColor(theme.ink3)
-                }
-                if row.holdingDays > 0 {
-                    Text("持有 \(row.holdingDays) 天")
-                        .font(TJType.number(11, weight: .regular))
-                        .foregroundColor(theme.ink3)
-                }
+            HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 Text("去复盘")
                     .font(TJType.captionMedium())
                     .foregroundColor(theme.accent)
             }
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
         .contentShape(Rectangle())
     }
 }

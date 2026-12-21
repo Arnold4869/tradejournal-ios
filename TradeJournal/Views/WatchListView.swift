@@ -99,36 +99,36 @@ struct WatchListView: View {
                              message: "放弃一个机会时写清原因，以后回看才知道当时在想什么。")
             }
         } else {
-            TJSec(tab.label, subtitle: "\(rows.count) 只") {
-                TJCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
-                            NavigationLink(destination: WatchDetailView(watchID: pair.element.id)) {
-                                TJWatchRow(watch: pair.element)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            .contentShape(Rectangle())
-                            .hapticTap()
-                            .contextMenu {
-                                Button(action: {
-                                    Haptics.tap()
-                                    sheet = .edit(pair.element)
-                                }) {
-                                    Label("编辑", systemImage: "pencil")
-                                }
-                                if pair.element.status == "dropped" {
-                                    Button(action: {
-                                        Haptics.tap()
-                                        restore(pair.element)
-                                    }) {
-                                        Label("恢复关注", systemImage: "arrow.uturn.backward")
-                                    }
-                                }
-                            }
-                            if pair.offset != rows.count - 1 {
-                                TJDivider().padding(.leading, TJSpace.lg)
+            TJBand(tab.label, subtitle: "按关注度排序", trailing: "\(rows.count) 只")
+            TJTableHeader("标的 / 触发条件", columns: [("现价", TJGrid.quote),
+                                                       ("信号", TJGrid.signal),
+                                                       ("关注", TJGrid.aux)])
+            TJList {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
+                    NavigationLink(destination: WatchDetailView(watchID: pair.element.id)) {
+                        TJWatchRow(watch: pair.element)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .contentShape(Rectangle())
+                    .hapticTap()
+                    .contextMenu {
+                        Button(action: {
+                            Haptics.tap()
+                            sheet = .edit(pair.element)
+                        }) {
+                            Label("编辑", systemImage: "pencil")
+                        }
+                        if pair.element.status == "dropped" {
+                            Button(action: {
+                                Haptics.tap()
+                                restore(pair.element)
+                            }) {
+                                Label("恢复关注", systemImage: "arrow.uturn.backward")
                             }
                         }
+                    }
+                    if pair.offset != rows.count - 1 {
+                        TJRowDivider()
                     }
                 }
             }

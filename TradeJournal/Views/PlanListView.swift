@@ -129,20 +129,20 @@ struct PlanListView: View {
                          actionTitle: searchText.isEmpty ? "新建计划" : nil,
                          action: searchText.isEmpty ? { showCreate = true } : nil)
         } else {
-            TJSec(segment.title, subtitle: "\(rows.count) 笔") {
-                TJCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
-                            NavigationLink(destination: PlanDetailView(planID: pair.element.id)) {
-                                TJPlanRow(plan: pair.element)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            .contentShape(Rectangle())
-                            .hapticTap()
-                            if pair.offset != rows.count - 1 {
-                                TJDivider().padding(.leading, TJSpace.lg)
-                            }
-                        }
+            TJBand(segment.title, subtitle: "按服务端状态分组", trailing: "\(rows.count) 笔")
+            TJTableHeader("标的 / 策略", columns: [("现价", TJGrid.quote),
+                                                   ("已实现", TJGrid.money),
+                                                   ("R", TJGrid.r)])
+            TJList {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
+                    NavigationLink(destination: PlanDetailView(planID: pair.element.id)) {
+                        TJPlanRow(plan: pair.element)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .contentShape(Rectangle())
+                    .hapticTap()
+                    if pair.offset != rows.count - 1 {
+                        TJRowDivider()
                     }
                 }
             }
