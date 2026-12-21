@@ -176,6 +176,23 @@ struct AccountView: View {
                                 color: theme.ink)
                     }
 
+                    // 1.22.0：当日盈亏。服务端 0.15.0 才下发，缺失（nil）时
+                    // **整行不渲染**——不画「今日 +0.00」的假数字。
+                    // 百分比暂不显示：契约只下发 day_pnl 金额，没有当日
+                    // 百分比字段，App 按「一个数都不算」的铁律不自己拿
+                    // 总资产当分母算口径，等服务端补字段后再接。
+                    if let dayPnL = account.dayPnL, dayPnL.isFinite {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("今日")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                            Text(TJFormat.signedMoney(dayPnL))
+                                .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                                .foregroundColor(theme.pnlColor(dayPnL))
+                            Spacer(minLength: 0)
+                        }
+                    }
+
                     // 第一行：账户的三个口径。颜色只给盈亏，余额/市值恒色。
                     HStack(spacing: 10) {
                         MetricCell("持仓市值", TJFormat.money(account.marketValue), color: theme.ink)
@@ -325,6 +342,8 @@ struct AccountView: View {
                 Spacer(minLength: 4)
                 NumText(TJFormat.price(holding.last), size: 13,
                         weight: .semibold, color: priceColor(holding.last))
+                // 1.22.0：现价右侧的当日涨跌。11pt mono，别抢现价的视觉。
+                dayChgText(holding)
             }
 
             // 1.21.0：单位按市场映射（fund 份 / futures 手 / 可转债 张 /
@@ -370,6 +389,33 @@ struct AccountView: View {
     private func priceColor(_ last: Double?) -> Color {
         guard let last = last, last.isFinite else { return theme.ink3 }
         return theme.ink
+    }
+
+    /// 1.22.0：持仓行的当日涨跌。
+    ///
+    /// 390pt 的行宽塞不下「绝对额 + 百分比」两个数（名称/代码/T+0/现价
+    /// 已经占了大半），按任务书「空间不够时只显示百分比」执行：
+    ///   - 有百分比 → 画带符号百分比（`+1.23%`），这是任务书给的格式；
+    ///   - 只给了绝对额（极少见）→ 退而画带符号金额，信息不丢；
+    ///   - 都没有（旧服务端 / 无行情）→ 画「—」，绝不画 0。
+    /// 颜色同盈亏：涨 up、跌 down、零/缺失 ink3。
+    @ViewBuilder
+    private func dayChgText(_ holding: Holding) -> some View {
+        if let pct = holding.chgPct, pct.isFinite {
+            Text(TJFormat.signedPct(pct))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(theme.pnlColor(pct))
+                .fixedSize(horizontal: true, vertical: false)
+        } else if let chg = holding.chg, chg.isFinite {
+            Text(TJFormat.signedMoney(chg))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(theme.pnlColor(chg))
+                .fixedSize(horizontal: true, vertical: false)
+        } else {
+            Text("—")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(theme.ink3)
+        }
     }
 
     // MARK: 流水

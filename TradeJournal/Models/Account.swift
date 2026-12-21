@@ -28,6 +28,12 @@ struct Account: Decodable {
     var totalPnL: Double
     /// nil = 没有本金（分母为 0），界面不显示收益率，绝不自己算。
     var pnlPct: Double?
+    /// 1.22.0：当日盈亏（全部持仓的当日浮动合计）。
+    ///
+    /// 服务端 0.15.0 才下发（`day_pnl`），无行情为 JSON null。
+    /// **解码必须给 nil 不给 0**：旧服务端压根没有这个字段，给 0
+    /// 会在概览卡画出「今日 +0.00」——那是假数字。
+    var dayPnL: Double?
     /// 几只持仓拿不到行情：>0 时市值/盈亏都不含它们，界面要写出来，
     /// 不能让用户以为是「全部持仓」。
     var pricesMissing: Int
@@ -45,6 +51,7 @@ struct Account: Decodable {
         self.unrealized = c.tjValue(Double.self, .unrealized, 0)
         self.totalPnL = c.tjValue(Double.self, .totalPnL, 0)
         self.pnlPct = c.tjOptional(Double.self, .pnlPct)
+        self.dayPnL = c.tjOptional(Double.self, .dayPnL)
         self.pricesMissing = c.tjValue(Int.self, .pricesMissing, 0)
         self.holdings = c.tjValue([Holding].self, .holdings, [])
         self.quoteNote = c.tjValue(String.self, .quoteNote, "")
@@ -59,6 +66,7 @@ struct Account: Decodable {
         case unrealized = "unrealized"
         case totalPnL = "total_pnl"
         case pnlPct = "pnl_pct"
+        case dayPnL = "day_pnl"
         case pricesMissing = "prices_missing"
         case holdings = "holdings"
         case quoteNote = "quote_note"
@@ -82,6 +90,13 @@ struct Holding: Decodable, Identifiable {
     var marketValue: Double?
     var pnl: Double?
     var pnlPct: Double?
+    /// 1.22.0：当日涨跌额 / 当日涨跌百分比。
+    ///
+    /// 服务端 0.15.0 才下发（`chg` / `chg_pct`），无行情为 JSON null。
+    /// **解码走 `tjOptional` 给 nil 不给 0**：旧服务端没有这两个字段，
+    /// 给 0 会画出「今日 +0.00%」的假数字；nil 时界面画「—」或不画。
+    var chg: Double?
+    var chgPct: Double?
     /// 占账户总价值的百分比（服务端算好）。nil = 总市值为 0，无分母。
     var weight: Double?
     var realized: Double
@@ -109,6 +124,8 @@ struct Holding: Decodable, Identifiable {
         self.marketValue = c.tjOptional(Double.self, .marketValue)
         self.pnl = c.tjOptional(Double.self, .pnl)
         self.pnlPct = c.tjOptional(Double.self, .pnlPct)
+        self.chg = c.tjOptional(Double.self, .chg)
+        self.chgPct = c.tjOptional(Double.self, .chgPct)
         self.weight = c.tjOptional(Double.self, .weight)
         self.realized = c.tjValue(Double.self, .realized, 0)
         self.dayTrade = c.tjValue(Bool.self, .dayTrade, false)
@@ -125,6 +142,8 @@ struct Holding: Decodable, Identifiable {
         case marketValue = "market_value"
         case pnl = "pnl"
         case pnlPct = "pnl_pct"
+        case chg = "chg"
+        case chgPct = "chg_pct"
         case weight = "weight"
         case realized = "realized"
         case dayTrade = "day_trade"
