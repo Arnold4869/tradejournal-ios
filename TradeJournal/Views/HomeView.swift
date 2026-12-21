@@ -54,7 +54,10 @@ struct HomeView: View {
             }
         }
 
-        TJSection(SectionHeader(1, "持仓中", subtitle: "\(dashboard.positionCount) 笔在建仓")) {
+        // 1.21.0：节标题从「持仓中」改成「计划在建仓」。底部 Tab 叫「持仓」
+        // （= 实仓账户，老板拍板的名字，不能动），首页这一节指的是进行中的
+        // 计划——两处同名不同义，点进去完全不是一回事。Tab 名不动，改节标题。
+        TJSection(SectionHeader(1, "计划在建仓", subtitle: "\(dashboard.positionCount) 笔在建仓")) {
             if dashboard.activePlans.isEmpty {
                 EmptyStateView(icon: "tray",
                                title: "还没有进行中的计划",

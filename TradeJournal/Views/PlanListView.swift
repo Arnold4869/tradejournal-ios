@@ -10,7 +10,10 @@ enum PlanSegment: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .holding: return "持仓中"
+        // 1.21.0：「持仓中」→「在建仓」。主导航第 5 个 Tab 叫「持仓」（实仓
+        // 账户），分段再叫「持仓中」就是同名不同义；状态词表里的
+        // PlanStatus.entered「持仓中」保留（见 Plan.swift，那是状态标签）。
+        case .holding: return "在建仓"
         case .planned: return "已计划"
         case .closed: return "已平仓"
         }
@@ -32,7 +35,7 @@ enum PlanSegment: Int, CaseIterable, Identifiable {
 
     var emptyTitle: String {
         switch self {
-        case .holding: return "还没有持仓中的计划"
+        case .holding: return "还没有在建仓的计划"
         case .planned: return "还没有待进场的计划"
         case .closed: return "还没有平仓记录"
         }
