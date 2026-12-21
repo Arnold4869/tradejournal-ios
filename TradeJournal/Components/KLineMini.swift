@@ -12,6 +12,15 @@ import SwiftUI
 /// `NavigationLink` 收不到事件——表现就是「只有点标的名和代码那一行才能进详情」。
 /// 缩略图本来就不该有交互（不挂光标、不缩放、不滚动），关掉命中是最小的修法；
 /// **不要去改 `KLineChart` 内部的 compact 滚动逻辑**，那是公共组件。
+///
+/// 1.19.0：老板又提了一次同样的问题（「现在是只有点标的名还有代码那一行
+/// 才能进到详情。我的意思是点那个 K 线也能进到详情」）。1.18.0 的修法只把
+/// `.allowsHitTesting(false)` 挂在 `KLineChart` 上，`bars.count < 2` 的
+/// `Color.clear` 分支没挂；更关键的是，**命中测试和手势仲裁是两件事**：
+/// ScrollView 即使不接收命中，仍可能作为「可滚动容器」参与整行的点击判定。
+/// 所以这里把 `false` 提到 `body` 最外层的 `Group` 上，两个分支一起关；
+/// 行视图（`PlanRow` / `WatchRow`）再加 `.contentShape(Rectangle())`，
+/// 让卡片任何位置（包括缩略图那一块）都命中 `NavigationLink`。
 struct KLineMini: View {
     @EnvironmentObject private var session: SessionStore
 
@@ -25,9 +34,6 @@ struct KLineMini: View {
             if bars.count >= 2 {
                 KLineChart(bars: bars, period: .day, overlays: KOverlays(),
                            compact: true, showVolume: false)
-                    // 见类型注释：内层 ScrollView 会吃掉整行的 NavigationLink 轻点。
-                    // 放在 `.frame` 之前：命中区跟着图本身走，不受外框影响。
-                    .allowsHitTesting(false)
                     .frame(height: 32)
                     .opacity(0.9)
             } else {
@@ -35,6 +41,9 @@ struct KLineMini: View {
                 Color.clear.frame(height: 32)
             }
         }
+        // 1.19.0：命中关在**整个 body** 上（含 `Color.clear` 分支），
+        // 而不是只挂在 `KLineChart` 上。见类型注释里 1.19.0 那段。
+        .allowsHitTesting(false)
         .task(id: symbol + "|" + market) {
             await load()
         }

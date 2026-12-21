@@ -271,6 +271,15 @@ struct PlanRow: View {
                     }
                 }
             }
+            // 1.19.0：整张卡片（含缩略图那一块）都算命中区。
+            //
+            // 为什么 1.18.0 的 `.allowsHitTesting(false)` 不够：那只关掉了
+            // 缩略图自己的命中，`NavigationLink` 的命中区仍然只由「有内容的
+            // 子视图」拼出来——缩略图关掉命中后留下的是一个**空洞**，点在
+            // 它上面不会命中行。`contentShape` 把这个空洞填上，点图即进详情。
+            // 放在 `VStack` 上而不是 `FloatingCard` 外层：卡片自带 16pt
+            // padding，命中区跟内容走就够了，不必把边距也算进去。
+            .contentShape(Rectangle())
         }
     }
 }
@@ -335,6 +344,8 @@ struct WatchRow: View {
                     Spacer(minLength: 0)
                 }
             }
+            // 1.19.0：同 PlanRow——整张卡片都是命中区，点缩略图也能进详情。
+            .contentShape(Rectangle())
         }
     }
 
