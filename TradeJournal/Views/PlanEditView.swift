@@ -575,8 +575,11 @@ struct PlanEditView: View {
         // 1.18.0：预览卡的「填本金」。独立 sheet 没问题——本页只有这一个。
         .sheet(isPresented: $showAccountSizeSheet) {
             AccountSizeSheet(current: TJFormat.parseOptional(accountSize), onSave: { value in
+                // 只更新本地草稿，真正的写入在点「保存」时随整张表单提交；
+                // 所以这里永远不会失败，返回 nil 表示「没有错误要显示」。
                 showAccountSizeSheet = false
                 accountSize = TJFormat.inputText(value)
+                return nil
             })
         }
     }
