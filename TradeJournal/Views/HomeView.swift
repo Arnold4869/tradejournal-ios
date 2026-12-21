@@ -434,11 +434,6 @@ struct TJPlanRow: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .layoutPriority(2)
-                        Text(plan.symbol)
-                            .font(TJType.number(10, weight: .medium))
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .layoutPriority(1)
                         if plan.isDayTrade {
                             TJT0Tag()
                         }
@@ -471,8 +466,6 @@ struct TJPlanRow: View {
                               primaryColor: plan.pnl.hasR ? theme.pnlColor(plan.pnl.rMultiple) : theme.ink3,
                               width: TJGrid.r)
             }
-
-            KLineMini(symbol: plan.symbol, market: plan.market, height: 20)
         }
         .padding(.horizontal, TJSpace.page)
         .padding(.vertical, TJSpace.rowV)
@@ -513,11 +506,6 @@ struct TJWatchRow: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .layoutPriority(2)
-                        Text(watch.symbol)
-                            .font(TJType.number(10, weight: .medium))
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .layoutPriority(1)
                         if watch.isDayTrade {
                             TJT0Tag()
                         }
@@ -575,8 +563,6 @@ struct TJWatchRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-
-            KLineMini(symbol: watch.symbol, market: watch.market, height: 20)
         }
         .padding(.horizontal, TJSpace.page)
         .padding(.vertical, TJSpace.rowV)
@@ -597,10 +583,6 @@ struct TJPendingRow: View {
                             .font(TJType.bodyMedium())
                             .foregroundColor(theme.ink)
                             .lineLimit(1)
-                        Text(row.symbol)
-                            .font(TJType.number(10, weight: .medium))
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: true, vertical: false)
                     }
                     Text("\(TJFormat.day(row.closedAt)) · 持有 \(row.holdingDays) 天 · \(row.tradesCount) 笔")
                         .font(TJType.number(10, weight: .regular))
