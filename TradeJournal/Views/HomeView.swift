@@ -309,7 +309,9 @@ struct HomeView: View {
             TJCard {
                 HStack(alignment: .top, spacing: TJSpace.sm) {
                     TJStat("已复盘", "\(dashboard.monthCount)", color: theme.ink, size: 20)
-                    TJStat("胜率", TJFormat.pct(dashboard.monthWinRate), color: theme.ink, size: 20)
+                    TJStat("胜率",
+                           dashboard.monthCount == 0 ? "—" : TJFormat.pct(dashboard.monthWinRate),
+                           color: theme.ink, size: 20)
                     TJStat("平均R", TJFormat.r(dashboard.monthAvgR),
                            color: theme.pnlColor(dashboard.monthAvgR), size: 20)
                 }
@@ -318,8 +320,9 @@ struct HomeView: View {
                         .font(TJType.caption())
                         .foregroundColor(theme.ink3)
                     Spacer(minLength: 4)
-                    TJNum(TJFormat.signedMoney(dashboard.monthPnL), size: 14, weight: .medium,
-                          color: theme.pnlColor(dashboard.monthPnL))
+                    TJNum(dashboard.monthCount == 0 ? "—" : TJFormat.signedMoney(dashboard.monthPnL),
+                          size: 14, weight: .medium,
+                          color: theme.pnlColor(dashboard.monthCount == 0 ? nil : dashboard.monthPnL))
                 }
                 .padding(.top, TJSpace.xs)
             }

@@ -66,7 +66,9 @@ struct StatsView: View {
                     TJCardTitle("总览")
                     HStack(alignment: .top, spacing: TJSpace.sm) {
                         TJStat("已复盘", "\(stats.totalReview)", color: theme.ink, size: 22)
-                        TJStat("胜率", TJFormat.pct(stats.overallWin), color: theme.ink, size: 22)
+                        TJStat("胜率",
+                               stats.totalReview == 0 ? "—" : TJFormat.pct(stats.overallWin),
+                               color: theme.ink, size: 22)
                         TJStat("平均R", TJFormat.r(stats.overallAvgR),
                                color: theme.pnlColor(stats.overallAvgR), size: 22)
                     }
@@ -212,7 +214,7 @@ struct StatsView: View {
             HStack(spacing: TJSpace.sm) {
                 Text("\(stat.reviewed) 复盘")
                 Text("\(stat.wins) 胜")
-                Text("胜率 \(TJFormat.pct(stat.winRate))")
+                Text(stat.reviewed == 0 ? "胜率 —" : "胜率 \(TJFormat.pct(stat.winRate))")
                 Spacer(minLength: 0)
                 if stat.hasProfitFactor {
                     Text("盈亏比 \(String(format: "%.2f", stat.profitFactor))")
@@ -228,7 +230,9 @@ struct StatsView: View {
             Text(stat.month)
                 .font(TJType.number(13, weight: .medium))
                 .foregroundColor(theme.ink)
-            Text("\(stat.reviewed) 复盘 · 胜率 \(TJFormat.pct(stat.winRate))")
+            Text(stat.reviewed == 0
+                 ? "\(stat.reviewed) 复盘 · 胜率 —"
+                 : "\(stat.reviewed) 复盘 · 胜率 \(TJFormat.pct(stat.winRate))")
                 .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
             Spacer(minLength: 4)
@@ -249,7 +253,9 @@ struct StatsView: View {
                 .foregroundColor(theme.ink2)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Text("\(stat.reviewed) 次 · \(TJFormat.pct(stat.winRate))")
+            Text(stat.reviewed == 0
+                 ? "\(stat.reviewed) 次 · 胜率 —"
+                 : "\(stat.reviewed) 次 · \(TJFormat.pct(stat.winRate))")
                 .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
             TJNum(TJFormat.signedMoney(stat.sumPnL), size: 12, weight: .medium,
@@ -283,7 +289,9 @@ struct StatsView: View {
             Text(stat.label)
                 .font(TJType.subheadMedium())
                 .foregroundColor(theme.ink)
-            Text("\(stat.reviewed) 复盘 · 胜率 \(TJFormat.pct(stat.winRate))")
+            Text(stat.reviewed == 0
+                 ? "\(stat.reviewed) 复盘 · 胜率 —"
+                 : "\(stat.reviewed) 复盘 · 胜率 \(TJFormat.pct(stat.winRate))")
                 .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
             Spacer(minLength: 4)

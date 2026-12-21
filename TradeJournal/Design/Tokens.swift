@@ -77,3 +77,25 @@ private struct TJPressableModifier: ViewModifier {
             .contentShape(Rectangle())
     }
 }
+
+
+// MARK: - Semantic colours
+
+extension Theme {
+    /// 涨红跌绿的中性色口径：正数 up、负数 down、0 用正文色、缺失用弱化色。
+    func pnlColor(_ value: Double?) -> Color {
+        guard let value = value, value.isFinite else { return ink3 }
+        if value > 0 { return up }
+        if value < 0 { return down }
+        return ink
+    }
+
+    func resultColor(_ result: String) -> Color {
+        switch result {
+        case "win": return up
+        case "loss": return down
+        case "open": return accent
+        default: return ink2
+        }
+    }
+}
