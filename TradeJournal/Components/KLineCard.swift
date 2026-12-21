@@ -123,8 +123,6 @@ struct KLineCard: View {
                           layout: layout, symbol: symbol, name: name,
                           overlays: overlays,
                           fullscreen: fullscreen, isLandscape: isLandscape,
-                          scrollToDate: scrollToDate,
-                          onConsumeScroll: onConsumeScroll,
                           onSelectPeriod: selectPeriod,
                           onRefresh: refresh,
                           onResetSlot: { slotWidth = KLineChart.defaultSlot },
@@ -132,7 +130,9 @@ struct KLineCard: View {
                           onOpenSettings: { showSettings = true },
                           onExpand: { setFullscreen(!fullscreen) },
                           onToggleOrientation: toggleOrientation,
-                          onTapChart: onTapChart)
+                          onTapChart: onTapChart,
+                          scrollToDate: scrollToDate,
+                          onConsumeScroll: onConsumeScroll)
     }
 
     /// 全屏外壳：铺满屏幕、无卡片、无页面内边距，图吃掉剩余高度。
