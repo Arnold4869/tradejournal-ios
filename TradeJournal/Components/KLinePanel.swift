@@ -42,7 +42,7 @@ struct KLinePanel: View {
     var onResetSlot: () -> Void
     var onToggleSlot: (String) -> Void
     var onOpenSettings: () -> Void
-    /// 卡片态点图进全屏；全屏里由右上角 × 调用。
+    /// 卡片态点右下角放大按钮进全屏；全屏里由右上角 × 调用。
     var onExpand: (() -> Void)?
     /// 全屏里手动切横竖；卡片态为 nil（不显示按钮）。
     var onToggleOrientation: (() -> Void)?
@@ -52,18 +52,30 @@ struct KLinePanel: View {
         return false
     }
 
+    /// 卡片态图表高度。1.16.0 从 `chartCanvas` 里的字面量 260 提出来：
+    /// 读数条恒定存在之后，「变大后的尺寸」就是基线，这个数只该有一处定义
+    /// （按钮的 overlay 与图的高度共用它，才不会一处改了另一处忘）。
+    static let cardChartHeight: CGFloat = 260
+
     var body: some View {
         VStack(alignment: .leading, spacing: fullscreen ? 8 : 10) {
             header
             periodSwitcher
             kindBar
-            // 读数条：有光标时显示选中那根，没有时保持 v1.11.0 的行为
-            // （图例显示最后一根）。放在图上方，手指不会盖住它。
-            if cursor != nil {
-                readout
-            }
+            // 1.16.0：读数条**恒定存在**（光标不在时显示最后一根）。
+            //
+            // 老板：「详情会导致整个 K 线图突然变大一点，把它整个变大这个
+            // 作为原来那个 K 线的大小」。根因是 1.15.0 的两处条件渲染——
+            // 读数条只在 `cursor != nil` 时插进 VStack、图例只在
+            // `cursor == nil` 时插，两者高度不同，上方内容一变图就被推，
+            // 整块看起来在缩放。
+            //
+            // 现在 VStack 的子视图**数量与顺序固定**：header / periodSwitcher /
+            // kindBar / readout / chart / legend / footer，一个都不增不减。
+            // 光标从无到有，变的只是 readout 里的数字，高度必然不变。
+            readout
             chart
-            if !fullscreen && cursor == nil {
+            if !fullscreen {
                 legend
             }
             footer
@@ -72,68 +84,82 @@ struct KLinePanel: View {
 
     // MARK: 读数条
 
-    /// 光标选中那根的完整读数。
+    /// 读数条的完整读数：光标选中那根，没有光标时是最后一根。
     ///
     /// 字段顺序按交易时的阅读顺序：先知道是哪一根（日期），再是价格
     /// （开高低收 + 涨跌幅），最后是量能和各指标。指标值按 index 取，
     /// `values.count != bars.count` 或该位是 NaN 时显示「—」——
     /// 均线在未成形的前几根就是这样，显示 0 会让用户以为真有个 0。
+    ///
+    /// 1.16.0：不再是「有光标才渲染」，而是恒定渲染，`index = cursor ?? 最后一根`。
+    /// 这样读数条的高度只由「指标条数」决定，与光标无关——指标布局固定，
+    /// 高度就固定。指标开关时换行数是预期内的变化，不为它固定高度
+    /// （固定会截断，违反「不缩字不截断」）。
     @ViewBuilder
     private var readout: some View {
-        if let index = cursor, let series = series, index >= 0, index < series.bars.count {
-            let bar = series.bars[index]
-            let prev = index > 0 ? series.bars[index - 1].close : bar.open
-            let change = prev > 0 ? (bar.close - prev) / prev * 100 : 0
-            let tint = bar.close >= prev ? theme.up : theme.down
-            let size: CGFloat = fullscreen && isLandscape ? 12 : 11
+        if let series = series, !series.bars.isEmpty {
+            let selected = cursor != nil
+            let index = cursor ?? (series.bars.count - 1)
+            if index >= 0, index < series.bars.count {
+                let bar = series.bars[index]
+                let prev = index > 0 ? series.bars[index - 1].close : bar.open
+                let change = prev > 0 ? (bar.close - prev) / prev * 100 : 0
+                let tint = bar.close >= prev ? theme.up : theme.down
+                let size: CGFloat = fullscreen && isLandscape ? 12 : 11
 
-            // 1.15.0：两行都换成流式换行，并删掉 `.lineLimit(1)` +
-            // `.minimumScaleFactor(0.85)`——字保持原尺寸，放不下就换行。
-            // 读数条整体垫一层 ground 色的圆角底：换行后行数会变，
-            // 没有底色的话下面那张图会跟着上下跳，看不出这是一整块。
-            VStack(alignment: .leading, spacing: 3) {
-                // 第一行：日期 + 开高低收 + 涨跌幅 + 成交量。
-                // 用 itemSpacing 分组即可：换行后「开 5.60」是一个不可拆的
-                // HStack（readoutCell），不会被拆到两行去。
-                FlowLayout(itemSpacing: 10, lineSpacing: 3) {
-                    Text(readoutDate(series.bars[index].date))
-                        .font(.system(size: size, weight: .medium, design: .monospaced))
-                        .foregroundColor(theme.ink)
-                    readoutCell("开", TJFormat.price(bar.open), size: size, tint: theme.ink2)
-                    readoutCell("高", TJFormat.price(bar.high), size: size, tint: theme.ink2)
-                    readoutCell("低", TJFormat.price(bar.low), size: size, tint: theme.ink2)
-                    readoutCell("收", TJFormat.price(bar.close), size: size, tint: tint)
-                    Text(TJFormat.signedPct(change))
-                        .font(.system(size: size, design: .monospaced))
-                        .foregroundColor(tint)
-                    Text("量 " + TJFormat.volume(bar.volume))
-                        .font(.system(size: size, design: .monospaced))
-                        .foregroundColor(theme.ink3)
-                }
-                // 第二行：每个已开指标在该根的值。指标多时自动折成多行。
-                // 先算一次再判断，别在 if 和 ForEach 里各调一次：
-                // 那是两次独立遍历，纯属浪费，也给了两者不一致的机会。
-                let chips = readoutIndicators(index: index, bars: series.bars)
-                if !chips.isEmpty {
+                // 1.15.0：两行都换成流式换行，并删掉 `.lineLimit(1)` +
+                // `.minimumScaleFactor(0.85)`——字保持原尺寸，放不下就换行。
+                // 读数条整体垫一层 ground 色的圆角底：换行后行数会变，
+                // 没有底色的话下面那张图会跟着上下跳，看不出这是一整块。
+                VStack(alignment: .leading, spacing: 3) {
+                    // 第一行：状态词 + 日期 + 开高低收 + 涨跌幅 + 成交量。
+                    // 用 itemSpacing 分组即可：换行后「开 5.60」是一个不可拆的
+                    // HStack（readoutCell），不会被拆到两行去。
                     FlowLayout(itemSpacing: 10, lineSpacing: 3) {
-                        ForEach(chips) { chip in
-                            HStack(spacing: 3) {
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(indColor(chip.color))
-                                    .frame(width: 8, height: 2)
-                                Text(chip.text)
-                                    .font(.system(size: size, design: .monospaced))
-                                    .foregroundColor(theme.ink2)
+                        // 1.16.0：读数条恒在，必须一眼看出这行数字是「光标那根」
+                        // 还是「最新一根」，否则会被当成实时报价。
+                        Text(selected ? "选中" : "最新")
+                            .font(.system(size: 10))
+                            .foregroundColor(theme.ink3)
+                        Text(readoutDate(series.bars[index].date))
+                            .font(.system(size: size, weight: .medium, design: .monospaced))
+                            .foregroundColor(theme.ink)
+                        readoutCell("开", TJFormat.price(bar.open), size: size, tint: theme.ink2)
+                        readoutCell("高", TJFormat.price(bar.high), size: size, tint: theme.ink2)
+                        readoutCell("低", TJFormat.price(bar.low), size: size, tint: theme.ink2)
+                        readoutCell("收", TJFormat.price(bar.close), size: size, tint: tint)
+                        Text(TJFormat.signedPct(change))
+                            .font(.system(size: size, design: .monospaced))
+                            .foregroundColor(tint)
+                        Text("量 " + TJFormat.volume(bar.volume))
+                            .font(.system(size: size, design: .monospaced))
+                            .foregroundColor(theme.ink3)
+                    }
+                    // 第二行：每个已开指标在该根的值。指标多时自动折成多行。
+                    // 先算一次再判断，别在 if 和 ForEach 里各调一次：
+                    // 那是两次独立遍历，纯属浪费，也给了两者不一致的机会。
+                    let chips = readoutIndicators(index: index, bars: series.bars)
+                    if !chips.isEmpty {
+                        FlowLayout(itemSpacing: 10, lineSpacing: 3) {
+                            ForEach(chips) { chip in
+                                HStack(spacing: 3) {
+                                    RoundedRectangle(cornerRadius: 1)
+                                        .fill(indColor(chip.color))
+                                        .frame(width: 8, height: 2)
+                                    Text(chip.text)
+                                        .font(.system(size: size, design: .monospaced))
+                                        .foregroundColor(theme.ink2)
+                                }
                             }
                         }
                     }
                 }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 4).fill(theme.ground)
+                )
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 4).fill(theme.ground)
-            )
         }
     }
 
@@ -456,8 +482,10 @@ struct KLinePanel: View {
 
     /// 蜡烛图本体。卡片态固定 260pt；全屏态不设高度，跟着可用空间走。
     ///
-    /// 全屏时盖一层透明点击区用来「点一下退出」。只盖在图这块、不盖按钮，
-    /// 所以切换周期、刷新、关闭都不会被这个手势吃掉。
+    /// 1.16.0：卡片态的「轻点图进全屏」整个删掉了。老板实测轻点进不了全屏，
+    /// 根因是 1.15.0 在 `KLineChart` body 末尾挂的 TapGesture 把同一次轻点
+    /// 吃掉了；与其在两处抢同一个手势，不如把入口换成右下角一个明确的按钮。
+    /// 图上的轻点从今以后只负责清光标（由 `KLineChart` 自己处理）。
     @ViewBuilder
     private func chartCanvas(_ series: BarsSeries) -> some View {
         let chart = KLineChart(bars: series.bars, period: period,
@@ -472,25 +500,41 @@ struct KLinePanel: View {
             chart
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // 卡片态保留「点图进全屏」：这里没有长按光标之外的点击语义，
-            // 轻点一下放大是详情页最自然的动作。光标由长按触发，
-            // 轻点（<0.25s）不会被 LongPressGesture 认领，两者不冲突。
+            // 卡片态：右下角放大按钮，叠在图上、不占布局高度。
             //
-            // 1.15.0：光标现在松手后**保持**，图内部也给单击挂了「清光标」。
-            // 两者都挂在同一次轻点上，所以这里要定优先级：光标在场时，
-            // 这一下点击先用来收起读数条，不进全屏——否则用户想看数字，
-            // 却把整张图放大成全屏。再点一次（此时 cursor 已 nil）才进全屏。
+            // 为什么是 overlay 而不是 HStack / VStack 里多一行：多一行就
+            // 把图的高度挤掉 34pt，而这一版正在修「整块高度跳变」，不能再
+            // 添一个会动的尺寸。overlay 不参与父视图布局，图仍是 260pt。
+            //
+            // 按钮参数（老板要的「两个方括号」= arrow.up.left.and.arrow.down.right）：
+            // - 12pt semibold 图标 + 30×30 命中区：手指点 12pt 图标点不准；
+            // - 底色 theme.card 0.86 + 圆角 6：图表右下角可能有蜡烛和量能柱，
+            //   纯图标压在上面看不清；不透明一点又太抢，0.86 刚好透出底下；
+            // - padding 4：贴着图边缘会被当成滚动条；
+            // - 宽 30 + padding 4 = 34pt < 轴宽 44pt，**不覆盖右侧价格轴**；
+            // - 它在 overlay 层、自己消费点击，长按光标在图上其他区域照常工作；
+            //   而它不消费长按，长按落在按钮上时按钮的点击判定会取消，
+            //   事件照常往上传给 KLineChart 的 cursorGesture。
             chart
-                .frame(height: 260)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if cursor != nil {
-                        cursor = nil
+                .frame(height: Self.cardChartHeight)
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
                         Haptics.tap()
-                        return
+                        onExpand?()
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(theme.ink2)
+                            .frame(width: 30, height: 30)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(theme.card.opacity(0.86))
+                            )
                     }
-                    Haptics.tap()
-                    onExpand?()
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.trailing, 4)
+                    .padding(.bottom, 4)
+                    .accessibilityLabel("全屏查看 K 线")
                 }
         }
     }
@@ -612,7 +656,9 @@ struct KLinePanel: View {
             parts.append("每根 \(Int(slotWidth.rounded()))pt")
         }
         if fullscreen {
-            parts.append("点图退出全屏")
+            // 1.16.0：原来写的是「点图退出全屏」——v1.11.0 就把那个行为删了
+            // （退出只留右上角 ×），这句话一直是错的。这版统一改成事实描述。
+            parts.append("右上角 × 退出全屏")
         }
         return parts
     }

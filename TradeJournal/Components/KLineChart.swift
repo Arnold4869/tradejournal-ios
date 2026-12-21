@@ -38,6 +38,173 @@ struct KOverlays {
     var isEmpty: Bool { levels.isEmpty && points.isEmpty }
 }
 
+// MARK: - 自动高低点
+//
+// 老板：「在 k 线上，一些高低点也显示出来，方便一眼看到……再画一个横线、虚线，
+// 标明它的价格。范围的话，就是……同一个副图的最低点和一个阶段性的高点、低点这些」。
+//
+// 三个来源，全部由 `bars` 直接算出来，不调服务端、不存状态：
+//   1. 全局最高 / 最低：`max(high)` 与 `min(low)`，恒定标注；
+//   2. 阶段性摆动点：分形判定（左右各 5 根），去重后按极端程度挑 3 高 3 低；
+//   3. 副图最低点：副图自己的坐标系里画，绝不进主图价格轴（量纲不同）。
+//
+// 为什么不在可视窗口内算：1.15.0 的教训是指标必须在全序列上算，否则窗口
+// 一动、MA60 的前 29 根就变成 NaN；摆动点同理——只在窗口内判定的话，滚一下
+// 标记就换一批，用户会以为行情变了。这里吃的永远是传入 `KLineChart` 的完整
+// `bars`，与滚动、缩放无关，所以是 `bars` 的纯函数。
+
+enum KMarkKind: String {
+    case high, low
+}
+
+/// 一个自动识别出来的高低点。下标就是 `bars` 里的下标，价格取自那根的 high/low。
+struct KMark: Equatable {
+    var index: Int
+    var price: Double
+    var kind: KMarkKind
+}
+
+/// 分形摆动点识别。**纯函数**：同样的 `bars` 永远得到同样的结果。
+///
+/// 参数为什么是这三个数（报告里有完整论证，这里只留结论）：
+/// - `span = 5`：一个摆动点至少横跨 11 根，竖屏一屏约 40 根，正好是「一浪」
+///   的尺度；3 会把 7 根的小回抽也当转折，8 在 40 根里挤不出几个候选。
+/// - `limit = 3`（每侧）：一屏 6 条虚线 + 6 个价格文字是肉眼能分辨的上限，
+///   再多虚线和文字互相压住，反而看不出是哪个点。
+/// - `dedupeRatio = 0.005` / `dedupeGap = 5`：价格差不到 0.5% 且相隔不到 5 根
+///   的两个摆动点，在 9pt 字下就是同一个数字，中间也没有 K 线形成「一浪」。
+///   **实测结论（必须写清楚，否则下一个人会以为它在干活）**：span=5 时两个
+///   同类分形点天然相隔 ≥6 根——若相隔 k≤5，两者互为对方邻域，会同时要求
+///   `A.high < B.high` 与 `B.high < A.high`，矛盾。同理全局极值与同类分形点
+///   相隔也必 >5（否则那个分形点要高过全局最高）。所以这条规则在 span=5 下
+///   **结构上不可能触发**，它是防御性的：真正把噪声挡在外面的是 span=5 本身
+///   和下面的 `selectGap`。逻辑仍单独测过（`_out/swing_check_gen.py` 直接喂
+///   构造好的候选表），将来若把 span 调小到 3，它会立刻开始生效。
+enum SwingMath {
+    /// 分形左右各看几根。
+    static let span = 5
+    /// 高、低各最多标几个（全局极值占其中各一个）。
+    static let limit = 3
+    /// 价格差小于 0.5% 且间隔小于 5 根时，视为同一个摆动。
+    static let dedupeRatio = 0.005
+    static let dedupeGap = 5
+    /// 同类标注之间至少隔几根：挑「最极端」时会自然往同一段挤，
+    /// 加一条最小间隔，3 个高点才分布在整屏上而不是挤在最后 10 根里。
+    /// 这条才是 span=5 下真正控制密度的规则。
+    static let selectGap = 8
+
+    /// 主图上的高低点标注，按 index 升序。
+    static func marks(_ bars: [KBar]) -> [KMark] {
+        guard bars.count >= 2 else { return [] }
+        // 全局极值：先出现的那根（`>` / `<` 严格比较，不取最后一个）。
+        var hiIndex = 0
+        var loIndex = 0
+        for (i, b) in bars.enumerated() {
+            if b.high > bars[hiIndex].high { hiIndex = i }
+            if b.low < bars[loIndex].low { loIndex = i }
+        }
+
+        var rawHighs: [KMark] = [KMark(index: hiIndex, price: bars[hiIndex].high, kind: .high)]
+        var rawLows: [KMark] = [KMark(index: loIndex, price: bars[loIndex].low, kind: .low)]
+
+        // 分形：`index < span || index > count - span - 1` 的根没有完整邻域，
+        // 一律不判定——用 clamp 出来的假邻域会把边界上的普通 K 线判成转折点。
+        if bars.count >= span * 2 + 1 {
+            for i in span..<(bars.count - span) {
+                var isHigh = true
+                var isLow = true
+                for j in (i - span)...(i + span) where j != i {
+                    if bars[j].high >= bars[i].high { isHigh = false }
+                    if bars[j].low <= bars[i].low { isLow = false }
+                }
+                if isHigh { rawHighs.append(KMark(index: i, price: bars[i].high, kind: .high)) }
+                if isLow { rawLows.append(KMark(index: i, price: bars[i].low, kind: .low)) }
+            }
+        }
+
+        // 全局极值在列表头部、分形点在其后（天然升序），两者顺序不保证升序，
+        // 所以 dedupe 里先按 index 排一次再比相邻——否则「和 out.last 比」
+        // 可能比到一个 index 更大的点，gap 变成负数。
+        let highs = select(dedupe(rawHighs, keepHigher: true), keepHigher: true)
+        let lows = select(dedupe(rawLows, keepHigher: false), keepHigher: false)
+        return (highs + lows).sorted { $0.index < $1.index }
+    }
+
+    /// 副图最低点：只在该副图存在时算，取所有线里 `isFinite` 的最小值。
+    ///
+    /// 全 NaN 时返回 nil——**绝不画 0**：均线未成形、副图刚开的那一段就是
+    /// 全 NaN，画一条 0 的水平线会被读成「指标跌到 0」。
+    ///
+    /// 顺带带回那条线的调色板色号：虚线与折线同色，读者才分得清这是
+    /// MACD 的低点还是 RSI 的低点。两件事一起遍历，也免得两处各算一遍
+    /// 而给出不一致的结果。
+    static func panelLow(_ ind: Indicator?) -> (index: Int, value: Double, color: Int)? {
+        guard let ind = ind else { return nil }
+        var best: Double?
+        var bestIndex = -1
+        var bestColor = 0
+        for line in ind.lines {
+            for (i, v) in line.values.enumerated() where v.isFinite {
+                if best == nil || v < (best ?? 0) {
+                    best = v
+                    bestIndex = i
+                    bestColor = line.color
+                }
+            }
+        }
+        guard let value = best, bestIndex >= 0, value.isFinite else { return nil }
+        return (bestIndex, value, bestColor)
+    }
+
+    /// 相邻两个摆动点：价格差 < 0.5% 且间隔 < 5 根 → 只留更极端的那个。
+    ///
+    /// **必须先按 index 升序排**：调用方把全局极值放在列表头部、分形点接在后面，
+    /// 两段各自有序但拼起来不一定有序（全局最高可能在倒数第三根）。不排就
+    /// 「和 out.last 比」，gap 可能是负数，`gap < dedupeGap` 恒成立，相邻判断
+    /// 直接失真。排序是 O(k log k)，k 最多几十个，可忽略。
+    ///
+    /// 不设 `private`：`_out/swing_check_gen.py` 要把候选表直接喂进来验证这条
+    /// 规则本身（span=5 时它在真实数据上结构上不可能触发，只能这样测）。
+    static func dedupe(_ raw: [KMark], keepHigher: Bool) -> [KMark] {
+        let sorted = raw.sorted { $0.index < $1.index }
+        var out: [KMark] = []
+        for item in sorted {
+            guard let last = out.last else {
+                out.append(item)
+                continue
+            }
+            let gap = item.index - last.index
+            let base = max(abs(last.price), abs(item.price))
+            let diff = base > 0 ? abs(item.price - last.price) / base : 0
+            if gap < dedupeGap && diff < dedupeRatio {
+                let better = keepHigher ? item.price > last.price : item.price < last.price
+                if better { out[out.count - 1] = item }
+            } else {
+                out.append(item)
+            }
+        }
+        return out
+    }
+
+    /// 从候选里挑最多 `limit` 个：越极端越优先，同类之间至少隔 `selectGap` 根。
+    private static func select(_ raw: [KMark], keepHigher: Bool) -> [KMark] {
+        let ranked = raw.sorted { a, b in
+            if a.price == b.price { return a.index < b.index }
+            return keepHigher ? a.price > b.price : a.price < b.price
+        }
+        var out: [KMark] = []
+        for item in ranked {
+            if out.count >= limit { break }
+            var tooClose = false
+            for picked in out where abs(picked.index - item.index) < selectGap {
+                tooClose = true
+            }
+            if !tooClose { out.append(item) }
+        }
+        return out
+    }
+}
+
 // MARK: - 从业务对象生成叠加物
 
 extension KOverlays {
@@ -281,6 +448,29 @@ struct KLineChart: View {
                     }
                 }
                 .onChange(of: bars.count) { _ in scrollToTail(proxy) }
+                // 1.16.0：轻点图只做一件事——收起光标。
+                //
+                // 用 simultaneousGesture 而不是 `.gesture`：`.gesture` 会抢占
+                // ScrollView 的单指手势，图就滚不动了；simultaneous 让两者并存——
+                // 轻点时 ScrollView 判定为「没有位移的触摸」，TapGesture 也同时成立。
+                //
+                // 位置：直接挂在 ScrollView 上（不是 body 最外层）。
+                // 1.15.0 这条手势挂在 GeometryReader 内容链的最末尾，和捏合、
+                // 长按并列，同一次轻点被它整个吃掉，外层（KLinePanel）的
+                // onTapGesture 收不到回调——「轻点图进全屏」因此失效。
+                // 1.16.0 起进全屏改走右下角按钮，图外面不再有任何点击语义，
+                // 这里也就只留下「清光标」一件事；挂在 ScrollView 上还顺带
+                // 让右侧价格轴那一条不参与清光标（轴不是图）。
+                //
+                // 缩略图不挂：compact 下 cursor 是 .constant(nil)，`cursor != nil`
+                // 恒为 false，写入是空操作。
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        if cursor != nil {
+                            cursor = nil
+                        }
+                    }
+                )
             }
             .overlay(
                 axisOverlay(size: geo.size),
@@ -297,24 +487,10 @@ struct KLineChart: View {
             // 手势即使触发也写不进去，所以不必在类型层面再分支一次——
             // 多一个 `including:` 三元表达式，只会多一处推断风险。
             .simultaneousGesture(cursorGesture)
-            // 1.15.0：松手后光标留着，所以需要一个明确的「收起」手势。
-            // 用 simultaneousGesture 而不是 gesture：`.gesture` 会抢占 ScrollView
-            // 的单指手势，图就滚不动了；simultaneous 让两者并存——单击时
-            // ScrollView 判定为「没有位移的触摸」，TapGesture 也同时成立。
-            //
-            // 单击会**立刻**成立，不等长按超时：`simultaneousGesture` 里
-            // TapGesture 与 LongPressGesture 是并行识别的，轻点一下不会先卡
-            // 0.25s 再清光标。只有真按住不放时，长按才会先成立、进入光标模式。
-            //
-            // 缩略图不挂：compact 下 cursor 是 .constant(nil)，`cursor != nil`
-            // 恒为 false，写入是空操作，所以不必在类型层面再分支一次。
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    if cursor != nil {
-                        cursor = nil
-                    }
-                }
-            )
+            // 1.16.0：原来挂在这里的 TapGesture（1.15.0 加的「清光标」）已删。
+            // 它和捏合、长按并列挂在 GeometryReader 内容链的末尾，同一次轻点
+            // 被它整个吃掉，外层收不到回调——「轻点图进全屏」失效的根因就在这。
+            // 清光标现在只由 ScrollView 上那一个 simultaneousGesture 负责。
         }
         // 兜底：手势被系统打断（来电、切后台、全屏 cover 被关）时
         // SwiftUI 不保证回调 onEnded。若不在离场时复位，ScrollView 会
@@ -637,6 +813,13 @@ struct KLineChart: View {
             drawLines(ctx, ind: ind, x: x, y: y)
         }
 
+        // 自动高低点：**先于**叠加线画，线型与颜色都更淡。
+        // 止损 / 买点 / 目标 / 成交点优先级更高，压在它上面才不会被看混。
+        // 缩略图不画：3pt 的蜡烛上标任何东西都是噪点。
+        if !compact {
+            drawMarks(ctx, g: g, x: x, y: y)
+        }
+
         // 叠加横线：止损 / 买点 / 目标 / 区间。
         for level in overlays.levels where level.price > 0 {
             let ly = y(level.price)
@@ -705,6 +888,65 @@ struct KLineChart: View {
         // 它是「我现在在看这一根」的指示，必须最清楚。
         if let index = cursor, index >= 0, index < bars.count, !compact {
             drawCursor(ctx, index: index, g: g, size: size, x: x, y: y)
+        }
+    }
+
+    /// 自动高低点标注：一个三角标记 + 一条水平虚线 + 一个价格文字。
+    ///
+    /// 三个约束写在代码里而不是靠记性：
+    /// 1. **标记不画圆点**——圆点已经被 `overlays.points`（成交 / 观察日志）
+    ///    占用了，混在一起就分不清「这是自动算的」还是「这是用户记的」。
+    ///    高点画朝下的实心三角（尖贴着 high），低点画朝上的。
+    /// 2. **价格只标一处**：贴在虚线右端靠左一点（`plotW - 4`，避让右侧价格轴），
+    ///    不再另在标记点旁边印一遍——同一个数字出现两次只会让人以为是两个价。
+    /// 3. **颜色比叠加线淡**：`ink3` 的 0.35（虚线）/ 0.6（标记与文字），
+    ///    叠加线是 0.85 起。先画的淡、后画的实，层次一眼就分得出来。
+    ///
+    /// 光标选中某根时，那根若正好是标注点，标记与虚线**提亮**（0.6 → 0.95）：
+    /// 不用换颜色、不新增图例，只是同一处更清楚。
+    private func drawMarks(_ ctx: GraphicsContext, g: Geom,
+                           x: (Int) -> CGFloat, y: (Double) -> CGFloat) {
+        // 纯函数，每次 draw 重算：bars 最多几百根，分形是 O(n)。
+        // 绝不放进 @State——滚动 / 缩放都会重建视图，存下来的会过期。
+        let marks = SwingMath.marks(bars)
+        let dash = StrokeStyle(lineWidth: 0.8, dash: [3, 3])
+        let tri: CGFloat = 3.2
+        for mark in marks {
+            let my = y(mark.price)
+            guard my >= g.plotTop - 1, my <= g.plotBottom + 1 else { continue }
+            let mx = x(mark.index)
+            let active = cursor == mark.index
+            let lineAlpha: Double = active ? 0.95 : 0.35
+            let markAlpha: Double = active ? 1 : 0.6
+
+            var line = Path()
+            line.move(to: CGPoint(x: 0, y: my))
+            line.addLine(to: CGPoint(x: g.plotW, y: my))
+            ctx.stroke(line, with: .color(theme.ink3.opacity(lineAlpha)), style: dash)
+
+            // 三角：高点尖朝下贴在 high 上方，低点尖朝上贴在 low 下方。
+            // 纵向留 1pt 缝，免得和影线端点黏成一团。
+            var shape = Path()
+            if mark.kind == .high {
+                shape.move(to: CGPoint(x: mx, y: my - 1))
+                shape.addLine(to: CGPoint(x: mx - tri, y: my - 1 - tri))
+                shape.addLine(to: CGPoint(x: mx + tri, y: my - 1 - tri))
+            } else {
+                shape.move(to: CGPoint(x: mx, y: my + 1))
+                shape.addLine(to: CGPoint(x: mx - tri, y: my + 1 + tri))
+                shape.addLine(to: CGPoint(x: mx + tri, y: my + 1 + tri))
+            }
+            shape.closeSubpath()
+            ctx.fill(shape, with: .color(theme.ink3.opacity(markAlpha)))
+
+            // 价格文字：水平锚 .trailing、右端距绘图区右缘 4pt；
+            // 纵向按 kind 让字避开线本身（高点字在线下、低点字在线上），
+            // 否则虚线正好穿过字的中腰。
+            let text = Text(TJFormat.price(mark.price))
+                .font(.system(size: 9, design: .monospaced))
+                .foregroundColor(theme.ink3.opacity(markAlpha))
+            let ty = mark.kind == .high ? my + 7 : my - 7
+            ctx.draw(text, at: CGPoint(x: g.plotW - 4, y: ty), anchor: .trailing)
         }
     }
 
@@ -885,6 +1127,30 @@ struct KLineChart: View {
         if ind.hasFixed {
             ctx.draw(axisTextValue(String(format: "%.0f", lo)),
                      at: CGPoint(x: width - 1, y: bot - 1), anchor: .trailing)
+        }
+
+        // 1.16.0：副图自己的最低点。**画在副图的坐标系里**（yOf），
+        // 与主图的 priceRange() 完全无关——MACD 的 -0.42 和股价的 5.60
+        // 是两套量纲，塞进主图价格轴会直接把主图压扁。
+        // 全 NaN 时 SwingMath.panelLow 返回 nil，这里什么都不画（不画 0）。
+        if let low = SwingMath.panelLow(ind) {
+            let ly = yOf(low.value)
+            if ly >= top + 1 && ly <= bot - 1 {
+                let color = indColor(low.color)
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: ly))
+                path.addLine(to: CGPoint(x: g.plotW, y: ly))
+                ctx.stroke(path, with: .color(color.opacity(0.5)),
+                           style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+
+                // 价格文字贴右端：`ratio` 的副图（MACD / RSI）不是价格，
+                // 用与标题同一个 %.2f；价格类副图（均线 / 布林）才用 TJFormat.price。
+                let text = ind.ratio ? String(format: "%.2f", low.value) : TJFormat.price(low.value)
+                ctx.draw(Text(text)
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundColor(color.opacity(0.8)),
+                         at: CGPoint(x: g.plotW - 4, y: ly - 7), anchor: .trailing)
+            }
         }
     }
 
