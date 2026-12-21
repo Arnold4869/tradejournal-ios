@@ -191,7 +191,7 @@ struct WatchEditView: View {
                                 .foregroundColor(theme.ink2)
                             TJSegmented(items: TradeDirection.allCases,
                                         label: { $0.label },
-                                        selection: Binding(
+                                        selection: Binding<TradeDirection>(
                                             get: { TradeDirection(rawValue: direction) ?? .long },
                                             set: { newValue in
                                                 if direction != newValue.rawValue { Haptics.select() }

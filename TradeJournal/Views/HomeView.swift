@@ -613,7 +613,7 @@ struct EquityCurveView: View {
                     Circle()
                         .fill(theme.accent)
                         .frame(width: 6, height: 6)
-                        .position(pts[pts.count - 1])
+                        .position(x: pts[pts.count - 1].x, y: pts[pts.count - 1].y)
                 } else {
                     TJDivider()
                 }

@@ -49,7 +49,7 @@ struct AccountFillEditView: View {
                                 .foregroundColor(theme.ink2)
                             TJSegmented(items: ["buy", "sell"],
                                         label: { $0 == "sell" ? "卖出" : "买入" },
-                                        selection: Binding(
+                                        selection: Binding<String>(
                                             get: { side },
                                             set: { newValue in
                                                 if side != newValue { Haptics.select() }

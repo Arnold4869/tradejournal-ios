@@ -59,10 +59,6 @@ struct TimelineView: View {
 
     @ViewBuilder
     private func loadedBody(_ timeline: SymbolTimeline) -> some View {
-        if name.isEmpty && !timeline.name.isEmpty {
-            EmptyView()
-        }
-
         TJBlock {
             headerCard(timeline)
         }

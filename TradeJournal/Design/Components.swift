@@ -264,7 +264,7 @@ struct TJPill: View {
     var body: some View {
         let color: Color = tint ?? theme.accent
         return Text(text)
-            .font(TJType.micro().weight(.semibold))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundColor(filled ? theme.card : color)
             .padding(.horizontal, TJSpace.sm)
             .padding(.vertical, 3)
