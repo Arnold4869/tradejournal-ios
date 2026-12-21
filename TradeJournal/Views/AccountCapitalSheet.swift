@@ -1,20 +1,10 @@
 import SwiftUI
 
-/// 持仓「账户本金」输入框（1.19.0）。
-///
-/// 和 `AccountSizeSheet` 长得几乎一样，但**不复用**：那个是「计划的本金」
-/// （只影响这一笔仓位算多少股），这个是「账户本金」（决定余额、总资产、
-/// 每只标的的占比）。同一个输入框配两套文案，迟早会有人把账户本金
-/// 填到某个计划上。
-///
-/// 协议沿用 `AccountSizeSheet`：`onSave` 返回 nil = 成功（自己关），
-/// 返回字符串 = 失败原因（原地显示，不关，用户改完再试）。请求期间保持
-/// sheet 打开，成功才关——避免 `onDismiss` 的 reload 和 PUT 抢同一个账户。
+/// 账户本金输入框（账户级，不是单笔计划本金）。
 struct AccountCapitalSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.presentationMode) private var presentationMode
 
-    /// 当前账户本金。0 或负数 = 还没填。
     var current: Double
     var onSave: (Double) async -> String?
 
@@ -25,29 +15,33 @@ struct AccountCapitalSheet: View {
 
     var body: some View {
         NavigationView {
-            PageScroll {
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 10) {
+            TJPage {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
                         Text("账户本金")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(TJType.headline())
                             .foregroundColor(theme.ink)
                         Text("整个账户的总资金。余额 = 本金 − 买入 + 卖出 − 手续费，总资产 = 余额 + 持仓市值，都按这个数算。")
-                            .font(.system(size: 11))
+                            .font(TJType.caption())
                             .foregroundColor(theme.ink3)
                             .fixedSize(horizontal: false, vertical: true)
                         TextField("例如 10000", text: $text)
                             .keyboardType(.decimalPad)
-                            .font(.system(size: 15, design: .monospaced))
+                            .font(TJType.number(15, weight: .regular))
                             .foregroundColor(theme.ink)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, TJSpace.md)
                             .padding(.vertical, 10)
                             .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
                                     .fill(theme.ground)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
+                                    .stroke(theme.divider, lineWidth: 0.5)
                             )
                         if let error = error {
                             Text(error)
-                                .font(.system(size: 12))
+                                .font(TJType.subhead())
                                 .foregroundColor(theme.up)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -69,7 +63,6 @@ struct AccountCapitalSheet: View {
         .onAppear {
             if !didSeed {
                 didSeed = true
-                // 0 表示「还没填」，输入框留空比显示 0 好。
                 text = current > 0 ? TJFormat.inputText(current) : ""
             }
         }
