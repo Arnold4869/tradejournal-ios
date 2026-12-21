@@ -406,7 +406,7 @@ struct DossierColumns: Decodable {
         switch key {
         case .thesis:
             if thesis.text.isEmpty { return [] }
-            return [ColumnItem(note: thesis.text, at: thesis.snapshotAt)]
+            return [ColumnItem(at: thesis.snapshotAt, note: thesis.text)]
         case .entry:
             return entry.trades.map { ColumnItem(trade: $0) }
         case .adds:

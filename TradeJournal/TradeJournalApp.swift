@@ -21,7 +21,7 @@ struct TradeJournalApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            DossierRoot()
                 .environmentObject(session)
                 .environmentObject(themeStore)
                 .environmentObject(updates)
