@@ -654,6 +654,14 @@ struct PlanDetailView: View {
                 }
                 .buttonStyle(TJSecondaryButtonStyle())
 
+                NavigationLink(destination: TimelineView(symbol: plan.symbol,
+                                                         market: plan.market,
+                                                         name: plan.name)
+                    .environmentObject(session)) {
+                    Text("查看这只票的时间线")
+                }
+                .buttonStyle(TJSecondaryButtonStyle())
+
                 Button(action: {
                     pendingAlert = .delete
                 }) {

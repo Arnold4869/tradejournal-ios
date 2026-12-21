@@ -275,6 +275,14 @@ struct WatchDetailView: View {
                         .disabled(busy)
                     }
 
+                    NavigationLink(destination: TimelineView(symbol: watch.symbol,
+                                                             market: watch.market,
+                                                             name: watch.name)
+                        .environmentObject(session)) {
+                        Text("查看这只票的时间线")
+                    }
+                    .buttonStyle(TJSecondaryButtonStyle())
+
                     Button(action: {
                         pendingAlert = .delete
                     }) {

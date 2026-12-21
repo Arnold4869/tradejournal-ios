@@ -78,6 +78,14 @@ struct HoldingDetailView: View {
             }
         }
 
+        NavigationLink(destination: TimelineView(symbol: h.symbol,
+                                                 market: h.market,
+                                                 name: h.name)
+            .environmentObject(session)) {
+            Text("查看这只票的时间线")
+        }
+        .buttonStyle(TJSecondaryButtonStyle())
+
         Button(action: {
             Haptics.tap()
             showAddFill = true
