@@ -473,6 +473,22 @@ struct KLineChart: View {
     /// onAppear 会再来一遍，图会跳回最右。用这个标记保证只对齐一次。
     @State private var didScrollToTail = false
 
+    /// 光标手势最后一次活动的时刻（`Date.timeIntervalSinceReferenceDate`）。
+    ///
+    /// 用来区分「长按拖光标后抬指」和「真轻点」。`UITapGestureRecognizer`
+    /// 理论上不会把长按识别成 tap，但 SwiftUI 组合手势的边界不可靠——
+    /// 一旦误判，长按松手会**同时**清掉光标（破坏 1.15.0「松手保留光标」）
+    /// 并跳进全屏（1.18.0 新增的点图进全屏）。
+    ///
+    /// **在拖动过程中（onChanged）就写**，不只写在 onEnded：两个手势的
+    /// `onEnded` 谁先触发没有保证，只靠 onEnded 会让守卫随机失效。
+    /// 拖动期间每帧都刷新，抬指那一刻离它只有几毫秒，两种顺序都挡得住。
+    ///
+    /// 为什么允许这一个 @State：`cursorActive` 就是同类先例。约定里禁止的
+    /// 是「把 bars 派生出来的东西存进 @State」（滚动/缩放会重建视图把它冲掉），
+    /// 手势时序不属于那一类。
+    @State private var cursorEndedAt: TimeInterval = 0
+
     var body: some View {
         GeometryReader { geo in
             let count = max(bars.count, 1)
@@ -561,6 +577,12 @@ struct KLineChart: View {
                 // 外层（KLinePanel / KLineCard）不再挂任何 onTapGesture。
                 .simultaneousGesture(
                     TapGesture().onEnded {
+                        // 长按拖光标刚结束（300ms 内）→ 这是抬指，不是轻点：
+                        // 既不清光标（1.15.0 定的「松手保留」），也不进全屏。
+                        let sinceCursor = Date().timeIntervalSinceReferenceDate - cursorEndedAt
+                        if sinceCursor < 0.3 {
+                            return
+                        }
                         if cursor != nil {
                             cursor = nil
                         }
@@ -645,6 +667,8 @@ struct KLineChart: View {
                 case .second(true, let drag):
                     // 长按已成立：先锁住滚动，再算下标。
                     // 顺序不重要（同一帧内一起提交），但先锁更贴合语义。
+                    // 1.18.0：每次活动都刷新抬指守卫的时间戳（见 cursorEndedAt）。
+                    cursorEndedAt = Date().timeIntervalSinceReferenceDate
                     if !compact && !cursorActive {
                         cursorActive = true
                         // 主动重测画布：preference 只会在「几何变了」时来，
@@ -670,6 +694,9 @@ struct KLineChart: View {
                 if cursorActive {
                     cursorActive = false
                 }
+                // 1.18.0：记下抬指时刻，让紧跟其后的 TapGesture 识别出
+                // 「这是长按的收尾，不是轻点」。见 `cursorEndedAt`。
+                cursorEndedAt = Date().timeIntervalSinceReferenceDate
             }
     }
 
