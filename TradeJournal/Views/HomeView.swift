@@ -237,11 +237,17 @@ struct PlanRow: View {
                 KLineMini(symbol: plan.symbol, market: plan.market)
 
                 HStack(spacing: 6) {
-                    Text(plan.directionLabel)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.ink3)
-                    Text("·")
-                        .foregroundColor(theme.ink3)
+                    // 1.19.0：老板「因为默认都是做多的，没必要把做多给它标上」。
+                    // 方向这一项连同它后面那个分隔符「·」整个包进条件里——
+                    // 只删文字、留着分隔符会得到「· 日线」这种两个点开头的行。
+                    // 做空照常显示。
+                    if plan.direction == "short" {
+                        Text(plan.directionLabel)
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.ink3)
+                        Text("·")
+                            .foregroundColor(theme.ink3)
+                    }
                     Text(plan.timeframe.isEmpty ? "—" : plan.timeframe)
                         .font(.system(size: 11))
                         .foregroundColor(theme.ink3)

@@ -242,7 +242,12 @@ struct PlanDetailView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Pill(plan.directionLabel, tint: plan.direction == "long" ? theme.up : theme.down)
+                    // 1.19.0：老板「详情页显示它代码，下边有几个标签，因为默认
+                    // 都是做多的，没必要把做多给它标上」——只有做空才渲染这个
+                    // pill。做空仍用 `theme.down`（跌绿），与「涨红跌绿」同一套。
+                    if plan.direction == "short" {
+                        Pill(plan.directionLabel, tint: theme.down)
+                    }
                     Pill(plan.marketLabel, tint: theme.ink2)
                     if !plan.timeframe.isEmpty {
                         Pill(plan.timeframe, tint: theme.ink2)

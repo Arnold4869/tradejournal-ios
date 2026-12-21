@@ -131,7 +131,11 @@ struct WatchDetailView: View {
                     // 到位用强调色胶囊，其余中性灰，空占位不画。
                     SignalTag(watch.signal, size: 12)
                     HStack(spacing: 6) {
-                        Pill(watch.directionLabel, tint: watch.direction == "long" ? theme.up : theme.down)
+                        // 1.19.0：做多是默认值，不再标出来；只有做空才显示
+                        // （见 PlanDetailView.headerCard 的注释）。
+                        if watch.direction == "short" {
+                            Pill(watch.directionLabel, tint: theme.down)
+                        }
                         Pill(watch.marketLabel, tint: theme.ink2)
                         if PriorityLevel(rawValue: watch.priority) != nil {
                             Pill(watch.priorityLabel, tint: theme.up)
