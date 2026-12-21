@@ -176,9 +176,7 @@ struct KLinePanel: View {
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 4).fill(theme.ground)
-                )
+                .background(Rectangle().fill(theme.ground))
             }
         }
     }
@@ -363,28 +361,24 @@ struct KLinePanel: View {
 
     private var periodSwitcher: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 ForEach(KPeriod.allCases) { item in
                     if item.group == 1 && item == .day {
                         // 分钟组与日线组之间的分隔：八个按钮一字排开
                         // 会让人分不清「60分」和「日」是两种东西。
                         Rectangle()
                             .fill(theme.divider)
-                            .frame(width: 1, height: 16)
-                            .padding(.horizontal, 3)
+                            .frame(width: 1, height: 14)
+                            .padding(.horizontal, 4)
                     }
                     periodButton(item)
                 }
             }
-            .padding(TJSpace.xs)
-            .background(
-                RoundedRectangle(cornerRadius: TJRadius.md, style: .continuous)
-                    .fill(theme.ground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: TJRadius.md, style: .continuous)
-                    .stroke(theme.divider, lineWidth: 0.5)
-            )
+            .padding(.horizontal, TJSpace.xs)
+        }
+        .background(theme.card)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.divider).frame(height: 1)
         }
     }
 
@@ -395,16 +389,17 @@ struct KLinePanel: View {
             Haptics.select()
             onSelectPeriod(item)
         }) {
-            Text(item.label)
-                .font(TJType.number(12, weight: selected ? .semibold : .regular))
-                .foregroundColor(selected ? theme.card : theme.ink2)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .frame(minHeight: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                        .fill(selected ? theme.accent : Color.clear)
-                )
+            VStack(spacing: 0) {
+                Text(item.label)
+                    .font(TJType.number(11, weight: selected ? .bold : .regular))
+                    .foregroundColor(selected ? theme.ink : theme.ink3)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+                    .frame(minHeight: 30)
+                Rectangle()
+                    .fill(selected ? theme.accent : Color.clear)
+                    .frame(height: 2)
+            }
         }
         .buttonStyle(PlainButtonStyle())
         .contentShape(Rectangle())
@@ -510,7 +505,7 @@ struct KLinePanel: View {
             // 1.17.0 自查：卡片态的占位块原来写死 220，而真图是
             // `cardChartHeight`（260）——数据一到，整块往下跳 40pt，
             // 正是 1.16.0 修过的同一类「高度跳变」。占位块改用同一个常量。
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            Rectangle()
                 .fill(theme.ground)
                 .frame(height: fullscreen ? 260 : Self.cardChartHeight)
                 .overlay(

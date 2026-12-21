@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// 2.0.0 仓位块：只展示服务端返回的 `PlanSize`（`ok/reason/qty/notional/
-/// account_pct/batches`）。App 不在客户端重算公式，编辑时也不做本地估算，
-/// 保存后由服务端给出唯一口径的数量。
+/// 2.1.0 仓位块：只展示服务端返回的 `PlanSize`（`ok/reason/qty/notional/
+/// account_pct/batches`）。App 不在客户端重算公式，也不做本地估算。
 struct TJPositionView: View {
     @Environment(\.theme) private var theme
     var size: PlanSize
@@ -14,7 +13,8 @@ struct TJPositionView: View {
     var body: some View {
         return VStack(alignment: .leading, spacing: TJSpace.sm) {
             Text("仓位（服务端按本金 × 风险 ÷ 每股风险计算）")
-                .font(TJType.captionMedium())
+                .font(TJType.label())
+                .tracking(0.4)
                 .foregroundColor(theme.ink3)
 
             if size.ok {
@@ -34,20 +34,21 @@ struct TJPositionView: View {
                     .foregroundColor(theme.ink2)
                 if let accountSize = accountSize, let riskPct = riskPct {
                     Text("最多亏 \(TJFormat.money(size.riskAmount)) 元（本金 \(TJFormat.money(accountSize)) × \(TJFormat.num(riskPct))%）· 每股风险 \(TJFormat.price(size.perShareRisk)) 元（\(TJFormat.price(size.entry)) − \(TJFormat.price(size.stop))）")
-                        .font(TJType.caption())
+                        .font(TJType.micro())
                         .foregroundColor(theme.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if size.overAccount {
                     Text("建仓金额超过账户本金。期货这类带杠杆的是正常的；现货请检查本金或止损是否填错。")
-                        .font(TJType.caption())
+                        .font(TJType.micro())
                         .foregroundColor(theme.up)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !batches.isEmpty {
-                    TJDivider()
+                    TJRule().padding(.vertical, 2)
                     Text("分批建仓")
-                        .font(TJType.captionMedium())
+                        .font(TJType.label())
+                        .tracking(0.4)
                         .foregroundColor(theme.ink3)
                     ForEach(Array(batches.enumerated()), id: \.offset) { pair in
                         batchLine(pair.element)
@@ -63,7 +64,7 @@ struct TJPositionView: View {
         let color: Color = size.overAccount ? theme.up : theme.ink2
         return HStack(spacing: TJSpace.xs) {
             Text("占本金 \(TJFormat.pct(size.accountPct))")
-                .font(TJType.number(13, weight: .regular))
+                .font(TJType.number(12, weight: .regular))
                 .foregroundColor(color)
             if size.overAccount {
                 TJPill("超出本金", tint: theme.up)
@@ -136,29 +137,21 @@ struct TJAccountSizeSheet: View {
     var body: some View {
         NavigationView {
             TJPage {
-                TJCard {
+                TJBand("账户本金", subtitle: "整个账户的总资金")
+                TJSpan(bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.md) {
-                        Text("账户本金")
-                            .font(TJType.headline())
-                            .foregroundColor(theme.ink)
                         Text("填了才能算「买多少股」。这是整个账户的总资金，不是这一笔要投的钱。")
                             .font(TJType.caption())
                             .foregroundColor(theme.ink3)
                             .fixedSize(horizontal: false, vertical: true)
                         TextField("例如 300000", text: $text)
                             .keyboardType(.decimalPad)
-                            .font(TJType.number(15, weight: .regular))
+                            .font(TJType.number(14, weight: .regular))
                             .foregroundColor(theme.ink)
-                            .padding(.horizontal, TJSpace.md)
+                            .padding(.horizontal, 9)
                             .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
-                                    .fill(theme.ground)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
-                                    .stroke(theme.divider, lineWidth: 0.5)
-                            )
+                            .background(Rectangle().fill(theme.ground))
+                            .overlay(Rectangle().stroke(theme.divider, lineWidth: 1))
                         if let error = error {
                             Text(error)
                                 .font(TJType.subhead())

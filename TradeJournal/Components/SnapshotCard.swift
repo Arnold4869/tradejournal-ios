@@ -1,47 +1,61 @@
 import SwiftUI
 
-// MARK: - Frozen snapshot card
+// MARK: - Frozen snapshot block
 //
 // 产品存在的理由：立项时冻结的原文，逐字节只读。任何视图都不得在内部提供
 // 编辑入口——编辑只能改当前计划，不能改这份快照。
+// 2.1.0：它不是一张卡，而是一块带底色的台账横截面（左侧 3pt 冻结条）。
 
 struct SnapshotCard: View {
     @Environment(\.theme) private var theme
     var plan: Plan
 
     var body: some View {
-        return TJCard(padding: TJSpace.lg, background: theme.snapshot) {
-            VStack(alignment: .leading, spacing: TJSpace.md) {
-                header
-                if let snap = plan.snapshot {
-                    frozenBody(snap)
-                } else if !plan.planSnapshot.isEmpty {
-                    // 旧数据 / 未知形态：原样展示冻结字节。
-                    Text(plan.planSnapshot)
-                        .font(TJType.serif())
-                        .foregroundColor(theme.snapInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("这份计划没有快照（旧数据）。")
-                        .font(TJType.serif())
-                        .foregroundColor(theme.snapInk2)
+        return VStack(spacing: 0) {
+            TJSpan(padding: TJSpace.page, background: theme.snapshot) {
+                VStack(alignment: .leading, spacing: TJSpace.md) {
+                    header
+                    if let snap = plan.snapshot {
+                        frozenBody(snap)
+                    } else if !plan.planSnapshot.isEmpty {
+                        Text(plan.planSnapshot)
+                            .font(TJType.reading())
+                            .foregroundColor(theme.snapInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("这份计划没有快照（旧数据）。")
+                            .font(TJType.reading())
+                            .foregroundColor(theme.snapInk2)
+                    }
                 }
             }
+            .overlay(alignment: .leading) {
+                Rectangle().fill(theme.accent.opacity(0.65)).frame(width: 3)
+            }
+            Rectangle().fill(theme.divider).frame(height: 1)
         }
     }
 
     private var header: some View {
         return HStack(alignment: .center, spacing: TJSpace.sm) {
             Text("立项时写的")
-                .font(TJType.headline())
+                .font(TJType.subheadMedium())
+                .tracking(0.3)
                 .foregroundColor(theme.snapInk)
             Spacer(minLength: TJSpace.xs)
             Text("已冻结")
-                .font(TJType.captionMedium())
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(theme.snapInk2)
-                .padding(.horizontal, TJSpace.sm)
-                .padding(.vertical, 3)
-                .background(Capsule(style: .continuous).fill(theme.snapInk.opacity(0.10)))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: TJRadius.control, style: .circular)
+                        .fill(theme.snapInk.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: TJRadius.control, style: .circular)
+                        .stroke(theme.snapInk.opacity(0.20), lineWidth: 1)
+                )
         }
     }
 
@@ -49,7 +63,7 @@ struct SnapshotCard: View {
         return VStack(alignment: .leading, spacing: TJSpace.md) {
             if let snapshotAt = plan.snapshotAt, !snapshotAt.isEmpty {
                 Text("锁定于 \(TJFormat.dateTime(snapshotAt))，此后编辑不会改变这份原文")
-                    .font(TJType.caption())
+                    .font(TJType.micro())
                     .foregroundColor(theme.snapInk2)
             }
 
@@ -61,9 +75,9 @@ struct SnapshotCard: View {
 
             Rectangle()
                 .fill(theme.snapInk.opacity(0.12))
-                .frame(height: 0.5)
+                .frame(height: 1)
 
-            VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
+            VStack(alignment: .leading, spacing: TJSpace.xs + 1) {
                 SnapshotRow("策略", snap.strategyName.isEmpty ? "—" : snap.strategyName, mono: false)
                 SnapshotRow("方向 / 周期",
                             "\(snap.directionLabel) / \(snap.timeframe.isEmpty ? "—" : snap.timeframe)",
@@ -92,7 +106,7 @@ struct SnapshotCard: View {
             if !snap.psychAnswers.isEmpty || !snap.checklistAnswers.isEmpty {
                 Rectangle()
                     .fill(theme.snapInk.opacity(0.12))
-                    .frame(height: 0.5)
+                    .frame(height: 1)
                 SnapshotChecks(snap: snap)
             }
         }
@@ -110,12 +124,13 @@ private struct SnapshotField: View {
     }
 
     var body: some View {
-        return VStack(alignment: .leading, spacing: TJSpace.xxs + 1) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(TJType.captionMedium())
+                .font(TJType.label())
+                .tracking(0.4)
                 .foregroundColor(theme.snapInk2)
             Text(text.isEmpty ? "未填写" : text)
-                .font(TJType.serif())
+                .font(TJType.reading())
                 .foregroundColor(text.isEmpty ? theme.snapInk2 : theme.snapInk)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -147,7 +162,7 @@ private struct SnapshotRow: View {
                     .multilineTextAlignment(.trailing)
             } else {
                 Text(value)
-                    .font(TJType.serifSmall())
+                    .font(TJType.readingSmall())
                     .foregroundColor(theme.snapInk)
                     .multilineTextAlignment(.trailing)
             }
@@ -171,20 +186,21 @@ private struct SnapshotChecks: View {
         return VStack(alignment: .leading, spacing: TJSpace.sm) {
             if !answerKeys.isEmpty {
                 Text("当时心理自检")
-                    .font(TJType.captionMedium())
+                    .font(TJType.label())
+                    .tracking(0.4)
                     .foregroundColor(theme.snapInk2)
                 ForEach(answerKeys, id: \.self) { key in
                     let answer = snap.psychAnswers[key] ?? PsychAnswer(checked: false, note: "")
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(answer.checked ? "✓" : "✗")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundColor(answer.checked ? theme.down : theme.up)
                         Text(key)
-                            .font(TJType.number(12, weight: .regular))
+                            .font(TJType.number(11, weight: .regular))
                             .foregroundColor(theme.snapInk)
                         if !answer.note.isEmpty {
                             Text("— \(answer.note)")
-                                .font(TJType.serifSmall())
+                                .font(TJType.readingSmall())
                                 .foregroundColor(theme.snapInk2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -194,16 +210,17 @@ private struct SnapshotChecks: View {
             }
             if !checklistKeys.isEmpty {
                 Text("当时入场条件")
-                    .font(TJType.captionMedium())
+                    .font(TJType.label())
+                    .tracking(0.4)
                     .foregroundColor(theme.snapInk2)
                 ForEach(checklistKeys, id: \.self) { key in
                     let checked = snap.checklistAnswers[key] ?? false
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(checked ? "✓" : "✗")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundColor(checked ? theme.down : theme.up)
                         Text(key)
-                            .font(TJType.number(12, weight: .regular))
+                            .font(TJType.number(11, weight: .regular))
                             .foregroundColor(theme.snapInk2)
                         Spacer(minLength: 0)
                     }
@@ -229,29 +246,30 @@ struct DiffRow: View {
         return VStack(alignment: .leading, spacing: TJSpace.xs) {
             HStack(spacing: 6) {
                 Text(label)
-                    .font(TJType.captionMedium())
+                    .font(TJType.label())
+                    .tracking(0.4)
                     .foregroundColor(theme.ink3)
                 if changed {
                     Text("已改")
-                        .font(TJType.micro())
+                        .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(theme.accent)
-                        .padding(.horizontal, TJSpace.xs)
+                        .padding(.horizontal, 3)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(theme.accent.opacity(0.12)))
+                        .background(Rectangle().fill(theme.accent.opacity(0.12)))
                 }
             }
             if changed {
                 Text(old.isEmpty ? "（空）" : old)
-                    .font(TJType.serifSmall())
+                    .font(TJType.readingSmall())
                     .foregroundColor(theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(new.isEmpty ? "（空）" : new)
-                    .font(TJType.serifSmall())
+                    .font(TJType.readingSmall())
                     .foregroundColor(theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(new.isEmpty ? "（空）" : new)
-                    .font(TJType.serifSmall())
+                    .font(TJType.readingSmall())
                     .foregroundColor(theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -292,7 +310,7 @@ struct SnapshotDiffCard: View {
     }
 
     var body: some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 TJCardTitle("原文 vs 现在", trailing: changedCount == 0 ? "完全一致" : "\(changedCount) 处改动")
                 if plan.snapshot == nil {
@@ -301,7 +319,7 @@ struct SnapshotDiffCard: View {
                         .foregroundColor(theme.ink3)
                 } else if changedCount == 0 {
                     Text("从立项到现在，这份计划一个字都没改。")
-                        .font(TJType.serif())
+                        .font(TJType.reading())
                         .foregroundColor(theme.ink2)
                 } else {
                     VStack(alignment: .leading, spacing: TJSpace.md) {

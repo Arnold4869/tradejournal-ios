@@ -59,44 +59,51 @@ struct HoldingDetailView: View {
 
     @ViewBuilder
     private func loadedBody(_ h: Holding) -> some View {
-        TJBlock {
-            headerCard(h)
-        }
+        TJBand("持仓", subtitle: h.symbol, trailing: h.isDayTrade ? "T+0" : nil)
+        headerCard(h)
 
-        TJBlock {
-            KLineCard(symbol: h.symbol, name: h.name, market: h.market,
-                      overlays: KOverlays.forHolding(h, fills: holdingFills))
-        }
+        TJBand("K 线", subtitle: "成本线 · 成交点")
+        KLineCard(symbol: h.symbol, name: h.name, market: h.market,
+                  overlays: KOverlays.forHolding(h, fills: holdingFills))
 
-        TJSec("持仓摘要") {
-            summaryCard(h)
-        }
+        TJBand("持仓摘要", subtitle: "全部数字来自服务端")
+        summaryCard(h)
 
         if !holdingFills.isEmpty {
-            TJSec("这只的历史成交", subtitle: "\(holdingFills.count) 笔") {
-                fillsCard(holdingFills)
+            TJBand("这只的历史成交", subtitle: "按时间倒序", trailing: "\(holdingFills.count) 笔")
+            TJList {
+                ForEach(Array(holdingFills.enumerated()), id: \.element.id) { pair in
+                    fillRow(pair.element)
+                    if pair.offset != holdingFills.count - 1 {
+                        TJRowDivider()
+                    }
+                }
             }
         }
 
-        NavigationLink(destination: TimelineView(symbol: h.symbol,
-                                                 market: h.market,
-                                                 name: h.name)
-            .environmentObject(session)) {
-            Text("查看这只票的时间线")
-        }
-        .buttonStyle(TJSecondaryButtonStyle())
+        TJSpan(padding: TJSpace.md, bottomRule: true) {
+            VStack(alignment: .leading, spacing: TJSpace.sm) {
+                NavigationLink(destination: TimelineView(symbol: h.symbol,
+                                                         market: h.market,
+                                                         name: h.name)
+                    .environmentObject(session)) {
+                    Text("查看这只票的时间线")
+                }
+                .buttonStyle(TJSecondaryButtonStyle())
 
-        Button(action: {
-            Haptics.tap()
-            showAddFill = true
-        }) {
-            Text("＋ 记一笔")
+                Button(action: {
+                    Haptics.tap()
+                    showAddFill = true
+                }) {
+                    Text("＋ 记一笔")
+                }
+                .buttonStyle(TJSecondaryButtonStyle())
+            }
         }
-        .buttonStyle(TJSecondaryButtonStyle())
     }
 
     private func headerCard(_ h: Holding) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.sm) {
                 HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
                     Text(h.displayName)
@@ -128,50 +135,49 @@ struct HoldingDetailView: View {
     }
 
     private func summaryCard(_ h: Holding) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                HStack(spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("数量",
                            "\(TJFormat.qty(h.qty)) \(TJFormat.qtyUnit(market: h.market, symbol: h.symbol))",
                            color: theme.ink, size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("成本", TJFormat.price(h.avgCost), color: theme.ink, size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("市值", TJFormat.money(h.marketValue), color: theme.ink, size: 14)
+                        .padding(.horizontal, 8)
                 }
 
-                HStack(spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("浮动盈亏", pnlText(h), color: theme.pnlColor(h.pnl), size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("占比", TJFormat.pct(h.weight), color: theme.ink2, size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("已实现", TJFormat.signedMoney(h.realized),
                            color: theme.pnlColor(h.realized), size: 14)
+                        .padding(.horizontal, 8)
                 }
 
                 if let dayText = dayText(h) {
+                    TJRule()
                     TJKVRow("当日", dayText.text, mono: true, color: theme.pnlColor(dayText.value))
                 }
             }
         }
     }
 
-    private func fillsCard(_ rows: [AccountFill]) -> some View {
-        return TJCard(padding: 0) {
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
-                    fillRow(pair.element)
-                    if pair.offset != rows.count - 1 {
-                        TJDivider().padding(.leading, TJSpace.lg)
-                    }
-                }
-            }
-        }
-    }
-
     private func fillRow(_ fill: AccountFill) -> some View {
-        return HStack(alignment: .top, spacing: TJSpace.sm) {
+        return HStack(alignment: .top, spacing: TJGrid.gutter) {
             Text(fill.sideLabel)
-                .font(TJType.captionMedium())
+                .font(TJType.label())
                 .foregroundColor(fill.side == "sell" ? theme.down : theme.up)
-                .frame(width: 34, alignment: .leading)
-            VStack(alignment: .leading, spacing: TJSpace.xs) {
+                .frame(width: 24, alignment: .leading)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     TJNum(TJFormat.price(fill.price), size: 13, weight: .medium)
                     Text("×")
@@ -184,19 +190,19 @@ struct HoldingDetailView: View {
                 }
                 Text(TJFormat.dateTime(fill.tradedAt)
                      + (fill.fee > 0 ? " · 费 \(TJFormat.money(fill.fee))" : ""))
-                    .font(TJType.number(11, weight: .regular))
+                    .font(TJType.number(10, weight: .regular))
                     .foregroundColor(theme.ink3)
                 if !fill.note.isEmpty {
                     Text(fill.note)
-                        .font(TJType.caption())
+                        .font(TJType.readingSmall())
                         .foregroundColor(theme.ink2)
                         .lineLimit(2)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
     }
 
     @ViewBuilder

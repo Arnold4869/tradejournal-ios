@@ -89,24 +89,22 @@ struct WatchDetailView: View {
 
     @ViewBuilder
     private func loadedBody(_ watch: Watch) -> some View {
-        TJBlock {
-            headerCard(watch)
-        }
+        TJBand("关注", subtitle: watch.symbol, trailing: watch.statusLabel)
+        headerCard(watch)
 
-        TJBlock {
-            TJQuotePanel(quote: watch.quote)
-        }
+        TJBand("行情", subtitle: "实时报价")
+        TJQuotePanel(quote: watch.quote)
 
-        TJBlock {
-            KLineCard(symbol: watch.symbol, name: watch.name, market: watch.market,
-                      overlays: KOverlays.forWatch(watch),
-                      scrollToDate: scrollTargetDate,
-                      onConsumeScroll: { scrollTargetDate = nil })
-        }
+        TJBand("K 线", subtitle: "8 周期 · 指标 · 全屏")
+        KLineCard(symbol: watch.symbol, name: watch.name, market: watch.market,
+                  overlays: KOverlays.forWatch(watch),
+                  scrollToDate: scrollTargetDate,
+                  onConsumeScroll: { scrollTargetDate = nil })
 
         if let size = watch.size {
             if size.ok || !size.reason.isEmpty {
-                TJCard {
+                TJBand("仓位", subtitle: "服务端按本金 × 风险 ÷ 每股风险计算")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.sm) {
                         TJPositionView(size: size,
                                        batches: size.batches,
@@ -125,11 +123,9 @@ struct WatchDetailView: View {
                     }
                 }
             } else if !watch.watchBatches.isEmpty {
-                TJCard {
+                TJBand("分批建仓", subtitle: "未计算股数，只记录计划")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.sm) {
-                        Text("分批建仓")
-                            .font(TJType.captionMedium())
-                            .foregroundColor(theme.ink3)
                         ForEach(Array(watch.watchBatches.enumerated()), id: \.offset) { pair in
                             TJKVRow("第 \(pair.offset + 1) 批 · \(TJFormat.pct(pair.element.ratio))",
                                     TJFormat.price(pair.element.price)
@@ -145,152 +141,152 @@ struct WatchDetailView: View {
             TJNotice(notice.message, isError: notice.isError)
         }
 
-        TJSec("关注理由") {
-            TJCard {
-                VStack(alignment: .leading, spacing: TJSpace.md) {
-                    HStack(spacing: 0) {
-                        Text("触发条件 / 备注")
-                            .font(TJType.captionMedium())
-                            .foregroundColor(theme.ink3)
-                        Spacer(minLength: 0)
-                        TJPencilButton(label: "编辑触发条件与备注", action: {
-                            Haptics.tap()
-                            editTarget = .trigger
-                            sheet = .editWatch
-                        })
-                    }
-                    Text(watch.thesis.isEmpty ? "未填写" : watch.thesis)
-                        .font(TJType.serif())
-                        .foregroundColor(watch.thesis.isEmpty ? theme.ink3 : theme.ink)
+        TJBand("关注理由", subtitle: "触发条件与备注")
+        TJSpan(padding: TJSpace.page, bottomRule: true) {
+            VStack(alignment: .leading, spacing: TJSpace.md) {
+                HStack(spacing: 0) {
+                    Text("触发条件 / 备注")
+                        .font(TJType.label())
+                        .tracking(0.4)
+                        .foregroundColor(theme.ink3)
+                    Spacer(minLength: 0)
+                    TJPencilButton(label: "编辑触发条件与备注", action: {
+                        Haptics.tap()
+                        editTarget = .trigger
+                        sheet = .editWatch
+                    })
+                }
+                Text(watch.thesis.isEmpty ? "未填写" : watch.thesis)
+                    .font(TJType.reading())
+                    .foregroundColor(watch.thesis.isEmpty ? theme.ink3 : theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !watch.triggerCondition.isEmpty {
+                    Text("触发条件")
+                        .font(TJType.label())
+                        .tracking(0.4)
+                        .foregroundColor(theme.ink3)
+                    Text(watch.triggerCondition)
+                        .font(TJType.subhead())
+                        .foregroundColor(theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    if !watch.triggerCondition.isEmpty {
-                        Text("触发条件")
-                            .font(TJType.captionMedium())
-                            .foregroundColor(theme.ink3)
-                        Text(watch.triggerCondition)
-                            .font(TJType.subhead())
-                            .foregroundColor(theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !watch.notes.isEmpty {
-                        Text("备注")
-                            .font(TJType.captionMedium())
-                            .foregroundColor(theme.ink3)
-                        Text(watch.notes)
-                            .font(TJType.serifSmall())
-                            .foregroundColor(theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if watch.status == "dropped" && !watch.droppedReason.isEmpty {
-                        Text("作废原因")
-                            .font(TJType.captionMedium())
-                            .foregroundColor(theme.ink3)
-                        Text(watch.droppedReason)
-                            .font(TJType.serifSmall())
-                            .foregroundColor(theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                }
+                if !watch.notes.isEmpty {
+                    Text("备注")
+                        .font(TJType.label())
+                        .tracking(0.4)
+                        .foregroundColor(theme.ink3)
+                    Text(watch.notes)
+                        .font(TJType.readingSmall())
+                        .foregroundColor(theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if watch.status == "dropped" && !watch.droppedReason.isEmpty {
+                    Text("作废原因")
+                        .font(TJType.label())
+                        .tracking(0.4)
+                        .foregroundColor(theme.ink3)
+                    Text(watch.droppedReason)
+                        .font(TJType.readingSmall())
+                        .foregroundColor(theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
 
-        TJSec("观察日志", subtitle: "\(watch.logs.count) 条") {
-            TJCard {
-                VStack(alignment: .leading, spacing: TJSpace.md) {
-                    if watch.logs.isEmpty {
-                        Text("还没有记录。每天或每次看盘后记一笔，回看时才知道当时是怎么判断的。")
-                            .font(TJType.subhead())
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        VStack(alignment: .leading, spacing: TJSpace.sm) {
-                            ForEach(Array(sortedLogs(watch.logs).enumerated()), id: \.element.id) { pair in
-                                if pair.offset > 0 {
-                                    TJDivider()
-                                }
-                                logRow(pair.element, editable: watch.status != "dropped")
+        TJBand("观察日志", subtitle: "点日期可在 K 线上定位", trailing: "\(watch.logs.count) 条")
+        TJSpan(padding: TJSpace.page, bottomRule: true) {
+            VStack(alignment: .leading, spacing: TJSpace.md) {
+                if watch.logs.isEmpty {
+                    Text("还没有记录。每天或每次看盘后记一笔，回看时才知道当时是怎么判断的。")
+                        .font(TJType.subhead())
+                        .foregroundColor(theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(alignment: .leading, spacing: TJSpace.sm) {
+                        ForEach(Array(sortedLogs(watch.logs).enumerated()), id: \.element.id) { pair in
+                            if pair.offset > 0 {
+                                TJRule()
                             }
+                            logRow(pair.element, editable: watch.status != "dropped")
                         }
-                    }
-                    if watch.status != "dropped" {
-                        Button(action: {
-                            sheet = .addLog
-                            Haptics.tap()
-                        }) {
-                            Text("＋ 加日志")
-                        }
-                        .buttonStyle(TJSecondaryButtonStyle())
-
-                        // 按行情打点：服务端读实时价并追加一条日志。
-                        Button(action: {
-                            syncWatchPrice()
-                        }) {
-                            Text("按行情打点")
-                        }
-                        .buttonStyle(TJSecondaryButtonStyle())
-                        .disabled(busy)
                     }
                 }
-            }
-        }
-
-        TJSec("下一步") {
-            TJCard {
-                VStack(alignment: .leading, spacing: TJSpace.sm + 2) {
-                    if let planID = watch.planID {
-                        NavigationLink(destination: PlanDetailView(planID: planID)) {
-                            Text("查看已生成的计划")
-                        }
-                        .buttonStyle(TJSecondaryButtonStyle())
-                    } else if watch.status == "converted" {
-                        Text("这条关注已转为计划，但记录里没有关联的计划编号。")
-                            .font(TJType.subhead())
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if watch.status == "watching" {
-                        Button(action: {
-                            sheet = .convert
-                            Haptics.tap()
-                        }) {
-                            Text("转为计划")
-                        }
-                        .buttonStyle(TJPrimaryButtonStyle())
-                    }
-
-                    if watch.status == "dropped" {
-                        Button(action: {
-                            pendingAlert = .restore
-                        }) {
-                            Text("恢复关注")
-                        }
-                        .buttonStyle(TJSecondaryButtonStyle())
-                        .disabled(busy)
-                    } else if watch.planID == nil {
-                        Button(action: {
-                            pendingAlert = .drop
-                        }) {
-                            Text("作废关注")
-                        }
-                        .buttonStyle(TJSecondaryButtonStyle())
-                        .disabled(busy)
-                    }
-
-                    NavigationLink(destination: TimelineView(symbol: watch.symbol,
-                                                             market: watch.market,
-                                                             name: watch.name)
-                        .environmentObject(session)) {
-                        Text("查看这只票的时间线")
+                if watch.status != "dropped" {
+                    Button(action: {
+                        sheet = .addLog
+                        Haptics.tap()
+                    }) {
+                        Text("＋ 加日志")
                     }
                     .buttonStyle(TJSecondaryButtonStyle())
 
                     Button(action: {
-                        pendingAlert = .delete
+                        syncWatchPrice()
                     }) {
-                        Text("删除关注")
+                        Text("按行情打点")
                     }
-                    .buttonStyle(TJDangerButtonStyle())
+                    .buttonStyle(TJSecondaryButtonStyle())
                     .disabled(busy)
                 }
+            }
+        }
+
+        TJBand("下一步")
+        TJSpan(padding: TJSpace.page, bottomRule: true) {
+            VStack(alignment: .leading, spacing: TJSpace.sm + 2) {
+                if let planID = watch.planID {
+                    NavigationLink(destination: PlanDetailView(planID: planID)) {
+                        Text("查看已生成的计划")
+                    }
+                    .buttonStyle(TJSecondaryButtonStyle())
+                } else if watch.status == "converted" {
+                    Text("这条关注已转为计划，但记录里没有关联的计划编号。")
+                        .font(TJType.subhead())
+                        .foregroundColor(theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if watch.status == "watching" {
+                    Button(action: {
+                        sheet = .convert
+                        Haptics.tap()
+                    }) {
+                        Text("转为计划")
+                    }
+                    .buttonStyle(TJPrimaryButtonStyle())
+                }
+
+                if watch.status == "dropped" {
+                    Button(action: {
+                        pendingAlert = .restore
+                    }) {
+                        Text("恢复关注")
+                    }
+                    .buttonStyle(TJSecondaryButtonStyle())
+                    .disabled(busy)
+                } else if watch.planID == nil {
+                    Button(action: {
+                        pendingAlert = .drop
+                    }) {
+                        Text("作废关注")
+                    }
+                    .buttonStyle(TJSecondaryButtonStyle())
+                    .disabled(busy)
+                }
+
+                NavigationLink(destination: TimelineView(symbol: watch.symbol,
+                                                         market: watch.market,
+                                                         name: watch.name)
+                    .environmentObject(session)) {
+                    Text("查看这只票的时间线")
+                }
+                .buttonStyle(TJSecondaryButtonStyle())
+
+                Button(action: {
+                    pendingAlert = .delete
+                }) {
+                    Text("删除关注")
+                }
+                .buttonStyle(TJDangerButtonStyle())
+                .disabled(busy)
             }
         }
     }
@@ -298,7 +294,7 @@ struct WatchDetailView: View {
     // MARK: - Header
 
     private func headerCard(_ watch: Watch) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
                     Text(watch.name)
@@ -364,12 +360,17 @@ struct WatchDetailView: View {
                     })
                 }
 
-                TJDivider()
+                TJRule()
 
-                HStack(alignment: .top, spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("观察区间", watch.rangeText, color: theme.ink)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("已观察", "\(watch.watchingDays) 天", color: theme.ink)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("日志", "\(watch.logs.count) 条", color: theme.ink)
+                        .padding(.horizontal, 8)
                 }
             }
         }
@@ -378,12 +379,12 @@ struct WatchDetailView: View {
     // MARK: - Logs
 
     private func logRow(_ log: WatchLog, editable: Bool) -> some View {
-        return HStack(alignment: .top, spacing: TJSpace.md) {
+        return HStack(alignment: .top, spacing: TJGrid.gutter) {
             Button(action: {
                 Haptics.tap()
                 scrollTargetDate = log.date
             }) {
-                HStack(alignment: .top, spacing: TJSpace.md) {
+                HStack(alignment: .top, spacing: TJGrid.gutter) {
                     VStack(alignment: .leading, spacing: TJSpace.xxs) {
                         Text(log.date)
                             .font(TJType.number(12, weight: .medium))
@@ -394,10 +395,10 @@ struct WatchDetailView: View {
                                 .foregroundColor(theme.ink2)
                         }
                     }
-                    .frame(width: 86, alignment: .leading)
+                    .frame(width: TJGrid.date, alignment: .leading)
 
                     Text(log.note.isEmpty ? "（无备注）" : log.note)
-                        .font(TJType.serifSmall())
+                        .font(TJType.readingSmall())
                         .foregroundColor(log.note.isEmpty ? theme.ink3 : theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -428,7 +429,7 @@ struct WatchDetailView: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(theme.ink3)
-                        .frame(width: 32, height: 28)
+                        .frame(width: 28, height: 26)
                         .contentShape(Rectangle())
                 }
             } else {

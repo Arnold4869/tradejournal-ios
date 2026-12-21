@@ -89,18 +89,15 @@ struct PlanDetailView: View {
 
     @ViewBuilder
     private func loadedBody(_ plan: Plan) -> some View {
-        TJBlock {
-            headerCard(plan)
-        }
+        TJBand("计划", subtitle: plan.symbol, trailing: plan.statusEnum?.label ?? plan.status)
+        headerCard(plan)
 
-        TJBlock {
-            TJQuotePanel(quote: plan.quote)
-        }
+        TJBand("行情", subtitle: "实时报价")
+        TJQuotePanel(quote: plan.quote)
 
-        TJBlock {
-            KLineCard(symbol: plan.symbol, name: plan.name, market: plan.market,
-                      overlays: KOverlays.forPlan(plan))
-        }
+        TJBand("K 线", subtitle: "8 周期 · 指标 · 副图 · 全屏")
+        KLineCard(symbol: plan.symbol, name: plan.name, market: plan.market,
+                  overlays: KOverlays.forPlan(plan))
 
         if let notice = notice {
             TJNotice(notice.message, isError: notice.isError)
@@ -114,45 +111,43 @@ struct PlanDetailView: View {
             sourceLogsCard(plan)
         }
 
-        TJSec("立项原文",
-              subtitle: plan.snapshotAt == nil ? "快照" : "锁定于 \(TJFormat.dateTime(plan.snapshotAt))",
-              trailing: "只读") {
-            SnapshotCard(plan: plan)
-            if plan.snapshot != nil {
-                SnapshotDiffCard(plan: plan)
-            }
+        TJBand("立项原文",
+               subtitle: plan.snapshotAt == nil ? "快照" : "锁定于 \(TJFormat.dateTime(plan.snapshotAt))",
+               trailing: "只读")
+        SnapshotCard(plan: plan)
+        if plan.snapshot != nil {
+            SnapshotDiffCard(plan: plan)
         }
 
-        TJSec("当前计划") {
-            planGridCard(plan)
+        TJBand("当前计划", subtitle: "可编辑字段")
+        planGridCard(plan)
+
+        TJBand("实际执行", subtitle: "\(plan.trades.count) 笔成交")
+        tradesCard(plan)
+        positionCard(plan)
+
+        TJBand("复盘", subtitle: plan.review == nil ? "未复盘" : plan.review?.resultLabel)
+        if let review = plan.review {
+            reviewCard(plan, review)
+        } else {
+            TJEmptyState(icon: "square.and.pencil",
+                         title: "还没有复盘",
+                         message: plan.isLocked ? "已经平仓，趁记忆还清楚写下执行偏差和教训。" : "平仓后再复盘；也可以先记下未结束的想法。",
+                         actionTitle: "写复盘",
+                         action: {
+                             sheet = .review
+                             Haptics.tap()
+                         })
         }
 
-        TJSec("实际执行", subtitle: "\(plan.trades.count) 笔成交") {
-            tradesCard(plan)
-            positionCard(plan)
-        }
-
-        TJSec("复盘", subtitle: plan.review == nil ? "未复盘" : plan.review?.resultLabel) {
-            if let review = plan.review {
-                reviewCard(plan, review)
-            } else {
-                TJEmptyState(icon: "square.and.pencil",
-                             title: "还没有复盘",
-                             message: plan.isLocked ? "已经平仓，趁记忆还清楚写下执行偏差和教训。" : "平仓后再复盘；也可以先记下未结束的想法。",
-                             actionTitle: "写复盘",
-                             action: {
-                                 sheet = .review
-                                 Haptics.tap()
-                             })
-            }
-            actionsCard(plan)
-        }
+        TJBand("操作")
+        actionsCard(plan)
     }
 
     // MARK: - Header
 
     private func headerCard(_ plan: Plan) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
                     Text(plan.name)
@@ -195,18 +190,23 @@ struct PlanDetailView: View {
                         .foregroundColor(theme.ink3)
                 }
 
-                TJDivider()
+                TJRule()
 
-                HStack(alignment: .top, spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("加权成本",
                            plan.pnl.hasTrades ? TJFormat.price(plan.pnl.avgCost) : "—",
                            color: plan.pnl.hasTrades ? theme.ink : theme.ink3)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("已实现",
                            plan.pnl.hasTrades ? TJFormat.signedMoney(plan.pnl.realized) : "—",
                            color: plan.pnl.hasTrades ? theme.pnlColor(plan.pnl.realized) : theme.ink3)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("R 倍数",
                            plan.pnl.hasR ? TJFormat.r(plan.pnl.rMultiple) : "—",
                            color: plan.pnl.hasR ? theme.pnlColor(plan.pnl.rMultiple) : theme.ink3)
+                        .padding(.horizontal, 8)
                 }
 
                 if let current = plan.currentPrice {
@@ -217,7 +217,7 @@ struct PlanDetailView: View {
     }
 
     private var lockedBanner: some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.md, background: theme.band, bottomRule: true) {
             HStack(alignment: .top, spacing: TJSpace.sm) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 13))
@@ -237,7 +237,7 @@ struct PlanDetailView: View {
     }
 
     private func sourceLogsCard(_ plan: Plan) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: 0) {
                 Button(action: {
                     showSourceLogs.toggle()
@@ -283,7 +283,7 @@ struct PlanDetailView: View {
             .frame(width: 86, alignment: .leading)
 
             Text(log.note.isEmpty ? "（无备注）" : log.note)
-                .font(TJType.serifSmall())
+                .font(TJType.readingSmall())
                 .foregroundColor(log.note.isEmpty ? theme.ink3 : theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -294,7 +294,7 @@ struct PlanDetailView: View {
     // MARK: - Current plan
 
     private func planGridCard(_ plan: Plan) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 TJCardTitle("计划参数", onEdit: {
                     openEditor(.levels)
@@ -317,14 +317,14 @@ struct PlanDetailView: View {
                 }
 
                 if plan.size.ok || !plan.size.reason.isEmpty {
-                    TJDivider()
+                    TJRule()
                     TJPositionView(size: plan.size,
                                    batches: plan.size.batches,
                                    accountSize: plan.accountSize,
                                    riskPct: plan.riskPct,
                                    onEditAccountSize: nil)
                 } else if !plan.planBatches.isEmpty {
-                    TJDivider()
+                    TJRule()
                     Text("分批建仓")
                         .font(TJType.captionMedium())
                         .foregroundColor(theme.ink3)
@@ -337,7 +337,7 @@ struct PlanDetailView: View {
                 }
 
                 if !plan.planTargets.isEmpty {
-                    TJDivider()
+                    TJRule()
                     Text("止盈档位")
                         .font(TJType.captionMedium())
                         .foregroundColor(theme.ink3)
@@ -349,7 +349,7 @@ struct PlanDetailView: View {
                     }
                 }
 
-                TJDivider()
+                TJRule()
 
                 VStack(alignment: .leading, spacing: TJSpace.sm) {
                     HStack(spacing: 0) {
@@ -362,25 +362,25 @@ struct PlanDetailView: View {
                         })
                     }
                     Text(plan.thesis.isEmpty ? "未填写" : plan.thesis)
-                        .font(TJType.serif())
+                        .font(TJType.reading())
                         .foregroundColor(plan.thesis.isEmpty ? theme.ink3 : theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if !plan.invalidation.isEmpty {
                         Text("什么证明我错了：\(plan.invalidation)")
-                            .font(TJType.serifSmall())
+                            .font(TJType.readingSmall())
                             .foregroundColor(theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if !plan.worstCase.isEmpty {
                         Text("最坏情况：\(plan.worstCase)")
-                            .font(TJType.serifSmall())
+                            .font(TJType.readingSmall())
                             .foregroundColor(theme.ink2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
                 if !plan.psychAnswers.isEmpty || !plan.checklistAnswers.isEmpty {
-                    TJDivider()
+                    TJRule()
                     TJAnswersView(answers: plan.psychAnswers,
                                   checklist: plan.checklistAnswers,
                                   labels: labelMap())
@@ -428,7 +428,7 @@ struct PlanDetailView: View {
     // MARK: - Execution
 
     private func tradesCard(_ plan: Plan) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 TJCardTitle("成交流水", trailing: plan.trades.isEmpty ? nil : "\(plan.trades.count) 笔")
 
@@ -440,7 +440,7 @@ struct PlanDetailView: View {
                     VStack(alignment: .leading, spacing: TJSpace.sm) {
                         ForEach(Array(plan.trades.enumerated()), id: \.element.id) { pair in
                             if pair.offset > 0 {
-                                TJDivider()
+                                TJRule()
                             }
                             tradeRow(pair.element, locked: plan.isLocked)
                         }
@@ -461,9 +461,9 @@ struct PlanDetailView: View {
     private func tradeRow(_ trade: Trade, locked: Bool) -> some View {
         return HStack(alignment: .center, spacing: TJSpace.sm) {
             Text(trade.sideLabel)
-                .font(TJType.captionMedium())
+                .font(TJType.label())
                 .foregroundColor(trade.side == "buy" ? theme.up : theme.down)
-                .frame(width: 34, alignment: .leading)
+                .frame(width: 24, alignment: .leading)
 
             VStack(alignment: .leading, spacing: TJSpace.xxs + 1) {
                 HStack(spacing: TJSpace.sm) {
@@ -518,7 +518,7 @@ struct PlanDetailView: View {
     }
 
     private func positionCard(_ plan: Plan) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 TJCardTitle("持仓与盈亏", trailing: plan.pnl.hasTrades ? nil : "无成交")
                 LazyVGrid(columns: twoColumns, alignment: .leading, spacing: TJSpace.md) {
@@ -544,7 +544,7 @@ struct PlanDetailView: View {
     // MARK: - Review
 
     private func reviewCard(_ plan: Plan, _ review: Review) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("复盘")
@@ -600,17 +600,15 @@ struct PlanDetailView: View {
                 .font(TJType.captionMedium())
                 .foregroundColor(theme.ink3)
             Text(text)
-                .font(TJType.serif())
+                .font(TJType.reading())
                 .foregroundColor(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func actionsCard(_ plan: Plan) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.sm + 2) {
-                TJCardTitle("操作")
-
                 Button(action: {
                     syncPrice(plan)
                 }) {

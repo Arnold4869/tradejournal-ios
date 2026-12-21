@@ -59,19 +59,16 @@ struct TimelineView: View {
 
     @ViewBuilder
     private func loadedBody(_ timeline: SymbolTimeline) -> some View {
-        TJBlock {
-            headerCard(timeline)
-        }
+        TJBand("标的", subtitle: timeline.market, trailing: timeline.dayTrade ? "T+0" : nil)
+        headerCard(timeline)
 
         if let position = timeline.position {
-            TJSec("当前持仓") {
-                positionCard(position)
-            }
+            TJBand("当前持仓")
+            positionCard(position)
         }
 
-        TJSec("汇总") {
-            summaryCard(timeline.summary)
-        }
+        TJBand("汇总")
+        summaryCard(timeline.summary)
 
         let groups = groupedEvents(timeline.events)
         if groups.isEmpty {
@@ -79,18 +76,17 @@ struct TimelineView: View {
                          title: "还没有事件",
                          message: "关注、立项、成交、平仓和复盘都会按时间记录在这里。")
         } else {
-            TJSec("事件", subtitle: "\(timeline.events.count) 条") {
-                VStack(alignment: .leading, spacing: TJSpace.md) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { pair in
-                        dayGroup(pair.element)
-                    }
+            TJBand("事件", subtitle: "按发生时间倒序", trailing: "\(timeline.events.count) 条")
+            VStack(spacing: 0) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { pair in
+                    dayGroup(pair.element)
                 }
             }
         }
     }
 
     private func headerCard(_ timeline: SymbolTimeline) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.sm) {
                 HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
                     Text(timeline.displayName)
@@ -123,41 +119,60 @@ struct TimelineView: View {
     }
 
     private func positionCard(_ position: TimelinePosition) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                HStack(alignment: .top, spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("数量", TJFormat.qty(position.qty), color: theme.ink, size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("成本", TJFormat.price(position.avgCost), color: theme.ink, size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("现价", TJFormat.price(position.last), color: theme.ink, size: 14)
+                        .padding(.horizontal, 8)
                 }
-                HStack(alignment: .top, spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("浮动盈亏", TJFormat.signedMoney(position.pnl),
                            color: theme.pnlColor(position.pnl), size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("涨跌", TJFormat.signedPct(position.pnlPct),
                            color: theme.pnlColor(position.pnlPct), size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("占比", TJFormat.pct(position.weight), color: theme.ink2, size: 14)
+                        .padding(.horizontal, 8)
                 }
             }
         }
     }
 
     private func summaryCard(_ summary: TimelineSummary) -> some View {
-        return TJCard {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                HStack(alignment: .top, spacing: TJSpace.sm) {
+                HStack(spacing: 0) {
                     TJStat("关注", "\(summary.watchCount)", color: theme.ink, size: 15)
+                        .padding(.horizontal, 6)
                     TJStat("计划", "\(summary.planCount)", color: theme.ink, size: 15)
+                        .padding(.horizontal, 6)
                     TJStat("平仓", "\(summary.closedCount)", color: theme.ink, size: 15)
+                        .padding(.horizontal, 6)
                     TJStat("成交", "\(summary.tradeCount)", color: theme.ink, size: 15)
+                        .padding(.horizontal, 6)
                 }
-                TJDivider()
-                HStack(alignment: .top, spacing: TJSpace.sm) {
+                TJRule()
+                HStack(spacing: 0) {
                     TJStat("已实现", TJFormat.signedMoney(summary.realized),
                            color: theme.pnlColor(summary.realized), size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("未实现", TJFormat.signedMoney(summary.unrealized),
                            color: theme.pnlColor(summary.unrealized), size: 14)
+                        .padding(.horizontal, 8)
+                    Rectangle().fill(theme.divider).frame(width: 1, height: 30)
                     TJStat("盈 / 亏", "\(summary.winCount) / \(summary.lossCount)",
                            color: theme.ink2, size: 14)
+                        .padding(.horizontal, 8)
                 }
             }
         }
@@ -186,18 +201,22 @@ struct TimelineView: View {
     }
 
     private func dayGroup(_ group: DayGroup) -> some View {
-        return VStack(alignment: .leading, spacing: TJSpace.sm) {
+        return VStack(spacing: 0) {
             Text(group.day)
-                .font(TJType.number(11, weight: .medium))
+                .font(TJType.number(10, weight: .medium))
                 .foregroundColor(theme.ink3)
-                .padding(.horizontal, 2)
-            TJCard(padding: 0) {
-                VStack(spacing: 0) {
-                    ForEach(Array(group.events.enumerated()), id: \.element.id) { pair in
-                        eventRow(pair.element)
-                        if pair.offset != group.events.count - 1 {
-                            TJDivider().padding(.leading, TJSpace.lg)
-                        }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, TJSpace.page)
+                .padding(.vertical, 5)
+                .background(theme.card)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(theme.divider).frame(height: 1)
+                }
+            TJList(topRule: false, bottomRule: true) {
+                ForEach(Array(group.events.enumerated()), id: \.element.id) { pair in
+                    eventRow(pair.element)
+                    if pair.offset != group.events.count - 1 {
+                        TJRowDivider()
                     }
                 }
             }
@@ -218,13 +237,13 @@ struct TimelineView: View {
     }
 
     private func eventContent(_ event: TimelineEvent) -> some View {
-        return HStack(alignment: .top, spacing: TJSpace.md) {
+        return HStack(alignment: .top, spacing: TJGrid.gutter) {
             ZStack {
-                Circle()
-                    .fill(kindColor(event.kind).opacity(0.14))
-                    .frame(width: 28, height: 28)
+                Rectangle()
+                    .fill(kindColor(event.kind).opacity(0.12))
+                    .frame(width: 24, height: 24)
                 Image(systemName: kindIcon(event.kind))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundColor(kindColor(event.kind))
             }
             VStack(alignment: .leading, spacing: TJSpace.xs) {
@@ -243,15 +262,15 @@ struct TimelineView: View {
                 }
                 if !event.detail.isEmpty {
                     Text(event.detail)
-                        .font(TJType.serifSmall())
+                        .font(TJType.readingSmall())
                         .foregroundColor(theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, TJSpace.lg)
-        .padding(.vertical, TJSpace.md)
+        .padding(.horizontal, TJSpace.page)
+        .padding(.vertical, TJSpace.rowV)
         .contentShape(Rectangle())
     }
 

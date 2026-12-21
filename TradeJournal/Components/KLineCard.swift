@@ -83,7 +83,7 @@ struct KLineCard: View {
     }
 
     var body: some View {
-        TJCard {
+        TJSpan(padding: TJSpace.page, bottomRule: true) {
             panel(fullscreen: false)
         }
         .task(id: token) {
