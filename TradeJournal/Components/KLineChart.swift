@@ -526,25 +526,35 @@ struct KLineChart: View {
                             draw(ctx, size: size, viewportWidth: geo.size.width)
                         }
                         .frame(width: width, height: geo.size.height)
-                        .background(
-                            // 量的是**画布自己**的 frame（Canvas 的尺寸就是画布尺寸），
-                            // 不是外层 geo（那是视口，不含滚动偏移）。
-                            // 1.15.0：不再用 0.5pt 死区——每个布局周期无条件覆盖，
-                            // 免得「图被推了 0.4pt 而原点还是旧值」累积成半根偏差。
-                            GeometryReader { inner in
-                                Color.clear.preference(
-                                    key: CanvasMetricsKey.self,
-                                    value: canvasMetricsValue(inner: inner, viewport: geo.size)
-                                )
-                            }
-                            // 长按成立时 measureNonce 变一次，这里的 id 跟着变，
-                            // GeometryReader 重建 → 立刻再上报一次真实 frame。
-                            .id(measureNonce)
-                        )
+                        // 1.20.0 缩放锚点的视觉补偿：捏合时布局（ScrollView 的滚动
+                        // 基准）不动，画布整体平移 zoomOffset，让中点下的那根蜡烛
+                        // 停在两指中间。手势结束后保留——复位会让图跳回去；
+                        // 「回到最新」等重新对齐的路径（scrollToTail）会把它归零。
+                        .offset(x: zoomOffset)
                         Color.clear
                             .frame(width: 1, height: 1)
                             .id("tail")
                     }
+                    .background(
+                        // 量的是**内容行**的 frame：画布是它的第一个子视图，布局
+                        // 原点与画布相同，宽度多出尾部那 1pt（canvasMetricsValue
+                        // 里减回）。1.20.0：从 Canvas 的 background 挪到这里——
+                        // 画布挂了 .offset 之后，挂在它下面的 GeometryReader 读到
+                        // 的全局 frame 可能被视觉平移污染（offset 是渲染期变换）；
+                        // 量在 offset 子树**外面**，两种实现下读数都只会是布局值。
+                        // 不是外层 geo（那是视口，不含滚动偏移）。
+                        // 1.15.0：不再用 0.5pt 死区——每个布局周期无条件覆盖，
+                        // 免得「图被推了 0.4pt 而原点还是旧值」累积成半根偏差。
+                        GeometryReader { inner in
+                            Color.clear.preference(
+                                key: CanvasMetricsKey.self,
+                                value: canvasMetricsValue(inner: inner, viewport: geo.size)
+                            )
+                        }
+                        // 长按成立时 measureNonce 变一次，这里的 id 跟着变，
+                        // GeometryReader 重建 → 立刻再上报一次真实 frame。
+                        .id(measureNonce)
+                    )
                 }
                 // 光标激活期间关掉滚动：单指按住后拖 = 只移光标，图完全不动。
                 // 时序上是安全的——长按成立的瞬间手指还没移动，ScrollView
@@ -639,7 +649,7 @@ struct KLineChart: View {
             )
             // 双指捏合缩放。放在 ScrollView 外层：ScrollView 自己吃单指拖动
             // （平移），捏合是双指，两者不冲突。缩略图不需要缩放。
-            .modifier(ZoomGestureModifier(enabled: !compact, gesture: zoomGesture))
+            .modifier(ZoomGestureModifier(enabled: !compact, gesture: zoomGesture(viewportWidth: geo.size.width)))
             // 长按后拖动出光标。simultaneousGesture 让 ScrollView 继续拿得到
             // 单指平移：两个手势并行，但只有长按先成立才会进入
             // `.second(true, …)` 分支，单纯左右滑永远到不了那里。
@@ -677,9 +687,13 @@ struct KLineChart: View {
     private func canvasMetricsValue(inner: GeometryProxy,
                                     viewport: CGSize) -> CanvasMetrics {
         let frame = inner.frame(in: .global)
+        // 内容行宽 = 画布宽 + 尾部 1pt 占位（"tail"）。画布永远是第一个子视图、
+        // 原点相同，宽度减回这 1pt，step 才和 draw() 严格一致——差 1pt 会让
+        // 光标在画布右端偏出将近一根（1.14.0 的病根同款）。
+        let canvasWidth = max(frame.width - 1, 1)
         let axis = compact ? 0 : axisWidth(viewportWidth: viewport.width)
         // 与 draw() 完全同一个公式：plotW = 画布宽 - 轴宽，step = plotW / 根数。
-        let plotW = max(frame.width - axis, 1)
+        let plotW = max(canvasWidth - axis, 1)
         let step = plotW / CGFloat(max(bars.count, 1))
         return CanvasMetrics(frame: frame, step: step)
     }
@@ -765,7 +779,9 @@ struct KLineChart: View {
     private func barIndex(atGlobalX x: CGFloat) -> Int? {
         let m = canvasMetrics
         guard !bars.isEmpty, m.step > 0.5 else { return nil }
-        let canvasX = x - m.frame.minX
+        // 1.20.0：指尖命中的是**平移后**的画面，布局 x 要减掉缩放留下的
+        // 视觉补偿 zoomOffset，光标才不会在捏合之后整体错位。
+        let canvasX = x - m.frame.minX - zoomOffset
         guard canvasX >= 0, canvasX <= m.frame.width else { return nil }
         let raw = Int((canvasX / m.step).rounded(.down))
         return min(max(raw, 0), bars.count - 1)
@@ -775,17 +791,93 @@ struct KLineChart: View {
     /// 结束时把基准更新成当前宽度（否则下一轮 pinch 会从上次的倍率继续放大）。
     @State private var pinchBase: CGFloat = 0
 
-    private var zoomGesture: some Gesture {
-        MagnificationGesture()
-            .onChanged { value in
-                if pinchBase == 0 { pinchBase = slotWidth }
-                slotWidth = clampSlot(pinchBase * value)
+    // 1.20.0 缩放锚点——老板：「双指缩放，最后应该是以两指中间为焦点吧？」
+    // 旧实现只改宽度、滚动位置不动，视觉上以左边缘为锚：按住某根蜡烛捏合，
+    // 那根会往左跑。现在捏合开始时记下两指中点下的那根蜡烛（下标 + 根内
+    // 比例），整个捏合期间让它停在中点下面。
+    /// 中点的全局 x：锚点蜡烛在视觉上必须钉住的位置。
+    @State private var anchorX: CGFloat = 0
+    /// 中点下的蜡烛下标。
+    @State private var anchorIndex: Int = 0
+    /// 中点在该根蜡烛内的比例（0~1）。
+    @State private var anchorFrac: CGFloat = 0
+    /// 捏合期间的视觉补偿（挂在 Canvas 的 .offset 上）。
+    ///
+    /// 为什么手势结束**不清零**：清零需要把同样的偏移写进 ScrollView 的
+    /// 滚动位置，而 iOS 16 没有 `scrollPosition(id:)`（17+）、逐根挂 id 又
+    /// 要把画布拆成几百个子视图——都超出本项的风险预算。保留 offset 的
+    /// 代价只有两个补偿点：`barIndex` 命中换算减掉它，`scrollToTail`
+    /// 重新对齐时清零它。视觉与命中始终一致，图不会跳。
+    @State private var zoomOffset: CGFloat = 0
+
+    /// 由 slot 预推绘制步长：与 `canvasMetricsValue` / `draw` 完全同一个公式
+    /// （画布宽 = max(视口宽, 根数 × slot)，绘图区 = 画布宽 − 轴宽）。
+    /// 捏合每一帧都要用「落地之后」的 step 算锚点补偿，等 preference 回来
+    /// 再算就晚了一帧。
+    private func step(forSlot slotValue: CGFloat, viewportWidth: CGFloat) -> CGFloat {
+        let count = CGFloat(max(bars.count, 1))
+        let canvasWidth = compact ? viewportWidth : max(viewportWidth, count * slotValue)
+        let axis = compact ? 0 : axisWidth(viewportWidth: viewportWidth)
+        return max(canvasWidth - axis, 1) / count
+    }
+
+    private func zoomGesture(viewportWidth: CGFloat) -> some Gesture {
+        return SimultaneousGesture(
+            MagnificationGesture(),
+            // MagnificationGesture 不给坐标；同时挂一个零距离拖动，捏合时它
+            // 也收到手指位置，.location.x 就是两指中点。拿不到（极端时序）
+            // 退化为画布可视中心，见 onChanged 里的 `??` 分支。
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+        )
+        .onChanged { value in
+            // 单指滚动只更新 second：first 为 nil 时不动缩放。
+            guard let magnification = value.first else { return }
+            let m = canvasMetrics
+            if pinchBase == 0 {
+                // 手势第一帧：记基准宽度与锚点。
+                pinchBase = slotWidth
+                guard !bars.isEmpty else { pinchBase = 0; return }
+                let midX: CGFloat = value.second?.location.x
+                    ?? (m.frame.minX + zoomOffset + m.frame.width / 2)
+                anchorX = midX
+                // 中点 → 「第几根 + 根内比例」。与 barIndex 同一套换算：
+                // 布局 x = 全局 x − 画布原点 − 视觉补偿，÷ step（同一个数）。
+                let layoutX: CGFloat = midX - m.frame.minX - zoomOffset
+                var pos: CGFloat = 0
+                if m.step > 0 {
+                    pos = min(max(layoutX / m.step, 0), CGFloat(bars.count))
+                } else {
+                    // 画布还没量出来（极端时序）：退化为正中间那根。
+                    pos = CGFloat(bars.count) / 2
+                }
+                anchorIndex = min(Int(pos), bars.count - 1)
+                anchorFrac = pos - CGFloat(anchorIndex)
             }
-            .onEnded { _ in
+            let newSlot = clampSlot(pinchBase * magnification)
+            slotWidth = newSlot
+            // 补偿 = 锚点目标位置 − 它在新 step 下会被摆到的位置。
+            // frame.minX 用当下读数：捏合途中若滚动被夹（内容变窄触发 clamp），
+            // preference 会带新原点回来，下一帧自动修正。
+            let newStep: CGFloat = step(forSlot: newSlot, viewportWidth: viewportWidth)
+            let anchorLayout: CGFloat = (CGFloat(anchorIndex) + anchorFrac) * newStep
+            zoomOffset = anchorX - m.frame.minX - anchorLayout
+        }
+        .onEnded { _ in
+            if pinchBase != 0 {
                 slotWidth = clampSlot(slotWidth)
-                pinchBase = 0
-                Haptics.tap()
+                // 收尾前用最新几何再校一次补偿：最后一帧 onChanged 之后布局
+                // 可能又动过（比如内容变窄触发滚动夹取），这里补上最后一拍。
+                let newStep: CGFloat = step(forSlot: slotWidth, viewportWidth: viewportWidth)
+                let anchorLayout: CGFloat = (CGFloat(anchorIndex) + anchorFrac) * newStep
+                zoomOffset = anchorX - canvasMetrics.frame.minX - anchorLayout
             }
+            pinchBase = 0
+            anchorX = 0
+            anchorIndex = 0
+            anchorFrac = 0
+            // zoomOffset 故意不清零，见它的注释。
+            Haptics.tap()
+        }
     }
 
     private func clampSlot(_ w: CGFloat) -> CGFloat {
@@ -795,6 +887,9 @@ struct KLineChart: View {
     /// 打开就停在最新一根，左边是历史。
     private func scrollToTail(_ proxy: ScrollViewProxy) {
         guard !compact, !bars.isEmpty else { return }
+        // 1.20.0：重新对齐尾部时把缩放的视觉补偿一并归零——尾部对齐的是
+        // 布局位置，补偿不清零的话，最后一根蜡烛会停在离右缘 zoomOffset 的地方。
+        zoomOffset = 0
         proxy.scrollTo("tail", anchor: .trailing)
     }
 
