@@ -117,6 +117,8 @@ struct WatchListView: View {
                     WatchRow(watch: watch)
                 }
                 .buttonStyle(PlainButtonStyle())
+                // 1.19.0：同 PlanListView——点缩略图也能进详情。
+                .contentShape(Rectangle())
                 .hapticTap()
                 .contextMenu {
                     Button(action: {

@@ -144,6 +144,13 @@ struct PlanListView: View {
                     PlanRow(plan: plan)
                 }
                 .buttonStyle(PlainButtonStyle())
+                // 1.19.0：点缩略图也要能进详情（老板：「我的意思是点那个 K 线
+                // 也能进到详情」）。`PlanRow` 内部已经给自己的 VStack 加了
+                // `.contentShape(Rectangle())`，这里在 NavigationLink 的 label
+                // 外面再兜一层：两处叠加不冲突，任一处生效就够——
+                // 这一条是「即使某天有人把 Row 内部的 contentShape 删了，
+                // 列表页仍然点得动」的保险。
+                .contentShape(Rectangle())
                 .hapticTap()
             }
         }
