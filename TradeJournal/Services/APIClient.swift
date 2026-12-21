@@ -540,6 +540,13 @@ final class APIClient {
         }
     }
 
+    /// 3.0.0 档案模块走这条内部通道：只读 GET 完全复用本类的令牌、baseURL、
+    /// 离线缓存与 401 处理，不另起一套 URLSession。
+    func dossierGet<T: Decodable>(_ path: String, query: [URLQueryItem] = [],
+                                  as: T.Type) async throws -> T {
+        return try await get(path, query: query, as: T)
+    }
+
     private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String,
                                                   body: B, as: T.Type) async throws -> T {
         var request = try makeRequest(method: method, path: path, query: [])
