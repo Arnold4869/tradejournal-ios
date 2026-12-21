@@ -265,7 +265,7 @@ final class APIClient {
     }
 
 
-    // MARK: - 实仓账户（1.19.0）
+    // MARK: - 持仓账户（1.19.0）
     //
     // 写操作（PUT/POST/PATCH/DELETE）全部走 `send`/`perform`：
     // 离线缓存只存 GET（1.11.0 的铁律），改数据时断网必须报离线、
@@ -273,7 +273,7 @@ final class APIClient {
     // 断网时能看到上次取回来的账户。
     //
     // 服务端还没上线这些端点时（404），`APIError.server` 的中文消息
-    // 由 `AccountView` 接住并显示「服务端还没有实仓功能」。
+    // 由 `AccountView` 接住并显示「服务端还没有持仓功能」。
 
     /// 账户概览 + 持仓。
     func account() async throws -> Account {

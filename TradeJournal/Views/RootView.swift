@@ -55,8 +55,10 @@ final class TabRouter: ObservableObject {
         case plans = 1
         case watches = 2
         case stats = 3
-        // 1.19.0：实仓。老板「除了首页、计划、关注、统计、设置之外，
-        // 再单独做一个实仓的功能」——rawValue 决定 TabView 里的顺序，
+        // 1.19.0：持仓。老板「除了首页、计划、关注、统计、设置之外，
+        // 再单独做一个实仓的功能」——2026-12-21 老板纠正：名字叫「持仓」，
+        // 此前那个称呼作废；代码标识符（`Account*`）沿用不变，只改展示文案。
+        // rawValue 决定 TabView 里的顺序，
         // 所以它必须插在 stats 和 settings 之间（不是加在最后），
         // 显示位置才是「统计和设置之间」。
         case account = 4
@@ -101,11 +103,11 @@ private struct MainTabs: View {
                 }
                 .tag(TabRouter.Tab.stats)
 
-            // 1.19.0：实仓 Tab。`briefcase` = 公文包（账户），
+            // 1.19.0：持仓 Tab。`briefcase` = 公文包（账户），
             // 不要用 `chart.pie`（那是统计的语义）。
             AccountView()
                 .tabItem {
-                    Label("实仓", systemImage: "briefcase")
+                    Label("持仓", systemImage: "briefcase")
                 }
                 .tag(TabRouter.Tab.account)
 

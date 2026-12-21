@@ -1,6 +1,6 @@
 import Foundation
 
-/// 实仓账户（1.19.0 新模块）。
+/// 持仓账户（1.19.0 新模块）。
 ///
 /// `GET /api/v1/account/trades` 按契约返回**裸数组** `[AccountFill]`，
 /// 没有 `{"fills": [...]}` 这一层壳——所以这里也没有 ListResponse，
@@ -12,7 +12,7 @@ import Foundation
 /// 市值、盈亏、权重全是服务端算好的，两端各算一遍一定漂移（v1.12.0 的老规矩）。
 ///
 /// **缺字段必须能跑**：服务端还在 0.12.x 时这些端点整个不存在（404），
-/// App 端 `AccountView` 会显示「服务端还没有实仓功能」而不是崩；
+/// App 端 `AccountView` 会显示「服务端还没有持仓功能」而不是崩；
 /// 字段级容错（`tjValue` / `tjOptional`）是为了**服务端上线后加字段**的
 /// 兼容：新字段缺失给默认值，老 App 拿到新响应也不崩。
 
@@ -129,7 +129,7 @@ struct Holding: Decodable, Identifiable {
 
 // MARK: - 成交流水
 
-/// 一笔实仓成交。`side` 是 "buy" / "sell"（服务端词表）。
+/// 一笔持仓成交。`side` 是 "buy" / "sell"（服务端词表）。
 struct AccountFill: Decodable, Identifiable {
     var id: Int
     var symbol: String

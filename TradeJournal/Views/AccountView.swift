@@ -1,10 +1,13 @@
 import SwiftUI
 
-/// 实仓（1.19.0 新模块）。
+/// 持仓（1.19.0 新模块）。
 ///
 /// 老板原话：「再单独做一个实仓的功能。比如说我将来计划某个标的买了多少股，
 /// 然后我总持仓总金额多少钱，然后每个股他买了多少手多少股……就能计算出来
 /// 我整个账户的标的还有余额……就按照一般那种股票软件的那种样子。」
+///
+/// 2026-12-21 老板纠正：名字叫「持仓」，此前那个叫法作废。上面引用的原话逐字保留，
+/// 但展示文案（Tab、标题、提示）一律用「持仓」；代码标识符（`Account*`）沿用不变。
 ///
 /// 结构照股票软件的持仓页：概览 → 持仓表 → 记一笔 → 流水。
 ///
@@ -42,7 +45,7 @@ struct AccountView: View {
                     }
                 }
             }
-            .navigationBarTitle("实仓", displayMode: .large)
+            .navigationBarTitle("持仓", displayMode: .large)
             .refreshable {
                 await load()
             }
@@ -435,7 +438,7 @@ struct AccountView: View {
         if let apiError = error as? APIError,
            case .server(let status, _) = apiError,
            status == 404 || status == 503 || status == 501 {
-            return "服务端还没有实仓功能，需要先升级服务端。"
+            return "服务端还没有持仓功能，需要先升级服务端。"
         }
         return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
@@ -496,7 +499,7 @@ struct AccountView: View {
     }
 }
 
-/// 实仓页的 sheet 槽位。`Identifiable` 的 id 必须区分「新增」和
+/// 持仓页的 sheet 槽位。`Identifiable` 的 id 必须区分「新增」和
 /// 「改某一条」：只用一个 Bool 的话，连着点两条不同流水会复用同一个
 /// sheet 身份，表单不会重新灌值。
 enum AccountSheet: Identifiable {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 实仓「记一笔成交 / 改一笔成交」的表单 sheet（1.19.0）。
+/// 持仓「记一笔成交 / 改一笔成交」的表单 sheet（1.19.0）。
 ///
 /// 两个模式共用一张表单：`editing == nil` 是新增（POST），非 nil 是
 /// 改一笔旧的（PATCH，服务端按「这笔就是这些数」整笔重写）。
@@ -98,7 +98,7 @@ struct AccountFillEditView: View {
                             }
 
                             // 1.19.0：T+0 与关注/计划同一套语义（当天可平）。
-                            // 实仓这里只是把标记存下来，真正的结算规则在券商。
+                            // 持仓这里只是把标记存下来，真正的结算规则在券商。
                             Toggle("T+0（当天可平）", isOn: $dayTrade)
                                 .font(.system(size: 13))
                                 .foregroundColor(theme.ink2)
