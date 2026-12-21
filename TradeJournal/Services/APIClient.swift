@@ -264,6 +264,50 @@ final class APIClient {
         return try await perform(request, as: Watch.self)
     }
 
+
+    // MARK: - 实仓账户（1.19.0）
+    //
+    // 写操作（PUT/POST/PATCH/DELETE）全部走 `send`/`perform`：
+    // 离线缓存只存 GET（1.11.0 的铁律），改数据时断网必须报离线、
+    // 不能假装成功。`GET /account` 走 `get(cacheable: true)`，
+    // 断网时能看到上次取回来的账户。
+    //
+    // 服务端还没上线这些端点时（404），`APIError.server` 的中文消息
+    // 由 `AccountView` 接住并显示「服务端还没有实仓功能」。
+
+    /// 账户概览 + 持仓。
+    func account() async throws -> Account {
+        return try await get("/api/v1/account", as: Account.self)
+    }
+
+    /// 改本金。返回的是服务端重算后的账户（余额/市值/盈亏全部重算）。
+    func setAccountCapital(_ capital: Double) async throws -> Account {
+        return try await send("PUT", "/api/v1/account",
+                              body: AccountCapitalBody(initialCapital: capital),
+                              as: Account.self)
+    }
+
+    /// 成交流水。契约上是裸数组 `[AccountFill]`。
+    func accountFills() async throws -> [AccountFill] {
+        return try await get("/api/v1/account/trades", as: [AccountFill].self)
+    }
+
+    /// 记一笔成交（201 → 返回重算后的账户，顺便刷新整页）。
+    func addAccountFill(_ body: AccountFillBody) async throws -> Account {
+        return try await send("POST", "/api/v1/account/trades", body: body, as: Account.self)
+    }
+
+    /// 改一笔成交。返回重算后的账户。
+    func updateAccountFill(id: Int, _ body: AccountFillBody) async throws -> Account {
+        return try await send("PATCH", "/api/v1/account/trades/\(id)", body: body, as: Account.self)
+    }
+
+    /// 删一笔成交。返回重算后的账户。
+    func deleteAccountFill(id: Int) async throws -> Account {
+        let request = try makeRequest(method: "DELETE", path: "/api/v1/account/trades/\(id)", query: [])
+        return try await perform(request, as: Account.self)
+    }
+
     func convertWatch(id: Int, body: PlanBody) async throws -> Plan {
         return try await send("POST", "/api/v1/watches/\(id)/convert", body: body, as: Plan.self)
     }
