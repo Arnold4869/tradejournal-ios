@@ -238,8 +238,34 @@ struct AccountView: View {
         return "\(account.holdings.count) 只"
     }
 
+    /// 1.22.0：持仓按**浮动盈亏降序**（赚得最多的在最上面）。
+    ///
+    /// 纯展示层排序：服务端 `/api/v1/account` 的持仓顺序是成交时间序，
+    /// 网页端持仓表依赖那个顺序，App 在这边自己排，两边互不影响。
+    /// 不改 `Holding` 模型、不动解码。
+    ///
+    /// 无行情（`pnl == nil`）的沉底：不能让一排「—」堆在顶部，
+    /// 那等于让最没有信息量的行占据黄金位置。都无行情时返回 false
+    /// 保持服务端原序（Swift 5 的 `sorted` 是稳定归并，相等元素不换位）。
+    private func sortedHoldings(_ holdings: [Holding]) -> [Holding] {
+        return holdings.sorted { lhs, rhs in
+            switch (lhs.pnl, rhs.pnl) {
+            case let (l?, r?):
+                return l > r
+            case (nil, _?):
+                return false      // 无行情沉底
+            case (_?, nil):
+                return true
+            default:
+                return false      // 都无行情：保持服务端顺序（stable）
+            }
+        }
+    }
+
     @ViewBuilder
     private func holdingsCard(_ account: Account) -> some View {
+        // 1.22.0：先排好序再进 ForEach，不在 body 的 ForEach 里现算。
+        let rows = sortedHoldings(account.holdings)
         FloatingCard {
             if account.holdings.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -258,9 +284,9 @@ struct AccountView: View {
                         .font(.system(size: 10))
                         .foregroundColor(theme.ink3)
                         .padding(.bottom, 6)
-                    ForEach(Array(account.holdings.enumerated()), id: \.element.id) { pair in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
                         holdingRow(pair.element)
-                        if pair.offset != account.holdings.count - 1 {
+                        if pair.offset != rows.count - 1 {
                             Hairline()
                         }
                     }
