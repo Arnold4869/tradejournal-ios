@@ -159,6 +159,13 @@ struct WatchDetailView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    // 1.21.0（P1-5）：同 PlanDetailView——T+0 只在详情页补一句
+                    // 「所以呢」；T+1 标的不显示，详情页不提醒 T+1。
+                    if watch.isDayTrade {
+                        Text("T+0 · 可当天平仓，不受隔夜限制")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.ink3)
+                    }
                     // The strategy is picked while it is still an idea, so it
                     // belongs up here with the identity, not buried in the form.
                     //

@@ -340,15 +340,36 @@ struct WatchRow: View {
                 // 再看「现在离它多远」，最后才是记账式的天数。
                 // 1.21.0：32→20pt 压行高（P1-1），只压矮不删。
                 KLineMini(symbol: watch.symbol, market: watch.market, height: 20)
-                // 现价离区间多远，用服务端算好的 signal，App 不自己算。
-                SignalTag(watch.signal, size: 11)
-                HStack(spacing: 10) {
+                // 1.21.0（P1-4）：原来 SignalTag 单独一行 + 区间/观察天数一行，
+                // 都是 11pt 灰字，占两行；合并成一行
+                // 「区间 4.08–4.20 · 观察 12 天 · 距触发 -2.1%」。
+                // 文案口径不变（signal.text 是服务端算的，App 不自己算），
+                // 只改排版。到位（in_range）仍用实心胶囊，但放**行首**——
+                // 扫列表时最先看到；below/above 灰字接在最后。
+                HStack(spacing: 6) {
+                    if let signal = watch.signal,
+                       signal.isDisplayable, signal.state != "no_range", signal.isInRange {
+                        Pill(signal.text, tint: theme.up, filled: true)
+                    }
                     Text("区间 \(watch.rangeText)")
                         .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(theme.ink3)
+                        .lineLimit(1)
+                    Text("·")
                         .foregroundColor(theme.ink3)
                     Text("观察 \(watch.watchingDays) 天")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(theme.ink3)
+                        .lineLimit(1)
+                    if let signal = watch.signal,
+                       signal.isDisplayable, signal.state != "no_range", !signal.isInRange {
+                        Text("·")
+                            .foregroundColor(theme.ink3)
+                        Text(signal.text)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(theme.ink3)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 0)
                 }
             }

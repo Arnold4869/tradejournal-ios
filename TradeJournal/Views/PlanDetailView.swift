@@ -270,6 +270,15 @@ struct PlanDetailView: View {
                     Spacer(minLength: 0)
                 }
 
+                // 1.21.0（P1-5）：详情页是决策页，T+0 影响的是「能不能当天
+                // 止损」，光有一个标签没有「所以呢」；补一句解释。
+                // T+1 标的不显示——详情页不提醒 T+1，避免噪音。
+                if plan.isDayTrade {
+                    Text("T+0 · 可当天平仓，不受隔夜限制")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.ink3)
+                }
+
                 Hairline()
 
                 HStack(alignment: .top, spacing: 8) {
