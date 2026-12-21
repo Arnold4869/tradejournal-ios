@@ -93,8 +93,9 @@ struct KLineCard: View {
     // MARK: 面板
 
     private func panel(fullscreen: Bool) -> KLinePanel {
-        // 1.18.0：轻点图进全屏，**只在卡片态**传回调。
-        // 全屏态传 nil——全屏里点图只清光标，退出只走右上角 ×。
+        // 1.18.0：点图进全屏，**只在卡片态**传回调。
+        // 1.19.0：改成**双击**图进全屏（单击容易误碰），全屏态仍传 nil——
+        // 全屏里双击只清光标，退出只走右上角 ×。
         //
         // 这里刻意不写 `fullscreen ? nil : { setFullscreen(true) }` 这种内联
         // 三元：闭包字面量在 `(() -> Void)?` 的三元分支里会让类型推断

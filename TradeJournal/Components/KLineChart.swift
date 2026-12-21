@@ -377,15 +377,19 @@ struct KLineChart: View {
     var compact: Bool
     var showVolume: Bool
 
-    /// 轻点画布的回调（1.18.0：详情页点图进全屏）。
+    /// **双击**画布的回调（1.18.0 是轻点，1.19.0 改成双击）。
     ///
     /// 默认 nil：缩略图、全屏、以及所有没传这个参数的调用点行为完全不变。
     ///
     /// **为什么回调要挂在内部那个 TapGesture 里，而不是外层再加一个
-    /// `onTapGesture`**：内部的 `simultaneousGesture(TapGesture())` 挂在
-    /// `ScrollView` 上，同一次轻点它先认领；外层再挂一个就永远收不到回调
-    /// ——这正是 1.15.0「轻点图进不了全屏」的真正原因。所以这里只是把
-    /// 已经成立的那一个轻点**顺带通知出去**，全程只有一个手势识别器。
+    /// `onTapGesture`**：内部挂在 `ScrollView` 上的那个双击手势先认领，
+    /// 外层再挂一个就永远收不到回调——这正是 1.15.0「轻点图进不了全屏」的
+    /// 真正原因。所以这里只是把已经成立的那一个手势**顺带通知出去**，
+    /// 全程只有一个识别器。
+    ///
+    /// 1.19.0 老板：「单击就进入容易误碰，因为我在上下滑动时容易误碰」——
+    /// 单击什么都不做（只有 ScrollView 滚动），双击才有语义，而且是两段：
+    /// 有光标先清光标，没光标才进全屏（见手势那段注释）。
     var onTapCanvas: (() -> Void)? = nil
 
     init(bars: [KBar], period: KPeriod, overlays: KOverlays = KOverlays(),
@@ -552,10 +556,12 @@ struct KLineChart: View {
                 }
                 .onChange(of: bars.count) { _ in scrollToTail(proxy) }
                 // 1.16.0：轻点图只做一件事——收起光标。
+                // 1.19.0：**单击什么都不做**，改成双击，且双击有两段语义
+                // （见下面手势里的注释）。
                 //
                 // 用 simultaneousGesture 而不是 `.gesture`：`.gesture` 会抢占
                 // ScrollView 的单指手势，图就滚不动了；simultaneous 让两者并存——
-                // 轻点时 ScrollView 判定为「没有位移的触摸」，TapGesture 也同时成立。
+                // 双击时 ScrollView 判定为「没有位移的触摸」，TapGesture 也同时成立。
                 //
                 // 位置：直接挂在 ScrollView 上（不是 body 最外层）。
                 // 1.15.0 这条手势挂在 GeometryReader 内容链的最末尾，和捏合、
@@ -571,21 +577,31 @@ struct KLineChart: View {
                 //
                 // 1.18.0：一次轻点做两件事——先清光标（保持 1.16.0 的行为），
                 // 再回调 `onTapCanvas`（详情页卡片态用它进全屏）。
-                // 顺序不能反：外部回调可能立刻把这一页换成全屏 cover，
-                // 光标必须先清掉，否则下次进来还带着上一次那根。
-                // 这里**没有**新增任何手势，只是复用了已有的这一个——
-                // 外层（KLinePanel / KLineCard）不再挂任何 onTapGesture。
+                //
+                // 1.19.0：老板「单击就进入容易误碰，因为我在上下滑动时容易
+                // 误碰」。改成 `TapGesture(count: 2)`，并且**两段语义**：
+                //   - 双击时 `cursor != nil` → 只清光标，不进全屏；
+                //   - 双击时没有光标 → 进全屏。
+                // 这样「松手保留光标」之后仍然有一个明确的清除出口，
+                // 不必再加一个 × 按钮（任务书选的就是这个方案）。
+                // 单击现在什么都不做（只有 ScrollView 滚动），
+                // 上下滑动时再也不会误触发全屏。
+                // 这里**没有**新增任何手势，只是把已有的这一个改成了双击——
+                // 外层（KLinePanel / KLineCard）仍然不挂任何 onTapGesture。
                 .simultaneousGesture(
-                    TapGesture().onEnded {
-                        // 长按拖光标刚结束（300ms 内）→ 这是抬指，不是轻点：
+                    TapGesture(count: 2).onEnded {
+                        // 长按拖光标刚结束（300ms 内）→ 这是抬指，不是双击：
                         // 既不清光标（1.15.0 定的「松手保留」），也不进全屏。
                         let sinceCursor = Date().timeIntervalSinceReferenceDate - cursorEndedAt
                         if sinceCursor < 0.3 {
                             return
                         }
                         if cursor != nil {
+                            // 第一段：有光标 → 只清光标，留在本页。
                             cursor = nil
+                            return
                         }
+                        // 第二段：没有光标 → 进全屏（仅卡片态传了回调）。
                         onTapCanvas?()
                     }
                 )
@@ -690,7 +706,8 @@ struct KLineChart: View {
             }
             .onEnded { _ in
                 // 1.15.0：松手**不**清 cursor——光标和读数条留着，用户能继续看。
-                // 只把滚动还回去；清除交给单击 / onDisappear / 换周期。
+                // 只把滚动还回去；清除交给双击 / onDisappear / 换周期。
+                // （1.19.0：单击不再清光标，清除出口是「双击」的第一段。）
                 if cursorActive {
                     cursorActive = false
                 }
