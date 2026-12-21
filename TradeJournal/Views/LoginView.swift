@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// First screen. Server address + password, token saved to the Keychain and
-/// the address to UserDefaults (handled by SessionStore).
+/// 登录页：服务器地址 + 口令 + 保持登录。逻辑仍由 SessionStore 负责。
 struct LoginView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
@@ -18,49 +17,51 @@ struct LoginView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: TJLayout.cardSpacing) {
+            VStack(alignment: .leading, spacing: TJSpace.lg) {
                 header
 
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 14) {
-                        CardTitle("登录")
-                        FormField("服务器地址", placeholder: SessionStore.defaultServer,
-                                  text: Binding(get: { session.serverText },
-                                                set: { session.updateServer($0) }),
-                                  keyboard: .URL)
-                        Text("局域网地址，例如 http://192.168.1.28:4900")
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.ink3)
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
+                        Text("登录")
+                            .font(TJType.headline())
+                            .foregroundColor(theme.ink)
+                        TJField("服务器地址", placeholder: SessionStore.defaultServer,
+                                text: Binding(get: { session.serverText },
+                                              set: { session.updateServer($0) }),
+                                keyboard: .URL,
+                                hint: "局域网地址，例如 http://192.168.1.28:4900")
 
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
                             Text("口令")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(theme.ink3)
+                                .font(TJType.captionMedium())
+                                .foregroundColor(theme.ink2)
                             SecureField("访问口令", text: $password)
-                                .font(.system(size: 13))
+                                .font(TJType.subhead())
                                 .textContentType(.password)
                                 .focused($focused, equals: .password)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 9)
+                                .padding(.horizontal, TJSpace.md)
+                                .padding(.vertical, 10)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
                                         .fill(theme.ground)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
+                                        .stroke(theme.divider, lineWidth: 0.5)
                                 )
                                 .onSubmit {
                                     submit()
                                 }
                         }
 
-                        // Without this the server hands out a 7-day token and the
-                        // user has to type the password again every week.
                         Toggle(isOn: Binding(get: { session.prefersLongLived },
                                              set: { session.prefersLongLived = $0 })) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: TJSpace.xxs) {
                                 Text("保持登录")
-                                    .font(.system(size: 13))
+                                    .font(TJType.subhead())
                                     .foregroundColor(theme.ink)
                                 Text("用长期密钥登录，不会过期；关闭则 7 天后需重新输入口令")
-                                    .font(.system(size: 11))
+                                    .font(TJType.caption())
                                     .foregroundColor(theme.ink3)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -68,11 +69,11 @@ struct LoginView: View {
                         .toggleStyle(SwitchToggleStyle(tint: theme.accent))
 
                         if let errorMessage = errorMessage {
-                            InlineNotice(errorMessage, isError: true)
+                            TJNotice(errorMessage, isError: true)
                         }
 
                         Button(action: submit) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: TJSpace.sm) {
                                 if isSubmitting {
                                     ProgressView()
                                         .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
@@ -80,7 +81,7 @@ struct LoginView: View {
                                 Text(isSubmitting ? "正在登录…" : "登录")
                             }
                         }
-                        .buttonStyle(PrimaryButtonStyle())
+                        .buttonStyle(TJPrimaryButtonStyle())
                         .disabled(isSubmitting || password.isEmpty)
                         .opacity(isSubmitting || password.isEmpty ? 0.6 : 1.0)
                     }
@@ -88,35 +89,33 @@ struct LoginView: View {
 
                 footer
             }
-            .padding(.horizontal, TJLayout.cardMargin)
-            .padding(.top, 40)
+            .padding(.horizontal, TJSpace.page)
+            .padding(.top, 48)
             .padding(.bottom, 32)
         }
         .background(theme.ground.ignoresSafeArea())
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: TJSpace.sm) {
             Text("交易日志")
-                .font(.system(size: 25, weight: .semibold))
+                .font(TJType.display())
                 .foregroundColor(theme.ink)
             Text("立项时写下理由，平仓后对照原文复盘")
-                .font(.system(size: 13, design: .serif))
+                .font(TJType.serif())
                 .foregroundColor(theme.ink2)
         }
-        .padding(.bottom, TJLayout.sectionGap - TJLayout.cardSpacing)
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
             Text("口令只用于换取 7 天有效的访问令牌，令牌保存在系统钥匙串。")
-                .font(.system(size: 11))
+                .font(TJType.caption())
                 .foregroundColor(theme.ink3)
             Text("当前版本 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0")")
-                .font(.system(size: 11, design: .monospaced))
+                .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
         }
-        .padding(.top, TJLayout.sectionGap - TJLayout.cardSpacing)
     }
 
     private func submit() {

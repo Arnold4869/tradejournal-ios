@@ -67,23 +67,27 @@ struct OfflineBanner: View {
     @ViewBuilder
     var body: some View {
         if let message = status.message {
-            HStack(spacing: 6) {
+            HStack(spacing: TJSpace.sm) {
                 Image(systemName: "wifi.slash")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                 Text(message)
-                    .font(.system(size: 11))
+                    .font(TJType.caption())
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .foregroundColor(theme.ink2)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, TJSpace.md)
+            .padding(.vertical, TJSpace.sm)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(theme.ink3.opacity(0.14))
+                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                    .fill(theme.card)
             )
-            .padding(.horizontal, TJLayout.cardMargin)
-            .padding(.top, 6)
+            .overlay(
+                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                    .stroke(theme.divider, lineWidth: 0.5)
+            )
+            .padding(.horizontal, TJSpace.page)
+            .padding(.top, TJSpace.sm)
             .transition(.opacity)
         }
     }

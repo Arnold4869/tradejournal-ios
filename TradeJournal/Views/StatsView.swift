@@ -1,18 +1,15 @@
 import SwiftUI
 
-/// Statistics. Every R shown here is the SYSTEM R from `/stats` (`AvgR`), never
-/// a review's hand-typed note.
+/// 统计（2.0.0 起是主 Tab）。所有 R 都是系统 R（来自 `/stats` 的 AvgR），
+/// 复盘列表来自 `/reviews`，不复用复盘手填的 R。
 struct StatsView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
 
     @State private var stats: Stats?
+    @State private var reviews: [ReviewRow] = []
     @State private var state: LoadState = .loading
 
-    /// 1.20.0：统计不再是底部 Tab 的根视图，改成从「设置」页 push 进来的页面。
-    /// 作为 push 目标时外面已经有一层 `NavigationView`（SettingsView:41），
-    /// 这里再包一层会把返回按钮吞掉，所以 push 时传 `false` 只出内容。
-    /// 默认 `true`，根视图语义不变（万一以后又挂回 Tab）。
     private let embedInStack: Bool
 
     init(embedInStack: Bool = true) {
@@ -30,14 +27,13 @@ struct StatsView: View {
         }
     }
 
-    /// 页面本体（不含导航容器），根视图与 push 目标共用。
     private var statsPage: some View {
-        PageScroll {
+        TJPage {
             switch state {
             case .loading:
-                LoadingCards(count: 3, height: 120)
+                TJLoading(count: 3, height: 120)
             case .failed(let message):
-                ErrorBanner(message: message, retry: {
+                TJErrorState(message: message, retry: {
                     reload()
                 })
             case .loaded:
@@ -57,44 +53,50 @@ struct StatsView: View {
         }
     }
 
+    private func overallPnl(_ stats: Stats) -> Double? {
+        guard stats.totalReview > 0 else { return nil }
+        return stats.strategies.reduce(0.0) { $0 + $1.sumPnL }
+    }
+
     @ViewBuilder
     private func loadedBody(_ stats: Stats) -> some View {
-        TJSectionGroup {
-            FloatingCard {
-                VStack(alignment: .leading, spacing: 14) {
-                    CardTitle("总览")
-                    HStack(alignment: .top, spacing: 8) {
-                        MetricCell("已复盘", "\(stats.totalReview)", color: theme.ink, size: 22)
-                        MetricCell("胜率", TJFormat.pct(stats.overallWin), color: theme.ink, size: 22)
-                        MetricCell("平均R", TJFormat.r(stats.overallAvgR),
-                                   color: theme.pnlColor(stats.overallAvgR), size: 22)
+        TJBlock {
+            TJCard {
+                VStack(alignment: .leading, spacing: TJSpace.md) {
+                    TJCardTitle("总览")
+                    HStack(alignment: .top, spacing: TJSpace.sm) {
+                        TJStat("已复盘", "\(stats.totalReview)", color: theme.ink, size: 22)
+                        TJStat("胜率", TJFormat.pct(stats.overallWin), color: theme.ink, size: 22)
+                        TJStat("平均R", TJFormat.r(stats.overallAvgR),
+                               color: theme.pnlColor(stats.overallAvgR), size: 22)
                     }
-                    Hairline()
-                    HStack(alignment: .top, spacing: 8) {
-                        MetricCell("计划", "\(stats.totalPlans)", size: 15)
-                        MetricCell("成交", "\(stats.totalTrades)", size: 15)
-                        MetricCell("未结束", "\(stats.totalOpen)", size: 15)
+                    TJDivider()
+                    HStack(alignment: .top, spacing: TJSpace.sm) {
+                        TJStat("计划", "\(stats.totalPlans)", color: theme.ink2, size: 14)
+                        TJStat("成交", "\(stats.totalTrades)", color: theme.ink2, size: 14)
+                        TJStat("未结束", "\(stats.totalOpen)", color: theme.ink2, size: 14)
+                        TJStat("累计盈亏",
+                               overallPnl(stats) == nil ? "—" : TJFormat.signedMoney(overallPnl(stats)),
+                               color: theme.pnlColor(overallPnl(stats)), size: 14)
                     }
-                    Text("平均 R 只统计有系统 R 的复盘；没有成交或没有止损的交易不计为 0R。")
-                        .font(.system(size: 11))
+                    Text("平均 R 只统计有系统 R 的复盘；没有成交或没有止损的交易不计为 0R。累计盈亏由服务端各策略汇总相加。")
+                        .font(TJType.caption())
                         .foregroundColor(theme.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
 
-        TJSection(SectionHeader(1, "按策略")) {
+        TJSec("按策略") {
             if stats.strategies.isEmpty {
-                EmptyStateView(icon: "square.grid.2x2",
-                               title: "还没有策略数据",
-                               message: "计划关联策略模板后，这里会按策略汇总胜率和 R。")
+                TJEmptyState(icon: "square.grid.2x2",
+                             title: "还没有策略数据",
+                             message: "计划关联策略模板后，这里会按策略汇总胜率和 R。")
             } else {
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 14) {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
                         ForEach(Array(stats.strategies.enumerated()), id: \.offset) { pair in
-                            if pair.offset > 0 {
-                                Hairline()
-                            }
+                            if pair.offset > 0 { TJDivider() }
                             strategyRow(pair.element)
                         }
                     }
@@ -102,18 +104,16 @@ struct StatsView: View {
             }
         }
 
-        TJSection(SectionHeader(2, "按月份")) {
+        TJSec("按月份") {
             if stats.months.isEmpty {
-                EmptyStateView(icon: "calendar",
-                               title: "还没有月度数据",
-                               message: "完成复盘后，这里按月汇总。")
+                TJEmptyState(icon: "calendar",
+                             title: "还没有月度数据",
+                             message: "完成复盘后，这里按月汇总。")
             } else {
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 12) {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
                         ForEach(Array(stats.months.enumerated()), id: \.offset) { pair in
-                            if pair.offset > 0 {
-                                Hairline()
-                            }
+                            if pair.offset > 0 { TJDivider() }
                             monthRow(pair.element)
                         }
                     }
@@ -121,18 +121,16 @@ struct StatsView: View {
             }
         }
 
-        TJSection(SectionHeader(3, "按标的")) {
+        TJSec("按标的") {
             if stats.symbols.isEmpty {
-                EmptyStateView(icon: "chart.line.uptrend.xyaxis",
-                               title: "还没有标的统计",
-                               message: "同一只票做多次之后，这里能看出你在它身上到底赚不赚钱。")
+                TJEmptyState(icon: "chart.line.uptrend.xyaxis",
+                             title: "还没有标的统计",
+                             message: "同一只票做多次之后，这里能看出你在它身上到底赚不赚钱。")
             } else {
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 12) {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
                         ForEach(Array(stats.symbols.enumerated()), id: \.offset) { pair in
-                            if pair.offset > 0 {
-                                Hairline()
-                            }
+                            if pair.offset > 0 { TJDivider() }
                             symbolRow(pair.element)
                         }
                     }
@@ -140,35 +138,57 @@ struct StatsView: View {
             }
         }
 
-        TJSection(SectionHeader(4, "偏差标签频次")) {
+        TJSec("偏差标签频次") {
             if stats.topTags.isEmpty {
-                EmptyStateView(icon: "tag",
-                               title: "还没有偏差标签",
-                               message: "复盘时勾选偏差，这里会统计你最常犯的错。")
+                TJEmptyState(icon: "tag",
+                             title: "还没有偏差标签",
+                             message: "复盘时勾选偏差，这里会统计你最常犯的错。")
             } else {
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 12) {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.sm + 2) {
                         ForEach(Array(stats.topTags.enumerated()), id: \.offset) { pair in
-                            tagRow(pair.element)
+                            tagRow(pair.element, maxCount: stats.topTags.first?.count ?? 1)
                         }
                     }
                 }
             }
         }
 
-        TJSection(SectionHeader(5, "是否按计划")) {
+        TJSec("是否按计划") {
             if stats.follow.isEmpty {
-                EmptyStateView(icon: "checkmark.seal",
-                               title: "还没有对照数据",
-                               message: "复盘时选择「是否按计划」，这里会对比两种情况的胜率。")
+                TJEmptyState(icon: "checkmark.seal",
+                             title: "还没有对照数据",
+                             message: "复盘时选择「是否按计划」，这里会对比两种情况的胜率。")
             } else {
-                FloatingCard {
-                    VStack(alignment: .leading, spacing: 12) {
+                TJCard {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
                         ForEach(Array(stats.follow.enumerated()), id: \.offset) { pair in
-                            if pair.offset > 0 {
-                                Hairline()
-                            }
+                            if pair.offset > 0 { TJDivider() }
                             followRow(pair.element)
+                        }
+                    }
+                }
+            }
+        }
+
+        TJSec("复盘列表", subtitle: "\(reviews.count) 条") {
+            if reviews.isEmpty {
+                TJEmptyState(icon: "text.book.closed",
+                             title: "还没有复盘记录",
+                             message: "平仓后写下执行偏差和教训，下次立项才有参照。")
+            } else {
+                TJCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(reviews.enumerated()), id: \.element.id) { pair in
+                            NavigationLink(destination: PlanDetailView(planID: pair.element.planID)
+                                .environmentObject(session)) {
+                                reviewRow(pair.element)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .hapticTap()
+                            if pair.offset != reviews.count - 1 {
+                                TJDivider().padding(.leading, TJSpace.lg)
+                            }
                         }
                     }
                 }
@@ -177,19 +197,19 @@ struct StatsView: View {
     }
 
     private func strategyRow(_ stat: StrategyStat) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return VStack(alignment: .leading, spacing: TJSpace.xs + 1) {
+            HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
                 Text(stat.strategyName.isEmpty ? "未分类" : stat.strategyName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(TJType.subheadMedium())
                     .foregroundColor(theme.ink)
                 if !stat.kind.isEmpty {
-                    Pill(stat.kindLabel, tint: theme.ink2)
+                    TJPill(stat.kindLabel, tint: theme.ink2)
                 }
                 Spacer(minLength: 4)
-                NumText(TJFormat.r(stat.avgR), size: 13, weight: .medium,
-                        color: theme.pnlColor(stat.avgR))
+                TJNum(TJFormat.r(stat.avgR), size: 13, weight: .medium,
+                      color: theme.pnlColor(stat.avgR))
             }
-            HStack(spacing: 10) {
+            HStack(spacing: TJSpace.sm) {
                 Text("\(stat.reviewed) 复盘")
                 Text("\(stat.wins) 胜")
                 Text("胜率 \(TJFormat.pct(stat.winRate))")
@@ -198,52 +218,52 @@ struct StatsView: View {
                     Text("盈亏比 \(String(format: "%.2f", stat.profitFactor))")
                 }
             }
-            .font(.system(size: 11, design: .monospaced))
+            .font(TJType.number(11, weight: .regular))
             .foregroundColor(theme.ink3)
         }
     }
 
     private func monthRow(_ stat: MonthStat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
             Text(stat.month)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .font(TJType.number(13, weight: .medium))
                 .foregroundColor(theme.ink)
             Text("\(stat.reviewed) 复盘 · 胜率 \(TJFormat.pct(stat.winRate))")
-                .font(.system(size: 11, design: .monospaced))
+                .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
             Spacer(minLength: 4)
-            NumText(TJFormat.r(stat.avgR), size: 12, color: theme.pnlColor(stat.avgR))
-            NumText(TJFormat.signedMoney(stat.sumPnL), size: 12,
-                    color: theme.pnlColor(stat.sumPnL))
+            TJNum(TJFormat.r(stat.avgR), size: 12, weight: .medium,
+                  color: theme.pnlColor(stat.avgR))
+            TJNum(TJFormat.signedMoney(stat.sumPnL), size: 12, weight: .medium,
+                  color: theme.pnlColor(stat.sumPnL))
         }
     }
 
     private func symbolRow(_ stat: SymbolStat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
             Text(stat.symbol)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .font(TJType.number(13, weight: .medium))
                 .foregroundColor(theme.ink)
             Text(stat.name)
-                .font(.system(size: 12))
+                .font(TJType.subhead())
                 .foregroundColor(theme.ink2)
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text("\(stat.reviewed) 次 · \(TJFormat.pct(stat.winRate))")
-                .font(.system(size: 11, design: .monospaced))
+                .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
-            NumText(TJFormat.signedMoney(stat.sumPnL), size: 12,
-                    color: theme.pnlColor(stat.sumPnL))
+            TJNum(TJFormat.signedMoney(stat.sumPnL), size: 12, weight: .medium,
+                  color: theme.pnlColor(stat.sumPnL))
         }
     }
 
-    private func tagRow(_ tag: TagCount) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+    private func tagRow(_ tag: TagCount, maxCount: Int) -> some View {
+        return HStack(alignment: .center, spacing: TJSpace.sm) {
             Text(tag.tag)
-                .font(.system(size: 12))
+                .font(TJType.subhead())
                 .foregroundColor(theme.ink)
             GeometryReader { proxy in
-                let maxCount = stats?.topTags.first?.count ?? 1
-                let ratio = maxCount > 0 ? CGFloat(tag.count) / CGFloat(maxCount) : 0
+                let ratio = maxCount > 0 ? CGFloat(tag.count) / CGFloat(maxCount) : CGFloat(0)
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(theme.up.opacity(0.08))
@@ -253,22 +273,67 @@ struct StatsView: View {
                 }
             }
             .frame(height: 8)
-            NumText("\(tag.count)", size: 12, weight: .medium, color: theme.ink2)
+            TJNum("\(tag.count)", size: 12, weight: .medium, color: theme.ink2)
                 .frame(width: 28, alignment: .trailing)
         }
     }
 
     private func followRow(_ stat: FollowStat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
             Text(stat.label)
-                .font(.system(size: 13, weight: .medium))
+                .font(TJType.subheadMedium())
                 .foregroundColor(theme.ink)
             Text("\(stat.reviewed) 复盘 · 胜率 \(TJFormat.pct(stat.winRate))")
-                .font(.system(size: 11, design: .monospaced))
+                .font(TJType.number(11, weight: .regular))
                 .foregroundColor(theme.ink3)
             Spacer(minLength: 4)
-            NumText(TJFormat.r(stat.avgR), size: 12, color: theme.pnlColor(stat.avgR))
+            TJNum(TJFormat.r(stat.avgR), size: 12, weight: .medium,
+                  color: theme.pnlColor(stat.avgR))
         }
+    }
+
+    private func reviewRow(_ row: ReviewRow) -> some View {
+        return VStack(alignment: .leading, spacing: TJSpace.xs + 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.name)
+                    .font(TJType.bodyMedium())
+                    .foregroundColor(theme.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(2)
+                Text(row.symbol)
+                    .font(TJType.number(12, weight: .medium))
+                    .foregroundColor(theme.ink3)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
+                Text(row.resultLabel)
+                    .font(TJType.captionMedium())
+                    .foregroundColor(theme.resultColor(row.result))
+            }
+            HStack(spacing: TJSpace.sm) {
+                Text(TJFormat.day(row.reviewedAt))
+                    .font(TJType.number(11, weight: .regular))
+                    .foregroundColor(theme.ink3)
+                Text(row.followedLabel)
+                    .font(TJType.caption())
+                    .foregroundColor(theme.ink3)
+                Spacer(minLength: 0)
+                if let pnl = row.pnl {
+                    TJNum(TJFormat.signedMoney(pnl), size: 12, weight: .medium,
+                          color: theme.pnlColor(pnl))
+                }
+            }
+            if !row.lesson.isEmpty {
+                Text(row.lesson)
+                    .font(TJType.serifSmall())
+                    .foregroundColor(theme.ink2)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.horizontal, TJSpace.lg)
+        .padding(.vertical, TJSpace.md)
+        .contentShape(Rectangle())
     }
 
     private func reload() {
@@ -280,9 +345,14 @@ struct StatsView: View {
 
     private func load() async {
         do {
-            let loaded = try await session.api.stats()
+            let loadedStats = try await session.api.stats()
+            var loadedReviews: [ReviewRow] = []
+            if let rows = try? await session.api.reviews(limit: 100) {
+                loadedReviews = rows
+            }
             await MainActor.run {
-                stats = loaded
+                stats = loadedStats
+                reviews = loadedReviews
                 state = .loaded
             }
         } catch {

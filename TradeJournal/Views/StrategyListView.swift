@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// The strategy list. Strategies used to be invisible: they only appeared
-/// embedded inside a plan's form, so there was no way to review what you had,
-/// fix a checklist that stopped matching reality, or keep one around that no
-/// plan referenced yet.
+/// 策略列表：按策略族分组，支持新建 / 编辑 / 复制 / 删除（内置不可删）。
 struct StrategyListView: View {
     @EnvironmentObject private var session: SessionStore
     @Environment(\.theme) private var theme
@@ -11,28 +8,28 @@ struct StrategyListView: View {
     @State private var strategies: [StrategyTemplate] = []
     @State private var loading = true
     @State private var errorText: String?
-    /// 新建 / 编辑策略共用一个 sheet 槽位（同一视图只能有一个 `.sheet`）。
     @State private var sheet: StrategySheet?
     @State private var pendingDelete: StrategyTemplate?
     @State private var busy = false
 
     var body: some View {
-        PageScroll {
+        TJPage {
             if loading && strategies.isEmpty {
-                loadingCard
+                TJLoading(count: 2, height: 100)
             } else if let errorText = errorText, strategies.isEmpty {
-                errorCard(errorText)
+                TJErrorState(message: errorText, retry: {
+                    Task { await load() }
+                })
             } else if strategies.isEmpty {
-                EmptyStateView(icon: "square.stack.3d.up",
-                               title: "还没有策略",
-                               message: "策略是计划的骨架：买点条件、止损规则、心理自检。先建一套，立项时就能直接套用。")
+                TJEmptyState(icon: "square.stack.3d.up",
+                             title: "还没有策略",
+                             message: "策略是计划的骨架：买点条件、止损规则、心理自检。先建一套，立项时就能直接套用。")
                 createButton
             } else {
-                // Copy and delete failures used to be swallowed whenever the
-                // list had rows: errorText was only rendered on an empty list,
-                // so a failed duplicate looked like nothing happened at all.
                 if let errorText = errorText {
-                    errorCard(errorText)
+                    TJErrorState(message: errorText, retry: {
+                        Task { await load() }
+                    })
                 }
                 groupedList
                 createButton
@@ -47,6 +44,7 @@ struct StrategyListView: View {
                 }) {
                     Image(systemName: "plus")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(theme.accent)
                 }
                 .accessibilityLabel("新建策略")
             }
@@ -80,20 +78,14 @@ struct StrategyListView: View {
         }
     }
 
-    // MARK: Sections
-
-    /// Grouped by strategy family, because that is how you think about them:
-    /// "my trend plays" is a set, not a flat list sorted by database id.
     private var groupedList: some View {
-        VStack(alignment: .leading, spacing: TJLayout.cardSpacing) {
+        return VStack(alignment: .leading, spacing: TJSpace.md) {
             ForEach(StrategyKind.allCases, id: \.self) { kind in
                 let items = strategies.filter { $0.kind == kind.rawValue || (kind == .arbitrage && $0.kind == "arbitrage") }
                 if !items.isEmpty {
                     section(kind: kind, items: items)
                 }
             }
-            // Anything with a kind the enum does not know about still has to be
-            // visible; hiding it would look like the strategy vanished.
             let known = Set(StrategyKind.allCases.map { $0.rawValue } + ["arbitrage"])
             let unknown = strategies.filter { !known.contains($0.kind) }
             if !unknown.isEmpty {
@@ -103,21 +95,13 @@ struct StrategyListView: View {
     }
 
     private func section(kind: StrategyKind?, items: [StrategyTemplate]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(kind?.label ?? "其它")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(theme.ink3)
-                .padding(.horizontal, 4)
-
-            FloatingCard(padding: 0) {
+        return TJSec(kind?.label ?? "其它", trailing: "\(items.count) 套") {
+            TJCard(padding: 0) {
                 VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, tpl in
-                        row(tpl)
-                        if index < items.count - 1 {
-                            Rectangle()
-                                .fill(theme.divider)
-                                .frame(height: 0.5)
-                                .padding(.leading, TJLayout.cardPadding)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { pair in
+                        row(pair.element)
+                        if pair.offset < items.count - 1 {
+                            TJDivider().padding(.leading, TJSpace.lg)
                         }
                     }
                 }
@@ -126,46 +110,39 @@ struct StrategyListView: View {
     }
 
     private func row(_ tpl: StrategyTemplate) -> some View {
-        Button(action: {
+        return Button(action: {
             sheet = .edit(tpl)
             Haptics.tap()
         }) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .top, spacing: TJSpace.sm) {
+                VStack(alignment: .leading, spacing: TJSpace.xs) {
                     HStack(spacing: 6) {
                         Text(tpl.name)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(TJType.bodyMedium())
                             .foregroundColor(theme.ink)
                         if tpl.isBuiltin {
-                            Text("内置")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundColor(theme.ink3)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    Capsule().fill(theme.divider.opacity(0.5))
-                                )
+                            TJPill("内置", tint: theme.ink3)
                         }
                     }
                     if !tpl.description.isEmpty {
                         Text(tpl.description)
-                            .font(.system(size: 11))
+                            .font(TJType.caption())
                             .foregroundColor(theme.ink3)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(counts(tpl))
-                        .font(.system(size: 10))
+                        .font(TJType.micro())
                         .foregroundColor(theme.ink3)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(theme.ink3.opacity(0.6))
-                    .padding(.top, 2)
+                    .foregroundColor(theme.ink3)
+                    .padding(.top, 3)
             }
-            .padding(.horizontal, TJLayout.cardPadding)
-            .padding(.vertical, 12)
+            .padding(.horizontal, TJSpace.lg)
+            .padding(.vertical, TJSpace.md)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -203,53 +180,15 @@ struct StrategyListView: View {
         return parts.isEmpty ? "还没有内容" : parts.joined(separator: " · ")
     }
 
-    // MARK: States
-
-    private var loadingCard: some View {
-        FloatingCard {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("正在读取策略…")
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.ink3)
-            }
-        }
-    }
-
-    private func errorCard(_ message: String) -> some View {
-        FloatingCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("读不到策略")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(theme.ink)
-                Text(message)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.ink3)
-                Button("重试") { Task { await load() } }
-                    .font(.system(size: 12, weight: .medium))
-            }
-        }
-    }
-
     private var createButton: some View {
-        Button(action: {
+        return Button(action: {
             Haptics.tap()
             sheet = .create
         }) {
-            Text("新建策略")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(theme.accent)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: TJLayout.cardRadius, style: .continuous)
-                        .fill(theme.card)
-                )
+            Text("＋ 新建策略")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TJSecondaryButtonStyle())
     }
-
-    // MARK: Actions
 
     private func load() async {
         errorText = nil
@@ -257,9 +196,6 @@ struct StrategyListView: View {
             let r = try await session.api.templates()
             strategies = r.templates
         } catch {
-            // Keep whatever rows are already on screen: a failed refresh must
-            // not look like an empty list, and the banner above now explains
-            // the failure either way.
             errorText = describe(error)
         }
         loading = false
@@ -304,7 +240,6 @@ struct StrategyListView: View {
     }
 }
 
-/// 新建 / 编辑策略共用一张表单，共用一个 sheet 槽位。
 enum StrategySheet: Identifiable {
     case create
     case edit(StrategyTemplate)
