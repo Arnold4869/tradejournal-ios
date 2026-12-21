@@ -355,6 +355,46 @@ struct ReviewColumn: Decodable {
     }
 }
 
+// MARK: - 六栏接口的响应外壳（GET /api/v1/dossiers/{symbol}/columns）
+//
+// 服务端返回 { symbol, name, market, day_trade, current_round, columns:{…} }：
+// 顶层带标的元信息与当前轮次，六栏内容在 columns 里。DossierColumns 只装
+// 六栏本身（渲染层直接吃它），元信息由这个外壳承载。
+
+struct DossierColumnsResponse: Decodable {
+    var symbol: String
+    var name: String
+    var market: String
+    var dayTrade: Bool
+    var currentRound: DossierRound?
+    var columns: DossierColumns
+
+    init() {
+        self.symbol = ""
+        self.name = ""
+        self.market = ""
+        self.dayTrade = false
+        self.currentRound = nil
+        self.columns = DossierColumns()
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.symbol = c.tjValue(String.self, .symbol, "")
+        self.name = c.tjValue(String.self, .name, "")
+        self.market = c.tjValue(String.self, .market, "")
+        self.dayTrade = c.tjValue(Bool.self, .dayTrade, false)
+        self.currentRound = c.tjOptional(DossierRound.self, .currentRound)
+        self.columns = c.tjValue(DossierColumns.self, .columns, DossierColumns())
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case symbol, name, market, columns
+        case dayTrade = "day_trade"
+        case currentRound = "current_round"
+    }
+}
+
 struct DossierColumns: Decodable {
     var thesis: ThesisColumn
     var entry: EntryColumn

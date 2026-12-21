@@ -29,11 +29,11 @@ extension APIClient {
     }
 
     /// GET /api/v1/dossiers/{symbol}/columns
-    /// 服务端返回的就是 DossierColumns 本身（symbol/name/current_round/columns），
-    /// 没有再包一层，所以这里直接用它，不要臆造 Response 类型。
-    func dossierColumns(symbol: String) async throws -> DossierColumns {
+    /// 服务端返回 { symbol, name, market, day_trade, current_round, columns:{…} }，
+    /// 由 DossierColumnsResponse 承载；DossierColumns 只装六栏内容本身。
+    func dossierColumns(symbol: String) async throws -> DossierColumnsResponse {
         return try await dossierGet("/api/v1/dossiers/\(DossierAPI.escape(symbol))/columns",
-                                    query: [], type: DossierColumns.self)
+                                    query: [], type: DossierColumnsResponse.self)
     }
 
     /// GET /api/v1/dossiers/{symbol}/columns/{name}?page=1&page_size=50
