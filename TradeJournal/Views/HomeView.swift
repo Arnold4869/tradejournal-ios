@@ -294,8 +294,14 @@ struct WatchRow: View {
                         .layoutPriority(1)
                     Spacer(minLength: 4)
                     QuoteLine(watch.quote, label: "", size: 13)
-                    if PriorityLevel(rawValue: watch.priority) != nil {
-                        Pill(watch.priorityLabel, tint: priorityColor(watch.priority))
+                    // 1.19.0：老板「高这个有点容易混淆。应该是关注度高，你可以用
+                    // 那个关注度可以用那个星星表示，五角星表示，关注度高用三星，
+                    // 低的话用一星」——「高/中/低」文字 pill 换成星星。
+                    //
+                    // `priority` 是服务端的 1/2/3（0 = 未设）。解析不出来时
+                    // **不渲染**：fallback 成 1 星等于编造一个「低关注」。
+                    if let level = PriorityLevel(rawValue: watch.priority) {
+                        StarRating(level: level)
                     }
                 }
                 if !watch.triggerCondition.isEmpty {
@@ -322,13 +328,6 @@ struct WatchRow: View {
         }
     }
 
-    private func priorityColor(_ priority: Int) -> Color {
-        switch priority {
-        case 1: return theme.up
-        case 2: return theme.accent
-        default: return theme.ink2
-        }
-    }
 }
 
 struct ReviewSummaryRow: View {

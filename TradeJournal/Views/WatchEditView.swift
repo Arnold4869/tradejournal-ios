@@ -357,7 +357,14 @@ struct WatchEditView: View {
                 }
             }
 
-            TJSection(SectionHeader(3, "优先级", subtitle: "决定它在列表里的位置")) {
+            // 1.19.0：老板「高这个有点容易混淆。应该是关注度高……关注度高用
+            // 三星，低的话用一星」。区块名从「优先级」改成「关注度」，
+            // 选项从「高/中/低」改成「★★★ 高」——编辑页是**选择**的场合，
+            // 星数和文字一起给，用户不必先猜「三颗星对应哪一档」。
+            //
+            // 存储值仍然是服务端的 1/2/3（`level.value`），只改呈现：
+            // 服务端零改动，`priority` 字段一个字没动。
+            TJSection(SectionHeader(3, "关注度", subtitle: "三星最关注，决定它在列表里的位置")) {
                 FloatingCard {
                     // Labels only: the stored values are the server's
                     // (1=高 2=中 3=低) and printing the number made the two
@@ -369,7 +376,7 @@ struct WatchEditView: View {
                                 priority = level.value
                                 Haptics.select()
                             }) {
-                                Text(level.label)
+                                Text(level.starLabel)
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(priority == level.value ? theme.card : theme.ink2)
                                     .frame(maxWidth: .infinity)

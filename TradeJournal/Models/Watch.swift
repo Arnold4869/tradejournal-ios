@@ -31,6 +31,33 @@ enum PriorityLevel: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// 关注度的星数：高 3 星、中 2 星、低 1 星。
+    /// 老板 1.19.0 原话：「关注度高用三星，低的话用一星」——
+    /// 原来的「高/中/低」文字容易被误读成「优先级」（任务的紧急程度），
+    /// 而这个字段记的是「我有多关注它」。星数把这两件事分开。
+    var stars: Int {
+        switch self {
+        case .high: return 3
+        case .medium: return 2
+        case .low: return 1
+        }
+    }
+
+    /// 编辑页按钮上的文案：「★★★ 高」「★★☆ 中」「★☆☆ 低」。
+    ///
+    /// 星数与文字一起出现，而不是只给星星：编辑页是**选择**的场合，
+    /// 只给星星会让「哪一颗对应哪一档」变成要试一下才知道的事。
+    /// 详情/列表里则只画星星（那里是**读**的场合，文字是噪音）。
+    ///
+    /// 用 ★/☆ 字符而不是 SF Symbol：编辑页这三档是**文字按钮**，
+    /// 同一行里的 `Text` 才对齐得整齐；`StarRating` 那个是 Image 版，
+    /// 两处不共用同一段字符串是刻意的——一个是「选择」，一个是「展示」。
+    var starLabel: String {
+        let filled: String = String(repeating: "★", count: stars)
+        let empty: String = String(repeating: "☆", count: max(3 - stars, 0))
+        return filled + empty + " " + label
+    }
+
     static func label(for value: Int) -> String {
         return PriorityLevel(rawValue: value)?.label ?? "未设"
     }

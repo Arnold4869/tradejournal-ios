@@ -140,8 +140,12 @@ struct WatchDetailView: View {
                         if watch.market != "fund" {
                             Pill(watch.marketLabel, tint: theme.ink2)
                         }
-                        if PriorityLevel(rawValue: watch.priority) != nil {
-                            Pill(watch.priorityLabel, tint: theme.up)
+                        // 1.19.0：优先级「高/中/低」文字 pill → 关注度星星
+                        // （老板：「关注度高用三星，低的话用一星」）。
+                        // 解析不出来（服务端给了 0 之类的脏值）就不渲染——
+                        // fallback 成 1 星等于编造一个「低关注」。
+                        if let level = PriorityLevel(rawValue: watch.priority) {
+                            StarRating(level: level, size: 12)
                         }
                         Spacer(minLength: 0)
                     }
