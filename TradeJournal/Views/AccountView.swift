@@ -34,7 +34,12 @@ struct AccountView: View {
             PageScroll {
                 switch state {
                 case .loading:
-                    LoadingCards(count: 3, height: 120)
+                    // 1.21.0（P2-2）：骨架数量与真实首屏（概览卡 + 持仓卡 +
+                    // 「记一笔」按钮 ≈ 3 张卡的高度）对齐，加载完少跳一下。
+                    // height 传概览卡的 200pt 记录意图；注意 LoadingCards
+                    // 目前的实现只用了 count（height 存了没画），要真正
+                    // 改变骨架高度得动它的实现——按约定不动。
+                    LoadingCards(count: 3, height: 200)
                 case .failed(let message):
                     ErrorBanner(message: message, retry: {
                         reload()

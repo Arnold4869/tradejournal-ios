@@ -97,7 +97,7 @@ struct SettingsView: View {
                 // 只放得下 5 个，持仓常驻后统计只能让位。
                 // push 目标传 `embedInStack: false`：设置页自己已经有一层
                 // NavigationView（本文件第 41 行），再包一层会把返回按钮吞掉。
-                TJSection(SectionHeader(3, "统计")) {
+                TJSection(SectionHeader(3, "统计", subtitle: "盈亏曲线 / 月度对比")) {
                     FloatingCard(padding: 0) {
                         NavigationLink(destination: StatsView(embedInStack: false).environmentObject(session)) {
                             HStack(alignment: .center, spacing: 10) {
