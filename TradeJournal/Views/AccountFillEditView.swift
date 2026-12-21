@@ -33,7 +33,6 @@ struct AccountFillEditView: View {
     @State private var feeText = ""
     @State private var tradedAt = Date()
     @State private var note = ""
-    @State private var dayTrade = false
 
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -97,12 +96,9 @@ struct AccountFillEditView: View {
                                     .datePickerStyle(CompactDatePickerStyle())
                             }
 
-                            // 1.19.0：T+0 与关注/计划同一套语义（当天可平）。
-                            // 持仓这里只是把标记存下来，真正的结算规则在券商。
-                            Toggle("T+0（当天可平）", isOn: $dayTrade)
-                                .font(.system(size: 13))
-                                .foregroundColor(theme.ink2)
-                                .toggleStyle(SwitchToggleStyle(tint: theme.accent))
+                            // 1.20.0：T+0 开关删除——T+0 是标的的固有属性
+                            //（场内基金 / 港美股 / 可转债等），不由用户勾选。
+                            // `AccountFill.dayTrade` 仍由服务端下发，展示处照常读。
 
                             FormField("备注", placeholder: "为什么买 / 为什么卖", text: $note, multiline: true)
                         }
@@ -164,7 +160,6 @@ struct AccountFillEditView: View {
         priceText = TJFormat.inputText(fill.price)
         feeText = fill.fee > 0 ? TJFormat.inputText(fill.fee) : ""
         note = fill.note
-        dayTrade = fill.dayTrade
         if let date = TJDate.parse(fill.tradedAt) {
             tradedAt = date
         }
@@ -216,8 +211,7 @@ struct AccountFillEditView: View {
                                    price: price,
                                    fee: fee,
                                    tradedAt: TJDate.day(tradedAt),
-                                   note: note.trimmingCharacters(in: .whitespacesAndNewlines),
-                                   dayTrade: dayTrade)
+                                   note: note.trimmingCharacters(in: .whitespacesAndNewlines))
         errorMessage = nil
         isSaving = true
         // 请求期间保持 sheet 打开：成功才关，失败把原因显示在原地。

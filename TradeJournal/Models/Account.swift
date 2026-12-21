@@ -196,6 +196,11 @@ struct AccountCapitalBody: Encodable {
 /// 全部字段**非可选**：成交是结构化记录，没有「缺了就猜 0」的余地
 /// （1.3.3 的教训：`parse ?? 0` 会把手滑少打一位变成一笔假数据）。
 /// 手续费没有就显式传 0，由调用方的表单保证。
+///
+/// 1.20.0：`day_trade` 字段从请求体删除——T+0 是标的的固有属性，
+/// 不再由用户填写；服务端对缺失的 `day_trade` 解码为 `false`
+///（`accountBody.DayTrade` 是非指针 `bool`）。展示用的
+/// `AccountFill.dayTrade`（服务端下发）保留在响应模型里。
 struct AccountFillBody: Encodable {
     var symbol: String
     var name: String
@@ -206,7 +211,6 @@ struct AccountFillBody: Encodable {
     var fee: Double
     var tradedAt: String
     var note: String
-    var dayTrade: Bool
 
     private enum CodingKeys: String, CodingKey {
         case symbol = "symbol"
@@ -218,6 +222,5 @@ struct AccountFillBody: Encodable {
         case fee = "fee"
         case tradedAt = "traded_at"
         case note = "note"
-        case dayTrade = "day_trade"
     }
 }
