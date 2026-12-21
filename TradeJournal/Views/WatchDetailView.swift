@@ -310,15 +310,13 @@ struct WatchDetailView: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
 
-                        // One tap appends a log entry carrying the live price,
-                        // written server-side so the app never guesses a number.
-                        Button(action: {
-                            syncPrice(watch)
-                        }) {
-                            Text(syncTitle(watch))
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(busy || !(watch.quote?.hasPrice ?? false))
+                        // 1.19.0：老板「现在那个观察日里边有个按行情这个快照
+                        // 是不是有些是多余了，现在有 K 线」——「按行情记录
+                        // 快照」那个按钮连同 syncTitle / syncPrice 一起删了。
+                        // 日志的价格现在由 K 线直接画出来，再点一次快照只是
+                        // 往列表里塞一行和昨天一样的数字。
+                        // 服务端的 POST /watches/{id}/logs/sync 端点**不动**：
+                        // 网页端还在用，App 只是不再调用它。
                     }
                 }
             }
@@ -376,33 +374,6 @@ struct WatchDetailView: View {
                     }
                     .buttonStyle(DestructiveButtonStyle())
                     .disabled(busy)
-                }
-            }
-        }
-    }
-
-    private func syncTitle(_ watch: Watch) -> String {
-        if let quote = watch.quote, quote.hasPrice {
-            return "按行情记录快照（\(TJFormat.price(quote.last))）"
-        }
-        return "暂无行情，快照不可用"
-    }
-
-    private func syncPrice(_ watch: Watch) {
-        busy = true
-        Task {
-            do {
-                let updated = try await session.api.syncWatchPrice(watchID: watch.id)
-                await MainActor.run {
-                    self.watch = updated
-                    busy = false
-                    notice = .info("已按行情记录一条快照")
-                }
-            } catch {
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                await MainActor.run {
-                    busy = false
-                    notice = .error(message)
                 }
             }
         }

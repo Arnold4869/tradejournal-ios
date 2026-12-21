@@ -390,6 +390,13 @@ final class APIClient {
     }
 
     /// Appends an observation carrying the live price to a watch record.
+    ///
+    /// 1.19.0：**App 里已经没有调用点**了——老板「现在那个观察日里边有个按行情
+    /// 这个快照是不是有些是多余了，现在有 K 线」，关注详情页的那个按钮连同
+    /// `syncTitle` / `syncPrice` 一起删掉了。
+    ///
+    /// 方法本身保留，服务端端点也保留：网页端还在用它，删掉方法只会让
+    /// 「以后想恢复这个入口」变成一次考古。留着不产生任何告警。
     func syncWatchPrice(watchID: Int) async throws -> Watch {
         return try await send("POST", "/api/v1/watches/\(watchID)/logs/sync", body: EmptyBody(), as: Watch.self)
     }
