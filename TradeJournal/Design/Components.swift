@@ -263,39 +263,7 @@ struct TJColumnLabel: View {
     }
 }
 
-// MARK: - Legacy surfaces (kept only until every screen migrates)
-
-/// Transitional wrapper. It is already square, flat and shadowless — the
-/// 2.0.0 card geometry is gone — and will be removed in stage 8 once every
-/// view uses TJSpan/TJList/TJBand.
-struct TJCard<Content: View>: View {
-    @Environment(\.theme) private var theme
-    var padding: CGFloat
-    var background: Color?
-    var elevated: Bool
-    var content: () -> Content
-
-    init(padding: CGFloat = TJSpace.page, background: Color? = nil,
-         elevated: Bool = false, @ViewBuilder content: @escaping () -> Content) {
-        self.padding = padding
-        self.background = background
-        self.elevated = elevated
-        self.content = content
-    }
-
-    var body: some View {
-        return content()
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(background ?? theme.card)
-            .overlay(alignment: .top) {
-                Rectangle().fill(theme.divider).frame(height: 1)
-            }
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(theme.divider).frame(height: 1)
-            }
-    }
-}
+// MARK: - Page & block title
 
 /// Full-bleed scroll page. Content blocks carry their own inner insets so
 /// bands and rules can run edge to edge.
@@ -326,55 +294,8 @@ struct TJPage<Content: View>: View {
     }
 }
 
-struct TJDivider: View {
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        return Rectangle()
-            .fill(theme.divider)
-            .frame(height: 1)
-    }
-}
-
-/// Transitional section header; new screens use `TJBand`.
-struct TJSec<Content: View>: View {
-    @Environment(\.theme) private var theme
-    var title: String
-    var subtitle: String?
-    var trailing: String?
-    var content: () -> Content
-
-    init(_ title: String, subtitle: String? = nil, trailing: String? = nil,
-         @ViewBuilder content: @escaping () -> Content) {
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = trailing
-        self.content = content
-    }
-
-    var body: some View {
-        return VStack(alignment: .leading, spacing: 0) {
-            TJBand(title, subtitle: subtitle, trailing: trailing)
-            content()
-        }
-    }
-}
-
-struct TJBlock<Content: View>: View {
-    var content: () -> Content
-
-    init(@ViewBuilder content: @escaping () -> Content) {
-        self.content = content
-    }
-
-    var body: some View {
-        return VStack(alignment: .leading, spacing: 0) {
-            content()
-        }
-    }
-}
-
-struct TJCardTitle: View {
+/// Small in-block heading (not a page-level band).
+struct TJBlockTitle: View {
     @Environment(\.theme) private var theme
     var text: String
     var trailing: String?
@@ -626,17 +547,6 @@ struct TJDangerButtonStyle: ButtonStyle {
     }
 }
 
-struct TJGhostButtonStyle: ButtonStyle {
-    @Environment(\.theme) private var theme
-
-    func makeBody(configuration: Configuration) -> some View {
-        return configuration.label
-            .font(TJType.subheadMedium())
-            .foregroundColor(theme.accent.opacity(configuration.isPressed ? 0.6 : 1.0))
-            .padding(.vertical, TJSpace.xs)
-    }
-}
-
 struct TJIconButton: View {
     @Environment(\.theme) private var theme
     var systemName: String
@@ -862,22 +772,31 @@ struct TJErrorState: View {
     var retry: (() -> Void)?
 
     var body: some View {
-        return TJCard {
-            VStack(alignment: .leading, spacing: TJSpace.md) {
-                Text("加载失败")
-                    .font(TJType.headline())
-                    .foregroundColor(theme.ink)
+        return TJSpan(padding: TJSpace.page, topRule: true, bottomRule: true) {
+            VStack(alignment: .leading, spacing: TJSpace.sm) {
+                Text("ERROR / 加载失败")
+                    .font(TJType.label())
+                    .tracking(0.6)
+                    .foregroundColor(theme.up)
                 Text(message)
                     .font(TJType.subhead())
-                    .foregroundColor(theme.up)
+                    .foregroundColor(theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let retry = retry {
                     Button(action: retry) {
                         Text("重试")
+                            .font(TJType.captionMedium())
+                            .foregroundColor(theme.up)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .overlay(Rectangle().stroke(theme.up.opacity(0.55), lineWidth: 1))
                     }
-                    .buttonStyle(TJSecondaryButtonStyle())
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
+        }
+        .overlay(alignment: .leading) {
+            Rectangle().fill(theme.up).frame(width: 3)
         }
     }
 }
@@ -900,26 +819,39 @@ struct TJEmptyState: View {
     }
 
     var body: some View {
-        return TJCard {
-            VStack(alignment: .leading, spacing: TJSpace.sm) {
+        return TJSpan(padding: TJSpace.page, bottomRule: true) {
+            HStack(alignment: .top, spacing: TJSpace.md) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .regular))
+                    .font(.system(size: 14, weight: .regular))
                     .foregroundColor(theme.ink3)
-                Text(title)
-                    .font(TJType.headline())
-                    .foregroundColor(theme.ink)
-                Text(message)
-                    .font(TJType.subhead())
-                    .foregroundColor(theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let actionTitle = actionTitle, let action = action {
-                    Button(action: action) {
-                        Text(actionTitle)
+                    .frame(width: 26, height: 26)
+                    .background(theme.band)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(TJType.subheadMedium())
+                        .foregroundColor(theme.ink)
+                    Text(message)
+                        .font(TJType.caption())
+                        .foregroundColor(theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let actionTitle = actionTitle, let action = action {
+                        Button(action: action) {
+                            Text(actionTitle)
+                                .font(TJType.captionMedium())
+                                .foregroundColor(theme.accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .overlay(Rectangle().stroke(theme.accent.opacity(0.45), lineWidth: 1))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .padding(.top, 3)
                     }
-                    .buttonStyle(TJSecondaryButtonStyle())
-                    .padding(.top, TJSpace.xs)
                 }
+                Spacer(minLength: 0)
             }
+        }
+        .overlay(alignment: .leading) {
+            Rectangle().fill(theme.ink3.opacity(0.35)).frame(width: 3)
         }
     }
 }
@@ -931,7 +863,7 @@ struct TJSkeletonBlock: View {
 
     var body: some View {
         return Rectangle()
-            .fill(theme.ink3.opacity(pulse ? 0.10 : 0.18))
+            .fill(theme.ink3.opacity(pulse ? 0.10 : 0.20))
             .frame(height: height)
             .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
             .onAppear {
@@ -941,6 +873,7 @@ struct TJSkeletonBlock: View {
 }
 
 struct TJLoading: View {
+    @Environment(\.theme) private var theme
     var count: Int
     var height: CGFloat
 
@@ -950,13 +883,24 @@ struct TJLoading: View {
     }
 
     var body: some View {
-        return VStack(spacing: 1) {
-            ForEach(0..<count, id: \.self) { _ in
-                TJCard {
-                    VStack(alignment: .leading, spacing: TJSpace.sm) {
-                        TJSkeletonBlock(height: 14)
-                        TJSkeletonBlock(height: 10)
-                        TJSkeletonBlock(height: 10)
+        return TJSpan(padding: 0, bottomRule: true) {
+            VStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    HStack(alignment: .center, spacing: TJSpace.sm) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            TJSkeletonBlock(height: 12).frame(width: 136)
+                            TJSkeletonBlock(height: 9).frame(width: 96)
+                        }
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 5) {
+                            TJSkeletonBlock(height: 12).frame(width: 60)
+                            TJSkeletonBlock(height: 9).frame(width: 44)
+                        }
+                    }
+                    .padding(.horizontal, TJSpace.page)
+                    .padding(.vertical, TJSpace.rowV)
+                    if index != count - 1 {
+                        TJRule()
                     }
                 }
             }

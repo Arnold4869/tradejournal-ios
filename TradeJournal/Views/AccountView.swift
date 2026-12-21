@@ -183,9 +183,13 @@ struct AccountView: View {
         let day = dayChange(holding)
         let lastText = holding.last == nil ? "—" : TJFormat.price(holding.last)
         let lastColor: Color = holding.last == nil ? theme.ink3 : day.color
-        let pnlSecondary: String? = {
-            guard let pct = holding.pnlPct, pct.isFinite else { return nil }
+        let pnlSecondary: String = {
+            guard let pct = holding.pnlPct, pct.isFinite else { return "—" }
             return TJFormat.signedPct(pct)
+        }()
+        let pnlSecondaryColor: Color = {
+            guard let pct = holding.pnlPct, pct.isFinite else { return theme.ink3 }
+            return theme.pnlColor(pct)
         }()
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .center, spacing: 0) {
@@ -216,7 +220,7 @@ struct AccountView: View {
                 TJStackedCell(primary: TJFormat.signedMoney(holding.pnl),
                               primaryColor: theme.pnlColor(holding.pnl),
                               secondary: pnlSecondary,
-                              secondaryColor: theme.pnlColor(holding.pnl),
+                              secondaryColor: pnlSecondaryColor,
                               width: TJGrid.money)
             }
 

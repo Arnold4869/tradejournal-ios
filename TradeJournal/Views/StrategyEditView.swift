@@ -177,11 +177,11 @@ struct StrategyEditView: View {
                         .padding(.vertical, 10)
                         .padding(.horizontal, TJSpace.md)
                         .background(
-                            RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
+                            RoundedRectangle(cornerRadius: TJRadius.control + 2, style: .continuous)
                                 .fill(theme.ground)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
+                            RoundedRectangle(cornerRadius: TJRadius.control + 2, style: .continuous)
                                 .stroke(theme.divider, lineWidth: 0.5)
                         )
                     }

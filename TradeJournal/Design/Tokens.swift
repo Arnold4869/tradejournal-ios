@@ -30,12 +30,6 @@ enum TJRadius {
     /// Only modal/overlay shells get a visible radius.
     static let overlay: CGFloat = 12
 
-    // Transitional names: keep compiling while screens migrate, but all of
-    // them map onto the 2.1.0 language (no more 16pt card corners).
-    static let sm: CGFloat = 2
-    static let md: CGFloat = 2
-    static let lg: CGFloat = 0
-    static let sheet: CGFloat = 12
 }
 
 /// Fixed column widths shared by every list/table row. A number lives in the
@@ -78,48 +72,8 @@ enum TJType {
     static func reading() -> Font { return .system(size: 14) }
     static func readingSmall() -> Font { return .system(size: 12) }
 
-    // Names retained for the transitional screens; they now use the same
-    // ledger sans-serif register as everything else.
-    static func serif() -> Font { return .system(size: 14) }
-    static func serifSmall() -> Font { return .system(size: 12) }
-
     static func number(_ size: CGFloat = 14, weight: Font.Weight = .semibold) -> Font {
         return .system(size: size, weight: weight, design: .monospaced)
-    }
-}
-
-/// Content never floats on a drop shadow in 2.1.0. Only overlay shells may use
-/// an elevation, and they do it with a hairline + one restrained shadow.
-struct TJShadowModifier: ViewModifier {
-    @Environment(\.theme) private var theme
-    var elevated: Bool
-
-    func body(content: Content) -> some View {
-        if elevated {
-            return content
-                .shadow(color: Color.black.opacity(theme.isDark ? 0.45 : 0.14),
-                        radius: 14, x: 0, y: 6)
-        }
-        return content
-    }
-}
-
-extension View {
-    func tjShadow(elevated: Bool = false) -> some View {
-        return modifier(TJShadowModifier(elevated: elevated))
-    }
-
-    /// Pressed feedback for tappable rows without turning them into system
-    /// buttons (which would tint the text blue).
-    func tjPressable() -> some View {
-        return modifier(TJPressableModifier())
-    }
-}
-
-private struct TJPressableModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        return content
-            .contentShape(Rectangle())
     }
 }
 

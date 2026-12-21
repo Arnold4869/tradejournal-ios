@@ -426,7 +426,7 @@ struct KLinePanel: View {
                         .padding(.vertical, 5)
                         .frame(minHeight: 30)
                         .background(
-                            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                            RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                                 .fill(theme.ground)
                         )
                 }
@@ -475,11 +475,11 @@ struct KLinePanel: View {
                 .padding(.vertical, 5)
                 .frame(minHeight: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                         .fill(on ? theme.accent.opacity(0.14) : theme.ground)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                         .stroke(on ? theme.accent.opacity(0.22) : theme.divider, lineWidth: 0.5)
                 )
                 .overlay(alignment: .trailing) {
@@ -628,7 +628,7 @@ struct KLinePanel: View {
                             .foregroundColor(theme.ink2)
                             .frame(width: 30, height: 30)
                             .background(
-                                RoundedRectangle(cornerRadius: TJRadius.sm)
+                                RoundedRectangle(cornerRadius: TJRadius.control)
                                     .fill(theme.card.opacity(0.90))
                             )
                     }

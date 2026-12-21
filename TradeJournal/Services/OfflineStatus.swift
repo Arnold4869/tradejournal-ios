@@ -76,18 +76,13 @@ struct OfflineBanner: View {
                 Spacer(minLength: 0)
             }
             .foregroundColor(theme.ink2)
-            .padding(.horizontal, TJSpace.md)
-            .padding(.vertical, TJSpace.sm)
-            .background(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                    .fill(theme.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                    .stroke(theme.divider, lineWidth: 0.5)
-            )
             .padding(.horizontal, TJSpace.page)
-            .padding(.top, TJSpace.sm)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.band)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(theme.accent).frame(height: 2)
+            }
             .transition(.opacity)
         }
     }

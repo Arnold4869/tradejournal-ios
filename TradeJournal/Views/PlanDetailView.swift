@@ -296,7 +296,7 @@ struct PlanDetailView: View {
     private func planGridCard(_ plan: Plan) -> some View {
         return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                TJCardTitle("计划参数", onEdit: {
+                TJBlockTitle("计划参数", onEdit: {
                     openEditor(.levels)
                 })
                 LazyVGrid(columns: twoColumns, alignment: .leading, spacing: TJSpace.md) {
@@ -430,7 +430,7 @@ struct PlanDetailView: View {
     private func tradesCard(_ plan: Plan) -> some View {
         return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                TJCardTitle("成交流水", trailing: plan.trades.isEmpty ? nil : "\(plan.trades.count) 笔")
+                TJBlockTitle("成交流水", trailing: plan.trades.isEmpty ? nil : "\(plan.trades.count) 笔")
 
                 if plan.trades.isEmpty {
                     Text("还没有成交。标记进场后在这里记录每一笔买卖。")
@@ -520,7 +520,7 @@ struct PlanDetailView: View {
     private func positionCard(_ plan: Plan) -> some View {
         return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                TJCardTitle("持仓与盈亏", trailing: plan.pnl.hasTrades ? nil : "无成交")
+                TJBlockTitle("持仓与盈亏", trailing: plan.pnl.hasTrades ? nil : "无成交")
                 LazyVGrid(columns: twoColumns, alignment: .leading, spacing: TJSpace.md) {
                     TJStat("买入", plan.pnl.hasTrades ? TJFormat.qty(plan.pnl.boughtQty) : "—", color: theme.ink, size: 14)
                     TJStat("卖出", plan.pnl.hasTrades ? TJFormat.qty(plan.pnl.soldQty) : "—", color: theme.ink, size: 14)

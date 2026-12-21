@@ -299,7 +299,7 @@ struct WatchEditView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
                                     .background(
-                                        RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                                        RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                                             .fill(priority == level.value ? theme.accent : theme.ground)
                                     )
                             }

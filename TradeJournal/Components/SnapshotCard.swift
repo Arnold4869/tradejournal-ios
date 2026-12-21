@@ -312,7 +312,7 @@ struct SnapshotDiffCard: View {
     var body: some View {
         return TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
-                TJCardTitle("原文 vs 现在", trailing: changedCount == 0 ? "完全一致" : "\(changedCount) 处改动")
+                TJBlockTitle("原文 vs 现在", trailing: changedCount == 0 ? "完全一致" : "\(changedCount) 处改动")
                 if plan.snapshot == nil {
                     Text("这份计划没有快照（旧数据），无法对比。")
                         .font(TJType.subhead())

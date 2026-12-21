@@ -74,38 +74,3 @@ struct TJQuotePanel: View {
         return theme.ink
     }
 }
-
-/// 紧凑行情文本：列表行里用，无行情显示「—」而不是 0。
-struct TJQuoteLine: View {
-    @Environment(\.theme) private var theme
-    var quote: Quote?
-    var size: CGFloat
-
-    init(_ quote: Quote?, size: CGFloat = 12) {
-        self.quote = quote
-        self.size = size
-    }
-
-    var body: some View {
-        return HStack(alignment: .firstTextBaseline, spacing: TJSpace.xs) {
-            if let quote = quote, quote.hasPrice {
-                TJNum(TJFormat.price(quote.last), size: size, weight: .semibold, color: tint(quote))
-                if let pct = quote.changePct, pct.isFinite, pct != 0 {
-                    Text(TJFormat.signedPct(pct))
-                        .font(TJType.number(size - 2, weight: .regular))
-                        .foregroundColor(tint(quote))
-                }
-            } else {
-                Text("—")
-                    .font(TJType.number(size, weight: .regular))
-                    .foregroundColor(theme.ink3)
-            }
-        }
-    }
-
-    private func tint(_ quote: Quote) -> Color {
-        if quote.isUp { return theme.up }
-        if quote.isDown { return theme.down }
-        return theme.ink
-    }
-}

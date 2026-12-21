@@ -435,7 +435,7 @@ struct PlanEditView: View {
                                         .foregroundColor(psychScore == score ? theme.card : theme.ink2)
                                         .frame(width: 40, height: 36)
                                         .background(
-                                            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                                            RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                                                 .fill(psychScore == score ? theme.accent : theme.ground)
                                         )
                                 }

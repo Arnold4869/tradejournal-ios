@@ -155,7 +155,7 @@ struct ReviewEditView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
                 .background(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                         .fill(selected ? theme.accent : theme.ground)
                 )
         }
