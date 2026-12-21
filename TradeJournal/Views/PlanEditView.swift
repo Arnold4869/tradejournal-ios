@@ -966,8 +966,6 @@ struct PlanEditView: View {
         let payloadStrategy = strategyID
         let payloadMarket = market
         let payloadDirection = direction
-        // 1.19.0：T+0。locked（已平仓/已复盘）时 PATCH 不发这个字段，
-        // 与 symbol/planEntry 等交易逻辑字段同一条规则。
         let payloadTimeframe = timeframe
         let payloadEntry = planEntry
         let payloadSize = planSize
@@ -983,6 +981,9 @@ struct PlanEditView: View {
                                         planTargets: payloadTargets, planSize: payloadSize,
                                         riskPct: riskValue,
                                         accountSize: capitalValue, planBatches: payloadBatches,
+                                        // 1.20.0：T+0 由标的决定（服务端计算下发），
+                                        // 表单不再编辑，nil → 请求体不带 day_trade。
+                                        dayTrade: nil,
                                         thesis: payloadThesis,
                                         invalidation: payloadInvalidation, worstCase: payloadWorst,
                                         psychScore: payloadScore, mood: payloadMood,
@@ -1019,6 +1020,7 @@ struct PlanEditView: View {
                                         planTargets: payloadTargets, planSize: payloadSize,
                                         riskPct: riskValue,
                                         accountSize: capitalValue, planBatches: payloadBatches,
+                                        dayTrade: nil,
                                         thesis: payloadThesis,
                                         invalidation: payloadInvalidation, worstCase: payloadWorst,
                                         psychScore: payloadScore, mood: payloadMood,

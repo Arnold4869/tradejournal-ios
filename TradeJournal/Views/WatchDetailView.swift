@@ -132,8 +132,8 @@ struct WatchDetailView: View {
                     // （no_range）详情页不再渲染「未设区间」那行灰字——
                     // 老板：「点开进入详情里，不要在上边有那行"未设区间"」。
                     // 区间没填不需要提醒；in_range / below / above 仍照常显示。
-                    if watch.signal.state != "no_range" {
-                        SignalTag(watch.signal, size: 12)
+                    if let signal = watch.signal, signal.state != "no_range" {
+                        SignalTag(signal, size: 12)
                     }
                     HStack(spacing: 6) {
                         // 1.19.0：做多是默认值，不再标出来；只有做空才显示
