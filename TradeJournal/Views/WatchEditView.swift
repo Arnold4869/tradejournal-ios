@@ -41,6 +41,8 @@ struct WatchEditView: View {
     @State private var name = ""
     @State private var market = "stock"
     @State private var direction = "long"
+    /// 1.19.0：T+0（当天可平）。服务端 `day_trade`，新建默认 false。
+    @State private var dayTrade = false
     @State private var thesis = ""
     @State private var low = ""
     @State private var high = ""
@@ -280,6 +282,15 @@ struct WatchEditView: View {
                             .disabled(identityLocked)
                         }
 
+                        // 1.19.0：T+0（当天可平）。和方向一样属于交易逻辑，
+                        // 已立项（identityLocked）时禁掉——服务端会静默忽略，
+                        // App 若仍可点就是「点了没用」。
+                        Toggle("T+0（当天可平）", isOn: $dayTrade)
+                            .font(.system(size: 13))
+                            .foregroundColor(theme.ink2)
+                            .toggleStyle(SwitchToggleStyle(tint: theme.accent))
+                            .disabled(identityLocked)
+
                         if identityLocked {
                             InlineNotice("已立项：代码、名称、市场和方向跟随计划，不能再改。理由、区间、优先级和备注仍然可以改。")
                         }
@@ -493,6 +504,7 @@ struct WatchEditView: View {
         name = watch.name
         market = watch.market
         direction = watch.direction
+        dayTrade = watch.dayTrade
         thesis = watch.thesis
         low = TJFormat.inputText(watch.watchLow)
         high = TJFormat.inputText(watch.watchHigh)
@@ -606,6 +618,10 @@ struct WatchEditView: View {
             return
         }
 
+        // 已立项时和 symbol/direction 同一条规则：不发这个字段
+        // （nil = 服务端别动这一列）。显式标注类型，避免
+        // `identityLocked ? nil : dayTrade` 让编译器去猜三元里的 nil。
+        let payloadDayTrade: Bool? = identityLocked ? nil : dayTrade
         let body = WatchBody(symbol: trimmed,
                              name: name,
                              market: market,
@@ -620,7 +636,8 @@ struct WatchEditView: View {
                              watchStop: stopValue,
                              accountSize: capitalValue,
                              riskPct: riskValue,
-                             watchBatches: payloadBatches)
+                             watchBatches: payloadBatches,
+                             dayTrade: payloadDayTrade)
         isSaving = true
         Task {
             do {

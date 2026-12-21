@@ -177,6 +177,12 @@ struct Watch: Codable, Identifiable, Equatable {
     /// Live price snapshot for this watch's symbol; nil when unavailable.
     var quote: Quote?
 
+    /// 1.19.0：T+0（当天可平）。服务端 `day_trade`，缺字段按 false。
+    /// 老板：「在这再加上一个，如果是 T 加 0 的话，标注上 T 加 0。」
+    /// 只影响**显示**（列表/详情加一个 T+0 pill）与表单回填；
+    /// 是否真能当天平仓由服务端/券商决定，App 不参与判断。
+    var dayTrade: Bool
+
     /// 现价相对观察区间的位置，服务端算好给。nil = 服务端版本早于 0.12.0。
     var signal: Signal?
 
@@ -251,6 +257,9 @@ struct Watch: Codable, Identifiable, Equatable {
         self.strategyID = c.tjOptional(Int.self, .strategyID)
         self.strategyName = c.tjValue(String.self, .strategyName, "")
         self.quote = c.tjOptional(Quote.self, .quote)
+        // 1.19.0：`day_trade` 是并行任务新加的字段，服务端还没上线时
+        // 整个 key 缺失——`tjValue` 给 false，界面就当作「不是 T+0」。
+        self.dayTrade = c.tjValue(Bool.self, .dayTrade, false)
         self.signal = c.tjOptional(Signal.self, .signal)
         self.watchStop = c.tjOptional(Double.self, .watchStop)
         self.accountSize = c.tjOptional(Double.self, .accountSize)
@@ -279,6 +288,7 @@ struct Watch: Codable, Identifiable, Equatable {
         case strategyID = "strategy_id"
         case strategyName = "strategy_name"
         case quote = "quote"
+        case dayTrade = "day_trade"
         case signal = "signal"
         case watchStop = "watch_stop"
         case accountSize = "account_size"
@@ -308,6 +318,9 @@ struct WatchBody: Encodable {
     var accountSize: Double?
     var riskPct: Double?
     var watchBatches: [PlanTarget]
+    /// 1.19.0：T+0（当天可平）。nil = 这次不改这一列（PATCH 语义），
+    /// 新建时调用方总会给一个值。
+    var dayTrade: Bool?
 
     /// Explicit because every caller sets the sizing by hand; the synthesised
     /// memberwise init would otherwise require the new fields at every old call
@@ -316,7 +329,7 @@ struct WatchBody: Encodable {
          thesis: String, watchLow: Double?, watchHigh: Double?,
          triggerCondition: String, priority: Int, notes: String, strategyID: Int?,
          watchStop: Double? = nil, accountSize: Double? = nil, riskPct: Double? = nil,
-         watchBatches: [PlanTarget] = []) {
+         watchBatches: [PlanTarget] = [], dayTrade: Bool? = nil) {
         self.symbol = symbol
         self.name = name
         self.market = market
@@ -332,6 +345,7 @@ struct WatchBody: Encodable {
         self.accountSize = accountSize
         self.riskPct = riskPct
         self.watchBatches = watchBatches
+        self.dayTrade = dayTrade
     }
 
     func encode(to encoder: Encoder) throws {
@@ -378,6 +392,11 @@ struct WatchBody: Encodable {
         }
         // Only the user's inputs travel: the server computes the share counts.
         try c.encode(watchBatches, forKey: .watchBatches)
+        // 1.19.0：nil 就不发——服务端把「缺字段」当「别动这一列」，
+        // 老版本 App 的请求因此不会把别人设的 T+0 覆盖成 false。
+        if let dayTrade = dayTrade {
+            try c.encode(dayTrade, forKey: .dayTrade)
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -396,6 +415,7 @@ struct WatchBody: Encodable {
         case accountSize = "account_size"
         case riskPct = "risk_pct"
         case watchBatches = "watch_batches"
+        case dayTrade = "day_trade"
     }
 }
 

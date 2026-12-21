@@ -140,6 +140,10 @@ struct WatchDetailView: View {
                         if watch.market != "fund" {
                             Pill(watch.marketLabel, tint: theme.ink2)
                         }
+                        // 1.19.0：T+0（当天可平）。只在 true 时出现。
+                        if watch.dayTrade {
+                            Pill("T+0", tint: theme.accent)
+                        }
                         // 1.19.0：优先级「高/中/低」文字 pill → 关注度星星
                         // （老板：「关注度高用三星，低的话用一星」）。
                         // 解析不出来（服务端给了 0 之类的脏值）就不渲染——

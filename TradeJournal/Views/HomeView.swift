@@ -213,6 +213,12 @@ struct PlanRow: View {
                         .foregroundColor(theme.ink2)
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
+                    // 1.19.0：T+0 标注。老板「如果是 T 加 0 的话，标注上
+                    // T 加 0」。只在 true 时出现，false 不占位（Pill 字号
+                    // 跟现有 pill 一致，不加大）。
+                    if plan.dayTrade {
+                        Pill("T+0", tint: theme.accent)
+                    }
                     Spacer(minLength: 4)
                     // Live price sits with the symbol, above the plan's own
                     // numbers, so 实时价 and 加权成本 are never mistaken for
@@ -292,6 +298,10 @@ struct WatchRow: View {
                         .foregroundColor(theme.ink2)
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
+                    // 1.19.0：T+0 标注，同 PlanRow；只在 true 时出现。
+                    if watch.dayTrade {
+                        Pill("T+0", tint: theme.accent)
+                    }
                     Spacer(minLength: 4)
                     QuoteLine(watch.quote, label: "", size: 13)
                     // 1.19.0：老板「高这个有点容易混淆。应该是关注度高，你可以用

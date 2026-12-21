@@ -73,6 +73,8 @@ struct PlanEditView: View {
     @State private var name = ""
     @State private var market = "stock"
     @State private var direction = "long"
+    /// 1.19.0：T+0（当天可平）。服务端 `day_trade`，新建默认 false。
+    @State private var dayTrade = false
     @State private var strategyID: Int?
     @State private var timeframe = "日线"
     @State private var planEntry = ""
@@ -287,6 +289,19 @@ struct PlanEditView: View {
                             .disabled(locked)
                             .onChange(of: direction) { _ in Haptics.select() }
                         }
+
+                        // 1.19.0：T+0（当天可平）。老板：「在这再加上一个，
+                        // 如果是 T 加 0 的话，标注上 T 加 0。」
+                        //
+                        // 放在「方向」下面而不是另起一区：它描述的是「这只票
+                        // 怎么交易」，和方向/市场是同一层的信息。
+                        // 平仓/复盘后 `locked` 为真，服务端会静默忽略这个字段，
+                        // 这里也必须禁掉——否则就是「点了没用」。
+                        Toggle("T+0（当天可平）", isOn: $dayTrade)
+                            .font(.system(size: 13))
+                            .foregroundColor(theme.ink2)
+                            .toggleStyle(SwitchToggleStyle(tint: theme.accent))
+                            .disabled(locked)
 
                         VStack(alignment: .leading, spacing: 6) {
                             Text("策略模板")
@@ -770,6 +785,7 @@ struct PlanEditView: View {
             name = plan.name
             market = plan.market
             direction = plan.direction
+            dayTrade = plan.dayTrade
             timeframe = plan.timeframe
             planEntry = plan.planEntry
             planStop = TJFormat.inputText(plan.planStop)
@@ -795,6 +811,7 @@ struct PlanEditView: View {
             name = watch.name
             market = watch.market
             direction = watch.direction
+            dayTrade = watch.dayTrade
             thesis = watch.thesis
             // 观察阶段填的仓位四项一并带过来：服务端已经保证「不传就继承」，
             // 不预填数据也不会丢，但老板会以为还要重填一遍——这是体验问题。
@@ -955,6 +972,12 @@ struct PlanEditView: View {
         let payloadStrategy = strategyID
         let payloadMarket = market
         let payloadDirection = direction
+        // 1.19.0：T+0。locked（已平仓/已复盘）时 PATCH 不发这个字段，
+        // 与 symbol/planEntry 等交易逻辑字段同一条规则。
+        let payloadDayTrade = dayTrade
+        // 已平仓/已复盘（locked）时不发这个字段——显式标注 `Bool?`，
+        // 避免 `locked ? nil : payloadDayTrade` 内联三元让编译器猜 nil 的类型。
+        let lockedDayTrade: Bool? = locked ? nil : payloadDayTrade
         let payloadTimeframe = timeframe
         let payloadEntry = planEntry
         let payloadSize = planSize
@@ -970,6 +993,7 @@ struct PlanEditView: View {
                                         planTargets: payloadTargets, planSize: payloadSize,
                                         riskPct: riskValue,
                                         accountSize: capitalValue, planBatches: payloadBatches,
+                                        dayTrade: payloadDayTrade,
                                         thesis: payloadThesis,
                                         invalidation: payloadInvalidation, worstCase: payloadWorst,
                                         psychScore: payloadScore, mood: payloadMood,
@@ -990,6 +1014,7 @@ struct PlanEditView: View {
                         riskPct: locked ? nil : riskValue,
                         accountSize: locked ? nil : capitalValue,
                         planBatches: locked ? nil : payloadBatches,
+                        dayTrade: lockedDayTrade,
                         thesis: payloadThesis,
                         invalidation: payloadInvalidation,
                         worstCase: payloadWorst,
@@ -1006,6 +1031,7 @@ struct PlanEditView: View {
                                         planTargets: payloadTargets, planSize: payloadSize,
                                         riskPct: riskValue,
                                         accountSize: capitalValue, planBatches: payloadBatches,
+                                        dayTrade: payloadDayTrade,
                                         thesis: payloadThesis,
                                         invalidation: payloadInvalidation, worstCase: payloadWorst,
                                         psychScore: payloadScore, mood: payloadMood,

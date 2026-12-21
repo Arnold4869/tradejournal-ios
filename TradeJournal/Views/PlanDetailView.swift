@@ -256,6 +256,10 @@ struct PlanDetailView: View {
                     if plan.market != "fund" {
                         Pill(plan.marketLabel, tint: theme.ink2)
                     }
+                    // 1.19.0：T+0（当天可平）。只在 true 时出现，false 不占位。
+                    if plan.dayTrade {
+                        Pill("T+0", tint: theme.accent)
+                    }
                     if !plan.timeframe.isEmpty {
                         Pill(plan.timeframe, tint: theme.ink2)
                     }

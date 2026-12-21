@@ -464,6 +464,11 @@ struct Plan: Decodable, Identifiable, Equatable {
     var planSize: String
     var riskPct: Double?
 
+    /// 1.19.0：T+0（当天可平）。服务端 `day_trade`，缺字段按 false。
+    /// 与 `Watch.dayTrade` 同一个字段、同一个契约；这里只做展示与回填，
+    /// 能不能当天平仓由服务端/券商决定。
+    var dayTrade: Bool
+
     /// Account capital for this plan only, optional on purpose: the same idea
     /// is a different bet on a 50k account and a 500k one, so there is no
     /// global setting that could silently size this plan with another
@@ -550,6 +555,8 @@ struct Plan: Decodable, Identifiable, Equatable {
         self.planTargets = c.tjValue([PlanTarget].self, .planTargets, [])
         self.planSize = c.tjValue(String.self, .planSize, "")
         self.riskPct = c.tjOptional(Double.self, .riskPct)
+        // 1.19.0：并行任务新加的字段；服务端没上线时整个 key 缺失 → false。
+        self.dayTrade = c.tjValue(Bool.self, .dayTrade, false)
         self.accountSize = c.tjOptional(Double.self, .accountSize)
         self.planBatches = c.tjValue([PlanTarget].self, .planBatches, [])
         self.size = c.tjValue(PlanSize.self, .size, PlanSize.none)
@@ -596,6 +603,7 @@ struct Plan: Decodable, Identifiable, Equatable {
         case planTargets = "plan_targets"
         case planSize = "plan_size"
         case riskPct = "risk_pct"
+        case dayTrade = "day_trade"
         case accountSize = "account_size"
         case planBatches = "plan_batches"
         case size = "size"
@@ -775,6 +783,8 @@ struct PlanBody: Encodable {
     var riskPct: Double?
     var accountSize: Double?
     var planBatches: [PlanTarget]
+    /// 1.19.0：T+0（当天可平）。`Bool?`：nil 不发，服务端当作「别动这一列」。
+    var dayTrade: Bool?
     var thesis: String
     var invalidation: String
     var worstCase: String
@@ -796,6 +806,7 @@ struct PlanBody: Encodable {
         self.planSize = plan.planSize
         self.riskPct = plan.riskPct
         self.accountSize = plan.accountSize
+        self.dayTrade = plan.dayTrade
         // Only the user's inputs travel back: the server recomputes qty/amount.
         self.planBatches = plan.planBatches.map { PlanTarget(price: $0.price, ratio: $0.ratio, note: $0.note) }
         self.thesis = plan.thesis
@@ -810,7 +821,7 @@ struct PlanBody: Encodable {
     init(symbol: String, name: String, market: String, direction: String,
          strategyID: Int?, timeframe: String, planEntry: String, planStop: Double?,
          planTargets: [PlanTarget], planSize: String, riskPct: Double?,
-         accountSize: Double?, planBatches: [PlanTarget],
+         accountSize: Double?, planBatches: [PlanTarget], dayTrade: Bool?,
          thesis: String, invalidation: String, worstCase: String, psychScore: Int?,
          mood: [String], psychAnswers: [String: PsychAnswer], checklistAnswers: [String: Bool]) {
         self.symbol = symbol
@@ -826,6 +837,7 @@ struct PlanBody: Encodable {
         self.riskPct = riskPct
         self.accountSize = accountSize
         self.planBatches = planBatches
+        self.dayTrade = dayTrade
         self.thesis = thesis
         self.invalidation = invalidation
         self.worstCase = worstCase
@@ -868,6 +880,11 @@ struct PlanBody: Encodable {
             try c.encodeNil(forKey: .accountSize)
         }
         try c.encode(planBatches, forKey: .planBatches)
+        // 1.19.0：nil 就不发（同 WatchBody 的 dayTrade）。新建计划时
+        // 表单总会给一个值；这条 nil 分支只是给「以后只改一部分」留的余地。
+        if let dayTrade = dayTrade {
+            try c.encode(dayTrade, forKey: .dayTrade)
+        }
         try c.encode(thesis, forKey: .thesis)
         try c.encode(invalidation, forKey: .invalidation)
         try c.encode(worstCase, forKey: .worstCase)
@@ -893,6 +910,7 @@ struct PlanBody: Encodable {
         case planTargets = "plan_targets"
         case planSize = "plan_size"
         case riskPct = "risk_pct"
+        case dayTrade = "day_trade"
         case accountSize = "account_size"
         case planBatches = "plan_batches"
         case thesis = "thesis"
@@ -921,6 +939,8 @@ struct PlanPatchBody: Encodable {
     var riskPct: Double?
     var accountSize: Double?
     var planBatches: [PlanTarget]?
+    /// 1.19.0：T+0（当天可平）。`Bool?`：nil 不发，同 PATCH 的其它可选字段。
+    var dayTrade: Bool?
     var thesis: String
     var invalidation: String
     var worstCase: String
@@ -948,6 +968,7 @@ struct PlanPatchBody: Encodable {
         if let v = riskPct { try c.encode(v, forKey: .riskPct) }
         if let v = accountSize { try c.encode(v, forKey: .accountSize) }
         if let v = planBatches { try c.encode(v, forKey: .planBatches) }
+        if let v = dayTrade { try c.encode(v, forKey: .dayTrade) }
         try c.encode(thesis, forKey: .thesis)
         try c.encode(invalidation, forKey: .invalidation)
         try c.encode(worstCase, forKey: .worstCase)
@@ -969,6 +990,7 @@ struct PlanPatchBody: Encodable {
         case planTargets = "plan_targets"
         case planSize = "plan_size"
         case riskPct = "risk_pct"
+        case dayTrade = "day_trade"
         case accountSize = "account_size"
         case planBatches = "plan_batches"
         case thesis = "thesis"
