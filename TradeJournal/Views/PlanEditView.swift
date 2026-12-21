@@ -229,7 +229,7 @@ struct PlanEditView: View {
                                     })) {
                                     Text("不选策略").tag(0)
                                     ForEach(templates) { template in
-                                        Text("\(template.name) · \(template.kindLabel)").tag(template.id)
+                                        Text(template.pickerLabel).tag(template.id)
                                     }
                                 }
                                 .pickerStyle(MenuPickerStyle())

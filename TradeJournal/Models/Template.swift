@@ -49,6 +49,19 @@ struct StrategyTemplate: Decodable, Identifiable, Equatable, Hashable {
 
     var kindLabel: String { return StrategyKind.label(for: kind) }
 
+    /// 策略选单里那一行的文案：「名称 · 类别」。
+    ///
+    /// 两者相同时只显示一次。内置策略的模板名和类别名都是产品词，1.15.0 把
+    /// 「抓底/左侧」与 `bottom` 的显示名一起改成「抄底」之后，「抄底 · 抄底」
+    /// 这种重复就真的出现了——看着像渲染出错。
+    var pickerLabel: String {
+        let kind = kindLabel
+        if kind.isEmpty || name == kind {
+            return name
+        }
+        return "\(name) · \(kind)"
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = c.tjValue(Int.self, .id, 0)
