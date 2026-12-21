@@ -295,7 +295,10 @@ struct AccountView: View {
                         weight: .semibold, color: priceColor(holding.last))
             }
 
-            Text("\(TJFormat.qty(holding.qty)) \(holding.market == "fund" ? "份" : "股")"
+            // 1.21.0：单位按市场映射（fund 份 / futures 手 / 可转债 张 /
+            // 其余 股），见 TJFormat.qtyUnit —— 原来的 fund?份:股 两分法
+            // 会把可转债和期货显示成「股」。只改展示，不动数量口径。
+            Text("\(TJFormat.qty(holding.qty)) \(TJFormat.qtyUnit(market: holding.market, symbol: holding.symbol))"
                  + " · 成本 \(TJFormat.price(holding.avgCost))"
                  + " · 市值 \(TJFormat.money(holding.marketValue))")
                 .font(.system(size: 12, design: .monospaced))

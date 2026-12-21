@@ -128,6 +128,33 @@ enum TJFormat {
         return s
     }
 
+    /// 持仓数量的展示单位（1.21.0，App 里唯一一处实现）。
+    ///
+    /// 原来 `market == "fund" ? "份" : "股"` 两分法把可转债（market=stock
+    /// 但以「张」计）和期货（「手」）都显示成「股」。只改展示单位，
+    /// 不动服务端数量口径：
+    ///   - fund → 份
+    ///   - futures → 手
+    ///   - stock 且可转债（110/113/12 开头，同 DayTrade 兜底口径）→ 张
+    ///   - hk / us / crypto → 股
+    ///   - 其它（other / 未知 / 空）→ 份
+    static func qtyUnit(market: String, symbol: String) -> String {
+        let normalized = market.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch normalized {
+        case "fund":
+            return "份"
+        case "futures":
+            return "手"
+        case "stock":
+            if DayTrade.fallback(symbol: symbol, market: "stock") { return "张" }
+            return "股"
+        case "hk", "us", "crypto":
+            return "股"
+        default:
+            return "份"
+        }
+    }
+
     /// A price. Fractional digits scale with magnitude because a fixed two is
     /// simply wrong for cheap instruments: an ETF trading at 4.078 shown as
     /// "4.08" loses the tick, and a 0.613 LOF shown as "0.61" is off by 0.5%.
