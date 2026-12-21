@@ -40,7 +40,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             PageScroll {
-                TJSection(SectionHeader(1, "服务器")) {
+                // 1.22.0：7 个分区收窄成 5 个（原来往下要滑很久）。
+                // 合并 ≠ 删功能：每一项原来能做的操作都还在、还能点，
+                // 只是把同主题的东西放进同一个分区。
+                // 1「账户」← 服务器 + 登录凭证（都是连服务器用的：
+                //   地址 → 密钥 → 登录状态，保持原有逻辑顺序）。
+                TJSection(SectionHeader(1, "账户", subtitle: "服务器地址 · 登录凭证")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             FormField("地址", placeholder: SessionStore.defaultServer, text: $serverDraft)
@@ -65,64 +70,7 @@ struct SettingsView: View {
                             }
                         }
                     }
-                }
 
-                TJSection(SectionHeader(2, "策略")) {
-                    FloatingCard(padding: 0) {
-                        NavigationLink(destination: StrategyListView().environmentObject(session)) {
-                            HStack(alignment: .center, spacing: 10) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("策略管理")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundColor(theme.ink)
-                                    Text("查看、修改每一套策略的买点与自检清单")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(theme.ink3)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer(minLength: 4)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(theme.ink3.opacity(0.6))
-                            }
-                            .padding(TJLayout.cardPadding)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                // 1.20.0：统计从主导航收进这里。老板「持仓不应该隐藏起来，
-                // 可以把统计收纳起来，把持仓放到主导航」——iPhone 的 TabView
-                // 只放得下 5 个，持仓常驻后统计只能让位。
-                // push 目标传 `embedInStack: false`：设置页自己已经有一层
-                // NavigationView（本文件第 41 行），再包一层会把返回按钮吞掉。
-                TJSection(SectionHeader(3, "统计", subtitle: "盈亏曲线 / 月度对比")) {
-                    FloatingCard(padding: 0) {
-                        NavigationLink(destination: StatsView(embedInStack: false).environmentObject(session)) {
-                            HStack(alignment: .center, spacing: 10) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("交易统计")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundColor(theme.ink)
-                                    Text("胜率、期望 R、盈亏分布与月度曲线")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(theme.ink3)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer(minLength: 4)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(theme.ink3.opacity(0.6))
-                            }
-                            .padding(TJLayout.cardPadding)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                TJSection(SectionHeader(4, "登录凭证")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 6) {
@@ -171,7 +119,62 @@ struct SettingsView: View {
                     }
                 }
 
-                TJSection(SectionHeader(5, "主题")) {
+                // 2 统计：从原来的第 3 提到第 2——老板点开它的频率比策略高。
+                // push 目标传 `embedInStack: false`：设置页自己已经有一层
+                // NavigationView，再包一层会把返回按钮吞掉。
+                TJSection(SectionHeader(2, "统计", subtitle: "盈亏曲线 / 月度对比")) {
+                    FloatingCard(padding: 0) {
+                        NavigationLink(destination: StatsView(embedInStack: false).environmentObject(session)) {
+                            HStack(alignment: .center, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("交易统计")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(theme.ink)
+                                    Text("胜率、期望 R、盈亏分布与月度曲线")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(theme.ink3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(theme.ink3.opacity(0.6))
+                            }
+                            .padding(TJLayout.cardPadding)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 3 策略：内容不变，编号从 2 改 3。
+                TJSection(SectionHeader(3, "策略")) {
+                    FloatingCard(padding: 0) {
+                        NavigationLink(destination: StrategyListView().environmentObject(session)) {
+                            HStack(alignment: .center, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("策略管理")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(theme.ink)
+                                    Text("查看、修改每一套策略的买点与自检清单")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(theme.ink3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(theme.ink3.opacity(0.6))
+                            }
+                            .padding(TJLayout.cardPadding)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 4 外观 ← 原来的「主题」，内容不变。
+                TJSection(SectionHeader(4, "外观")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 14) {
                             LazyVGrid(columns: gridColumns, spacing: 12) {
@@ -198,9 +201,9 @@ struct SettingsView: View {
                     }
                 }
 
-                // 1.15.0：删掉「触感」整段。震动是产品行为，不再给用户开关；
-                // Haptics.isEnabled 现在恒为 true，这一屏不再有任何绑定。
-                TJSection(SectionHeader(6, "版本")) {
+                // 5 关于 ← 「版本」+「关于」合并进同一张卡（不开二级页）。
+                // 检查更新、更新状态、版本说明原文全保留。
+                TJSection(SectionHeader(5, "关于")) {
                     FloatingCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .firstTextBaseline) {
@@ -228,13 +231,9 @@ struct SettingsView: View {
                                 }
                             }
                             .buttonStyle(SecondaryButtonStyle())
-                        }
-                    }
-                }
 
-                TJSection(SectionHeader(7, "关于")) {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 8) {
+                            Hairline()
+
                             Text("交易日志")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(theme.ink)
