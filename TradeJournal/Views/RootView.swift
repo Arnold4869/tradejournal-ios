@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Tab container. The whole app is gated on the session state: a stored token
-/// is validated at launch before any tab is shown.
+/// 2.0.0 信息架构：5 个主 Tab = 概览 / 计划 / 关注 / 持仓 / 统计。
+/// 设置收进概览页右上角的齿轮——它是低频入口，不该占一个常驻 Tab；
+/// 统计是交易复盘的主线，从旧版的「设置里再点一层」提回主 Tab。
 struct RootView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var themeStore: ThemeStore
@@ -32,14 +33,14 @@ private struct LaunchView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: TJSpace.lg) {
             Text("交易日志")
-                .font(.system(size: 25, weight: .semibold))
+                .font(TJType.title())
                 .foregroundColor(theme.ink)
             ProgressView()
                 .progressViewStyle(CircularProgressViewStyle(tint: theme.ink2))
             Text("正在校验登录状态…")
-                .font(.system(size: 11))
+                .font(TJType.caption())
                 .foregroundColor(theme.ink3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -47,24 +48,14 @@ private struct LaunchView: View {
     }
 }
 
-/// Which tab is visible. Home-screen shortcuts use it to jump to the right
-/// list instead of duplicating that list inside the home screen.
+/// Which tab is visible. Home shortcuts use it to jump to the right list.
 final class TabRouter: ObservableObject {
     enum Tab: Int {
         case home = 0
         case plans = 1
         case watches = 2
-        // 1.20.0：持仓顶替统计，常驻主导航。iPhone 的 TabView 只放得下 5 个，
-        // 6 个时第 5、6 个会被 iOS 折叠进「更多」——持仓排第 5 就得多点一层，
-        // 这就是老板说的「持仓不应该隐藏起来，可以把统计收纳起来」。
-        // 1.19.0 的原始出处：老板「除了首页、计划、关注、统计、设置之外，
-        // 再单独做一个实仓的功能」——2026-12-21 老板纠正：名字叫「持仓」，
-        // 此前那个称呼作废；代码标识符（`Account*`）沿用不变，只改展示文案。
-        // rawValue 决定 TabView 里的顺序：持仓接统计的位子（3），设置保持最后。
         case account = 3
-        // 统计不再是主导航的一项（5 个位子不够，老板要持仓常驻）。
-        // 从「设置」页进入，见 SettingsView 的「统计」入口。
-        case settings = 4
+        case stats = 4
     }
 
     @Published var selected: Tab = .home
@@ -83,7 +74,7 @@ private struct MainTabs: View {
             })) {
             HomeView()
                 .tabItem {
-                    Label("首页", systemImage: "house")
+                    Label("概览", systemImage: "square.grid.2x2")
                 }
                 .tag(TabRouter.Tab.home)
 
@@ -99,19 +90,17 @@ private struct MainTabs: View {
                 }
                 .tag(TabRouter.Tab.watches)
 
-            // 1.20.0：持仓常驻主导航（统计的位子），统计改从设置页进入。
-            // `briefcase` = 公文包（账户），不要用 `chart.pie`（那是统计的语义）。
             AccountView()
                 .tabItem {
                     Label("持仓", systemImage: "briefcase")
                 }
                 .tag(TabRouter.Tab.account)
 
-            SettingsView()
+            StatsView()
                 .tabItem {
-                    Label("设置", systemImage: "gearshape")
+                    Label("统计", systemImage: "chart.bar.xaxis")
                 }
-                .tag(TabRouter.Tab.settings)
+                .tag(TabRouter.Tab.stats)
         }
         .accentColor(theme.accent)
         .background(theme.ground.ignoresSafeArea())

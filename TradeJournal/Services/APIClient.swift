@@ -32,6 +32,15 @@ enum APIError: LocalizedError {
         if case .unauthorized = self { return true }
         return false
     }
+
+    /// 2.0.0：并行上线的新端点还没部署时返回 404（部分网关会用 501/503）。
+    /// 调用方据此静默隐藏该区块，而不是把页面打成错误页。
+    var isUnavailable: Bool {
+        if case .server(let status, _) = self {
+            return status == 404 || status == 501 || status == 503
+        }
+        return false
+    }
 }
 
 struct OkResponse: Decodable {
@@ -490,6 +499,27 @@ final class APIClient {
     /// 「以后想恢复这个入口」变成一次考古。留着不产生任何告警。
     func syncWatchPrice(watchID: Int) async throws -> Watch {
         return try await send("POST", "/api/v1/watches/\(watchID)/logs/sync", body: EmptyBody(), as: Watch.self)
+    }
+
+    // MARK: - 2.0.0 新端点（容忍 404，由调用方降级）
+
+    /// 净值曲线。服务端未上线时抛 `APIError.server(404)`，调用方隐藏图表。
+    func equity(days: Int = 90) async throws -> EquityResponse {
+        return try await get("/api/v1/account/equity",
+                             query: [URLQueryItem(name: "days", value: String(days))],
+                             as: EquityResponse.self)
+    }
+
+    /// 已平仓待复盘列表。
+    func pendingReviews() async throws -> PendingReviewsResponse {
+        return try await get("/api/v1/reviews/pending", as: PendingReviewsResponse.self)
+    }
+
+    /// 单标的生命周期时间线（关注 / 计划 / 成交 / 平仓 / 复盘）。
+    func symbolTimeline(symbol: String, market: String) async throws -> SymbolTimeline {
+        return try await get("/api/v1/symbols/\(symbol)/timeline",
+                             query: [URLQueryItem(name: "market", value: market)],
+                             as: SymbolTimeline.self)
     }
 
     // MARK: Plumbing

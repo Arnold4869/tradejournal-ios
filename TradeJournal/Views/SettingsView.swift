@@ -37,8 +37,28 @@ struct SettingsView: View {
                                GridItem(.flexible(), spacing: 12),
                                GridItem(.flexible(), spacing: 12)]
 
+    /// 2.0.0：设置不再是 Tab，从概览页齿轮 push 进来（`embedInStack: false`）；
+    /// 默认 true 保持独立展示能力。
+    private let embedInStack: Bool
+
+    init(embedInStack: Bool = true) {
+        self.embedInStack = embedInStack
+    }
+
     var body: some View {
-        NavigationView {
+        Group {
+            if embedInStack {
+                NavigationView {
+                    settingsBody
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
+            } else {
+                settingsBody
+            }
+        }
+    }
+
+    private var settingsBody: some View {
             PageScroll {
                 // 1.22.0：7 个分区收窄成 5 个（原来往下要滑很久）。
                 // 合并 ≠ 删功能：每一项原来能做的操作都还在、还能点，
@@ -294,8 +314,6 @@ struct SettingsView: View {
                 }
                 .environment(\.theme, theme)
             }
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
     }
 
     @ViewBuilder
