@@ -95,14 +95,13 @@ struct StrategyListView: View {
     }
 
     private func section(kind: StrategyKind?, items: [StrategyTemplate]) -> some View {
-        return TJSec(kind?.label ?? "其它", trailing: "\(items.count) 套") {
-            TJCard(padding: 0) {
-                VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { pair in
-                        row(pair.element)
-                        if pair.offset < items.count - 1 {
-                            TJDivider().padding(.leading, TJSpace.lg)
-                        }
+        return VStack(spacing: 0) {
+            TJBand(kind?.label ?? "其它", subtitle: "策略族", trailing: "\(items.count) 套")
+            TJList {
+                ForEach(Array(items.enumerated()), id: \.element.id) { pair in
+                    row(pair.element)
+                    if pair.offset < items.count - 1 {
+                        TJRowDivider()
                     }
                 }
             }
@@ -141,8 +140,8 @@ struct StrategyListView: View {
                     .foregroundColor(theme.ink3)
                     .padding(.top, 3)
             }
-            .padding(.horizontal, TJSpace.lg)
-            .padding(.vertical, TJSpace.md)
+            .padding(.horizontal, TJSpace.page)
+            .padding(.vertical, TJSpace.rowV)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -188,6 +187,8 @@ struct StrategyListView: View {
             Text("＋ 新建策略")
         }
         .buttonStyle(TJSecondaryButtonStyle())
+        .padding(.horizontal, TJSpace.page)
+        .padding(.top, TJSpace.md)
     }
 
     private func load() async {

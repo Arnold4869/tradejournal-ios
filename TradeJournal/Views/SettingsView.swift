@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 设置：账户（服务器地址 + 登录凭证 + 长期密钥）、策略、外观、关于、退出。
-/// 2.0.0 起从概览页齿轮进入；统计回到主 Tab，不再藏在这里。
+/// 2.1.0 起从概览页齿轮进入；统计是主 Tab。
 struct SettingsView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var themeStore: ThemeStore
@@ -55,174 +55,174 @@ struct SettingsView: View {
 
     private var settingsBody: some View {
         TJPage {
-            TJSec("账户", subtitle: "服务器地址 · 登录凭证") {
-                TJCard {
-                    VStack(alignment: .leading, spacing: TJSpace.md) {
-                        TJField("地址", placeholder: SessionStore.defaultServer, text: $serverDraft)
-                        HStack(spacing: TJSpace.sm) {
-                            Button(action: saveServer) {
-                                Text("保存地址")
-                            }
-                            .buttonStyle(TJSecondaryButtonStyle())
-                            Button(action: {
-                                serverDraft = SessionStore.defaultServer
-                            }) {
-                                Text("恢复默认")
-                            }
-                            .buttonStyle(TJSecondaryButtonStyle())
-                        }
-                        Text("改地址后需要重新登录；令牌与地址绑定，不会自动迁移。")
-                            .font(TJType.caption())
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let notice = notice {
-                            TJNotice(notice.message, isError: notice.isError)
-                        }
-                    }
-                }
-
-                TJCard {
-                    VStack(alignment: .leading, spacing: TJSpace.md) {
-                        HStack(spacing: 6) {
-                            Text("保持登录")
-                                .font(TJType.subhead())
-                                .foregroundColor(theme.ink)
-                            Spacer(minLength: 0)
-                            Text(session.prefersLongLived ? "长期密钥" : "7 天")
-                                .font(TJType.number(11, weight: .regular))
-                                .foregroundColor(session.prefersLongLived ? theme.accent : theme.ink3)
-                        }
-                        Text(session.prefersLongLived
-                             ? "当前用长期密钥登录，不会过期。退出登录后仍保持这个选择。"
-                             : "当前是 7 天会话，到期需要重新输入口令。退出后用「保持登录」可改为长期密钥。")
-                            .font(TJType.caption())
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        TJDivider()
-
-                        TJCardTitle("这台服务器上的密钥")
-                        if keysLoading {
-                            Text("正在读取…")
-                                .font(TJType.caption())
-                                .foregroundColor(theme.ink3)
-                        } else if let message = keyError {
-                            TJNotice(message, isError: true)
-                        } else if keys.isEmpty {
-                            Text("还没有长期密钥。")
-                                .font(TJType.caption())
-                                .foregroundColor(theme.ink3)
-                        } else {
-                            VStack(alignment: .leading, spacing: TJSpace.sm) {
-                                ForEach(Array(keys.enumerated()), id: \.element.id) { pair in
-                                    if pair.offset > 0 { TJDivider() }
-                                    keyRow(pair.element)
-                                }
-                            }
-                        }
-
-                        Button(action: loadKeys) {
-                            Text("刷新列表")
+            TJBand("账户", subtitle: "服务器地址 · 登录凭证")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+                VStack(alignment: .leading, spacing: TJSpace.md) {
+                    TJField("地址", placeholder: SessionStore.defaultServer, text: $serverDraft)
+                    HStack(spacing: TJSpace.sm) {
+                        Button(action: saveServer) {
+                            Text("保存地址")
                         }
                         .buttonStyle(TJSecondaryButtonStyle())
-                    }
-                }
-            }
-
-            TJSec("策略") {
-                TJCard(padding: 0) {
-                    NavigationLink(destination: StrategyListView().environmentObject(session)) {
-                        HStack(alignment: .center, spacing: TJSpace.sm) {
-                            VStack(alignment: .leading, spacing: TJSpace.xxs + 1) {
-                                Text("策略管理")
-                                    .font(TJType.bodyMedium())
-                                    .foregroundColor(theme.ink)
-                                Text("查看、修改每一套策略的买点与自检清单")
-                                    .font(TJType.caption())
-                                    .foregroundColor(theme.ink3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(theme.ink3)
-                        }
-                        .padding(TJSpace.lg)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            TJSec("外观") {
-                TJCard {
-                    VStack(alignment: .leading, spacing: TJSpace.md) {
-                        LazyVGrid(columns: gridColumns, spacing: TJSpace.sm) {
-                            ForEach(ThemeCatalog.all) { candidate in
-                                themeCell(candidate)
-                            }
-                        }
-                        TJDivider()
-                        ColorPicker("自定义底色", selection: Binding(
-                            get: { themeStore.customGround },
-                            set: { themeStore.customGround = $0 }), supportsOpacity: false)
-                        ColorPicker("自定义强调色", selection: Binding(
-                            get: { themeStore.customAccent },
-                            set: { themeStore.customAccent = $0 }), supportsOpacity: false)
-                        if themeStore.hasCustomColors {
-                            Button(action: {
-                                themeStore.resetCustomColors()
-                            }) {
-                                Text("恢复预设配色")
-                            }
-                            .buttonStyle(TJSecondaryButtonStyle())
-                        }
-                    }
-                }
-            }
-
-            TJSec("关于") {
-                TJCard {
-                    VStack(alignment: .leading, spacing: TJSpace.md) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("当前版本")
-                                .font(TJType.subhead())
-                                .foregroundColor(theme.ink2)
-                            Spacer()
-                            TJNum(updates.currentVersionText, size: 14, weight: .medium)
-                        }
-                        updateStatusRow
                         Button(action: {
-                            Task {
-                                await updates.checkNow()
-                                if case .available(let info) = updates.status {
-                                    showUpdateSheet = info
-                                }
-                            }
+                            serverDraft = SessionStore.defaultServer
                         }) {
-                            HStack(spacing: TJSpace.sm) {
-                                if case .checking = updates.status {
-                                    ProgressView()
-                                        .progressViewStyle(CircularProgressViewStyle(tint: theme.accent))
-                                }
-                                Text("检查更新")
-                            }
+                            Text("恢复默认")
                         }
                         .buttonStyle(TJSecondaryButtonStyle())
+                    }
+                    Text("改地址后需要重新登录；令牌与地址绑定，不会自动迁移。")
+                        .font(TJType.micro())
+                        .foregroundColor(theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let notice = notice {
+                        TJNotice(notice.message, isError: notice.isError)
+                    }
+                }
+            }
 
-                        TJDivider()
-
-                        Text("交易日志")
-                            .font(TJType.subheadMedium())
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+                VStack(alignment: .leading, spacing: TJSpace.md) {
+                    HStack(spacing: 6) {
+                        Text("保持登录")
+                            .font(TJType.subhead())
                             .foregroundColor(theme.ink)
-                        Text("立项时冻结计划原文，平仓后对照「当时的我」。所有盈亏与 R 由服务端按实际成交计算。")
-                            .font(TJType.serif())
-                            .foregroundColor(theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("数据只存在你自己的服务器上。")
+                        Spacer(minLength: 0)
+                        Text(session.prefersLongLived ? "长期密钥" : "7 天")
+                            .font(TJType.number(11, weight: .regular))
+                            .foregroundColor(session.prefersLongLived ? theme.accent : theme.ink3)
+                    }
+                    Text(session.prefersLongLived
+                         ? "当前用长期密钥登录，不会过期。退出登录后仍保持这个选择。"
+                         : "当前是 7 天会话，到期需要重新输入口令。退出后用「保持登录」可改为长期密钥。")
+                        .font(TJType.caption())
+                        .foregroundColor(theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    TJRule()
+
+                    Text("这台服务器上的密钥")
+                        .font(TJType.label())
+                        .tracking(0.4)
+                        .foregroundColor(theme.ink3)
+                    if keysLoading {
+                        Text("正在读取…")
                             .font(TJType.caption())
                             .foregroundColor(theme.ink3)
+                    } else if let message = keyError {
+                        TJNotice(message, isError: true)
+                    } else if keys.isEmpty {
+                        Text("还没有长期密钥。")
+                            .font(TJType.caption())
+                            .foregroundColor(theme.ink3)
+                    } else {
+                        VStack(alignment: .leading, spacing: TJSpace.sm) {
+                            ForEach(Array(keys.enumerated()), id: \.element.id) { pair in
+                                if pair.offset > 0 { TJRule() }
+                                keyRow(pair.element)
+                            }
+                        }
                     }
+
+                    Button(action: loadKeys) {
+                        Text("刷新列表")
+                    }
+                    .buttonStyle(TJSecondaryButtonStyle())
+                }
+            }
+
+            TJBand("策略", subtitle: "买点条件 · 止损规则 · 心理自检")
+            TJList {
+                NavigationLink(destination: StrategyListView().environmentObject(session)) {
+                    HStack(alignment: .center, spacing: TJSpace.sm) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("策略管理")
+                                .font(TJType.bodyMedium())
+                                .foregroundColor(theme.ink)
+                            Text("查看、修改每一套策略的买点与自检清单")
+                                .font(TJType.caption())
+                                .foregroundColor(theme.ink3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(theme.ink3)
+                    }
+                    .padding(.horizontal, TJSpace.page)
+                    .padding(.vertical, TJSpace.rowV)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            TJBand("外观", subtitle: "三套主题 · 可自定义底色与强调色")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+                VStack(alignment: .leading, spacing: TJSpace.md) {
+                    LazyVGrid(columns: gridColumns, spacing: TJSpace.sm) {
+                        ForEach(ThemeCatalog.all) { candidate in
+                            themeCell(candidate)
+                        }
+                    }
+                    TJRule()
+                    ColorPicker("自定义底色", selection: Binding(
+                        get: { themeStore.customGround },
+                        set: { themeStore.customGround = $0 }), supportsOpacity: false)
+                    ColorPicker("自定义强调色", selection: Binding(
+                        get: { themeStore.customAccent },
+                        set: { themeStore.customAccent = $0 }), supportsOpacity: false)
+                    if themeStore.hasCustomColors {
+                        Button(action: {
+                            themeStore.resetCustomColors()
+                        }) {
+                            Text("恢复预设配色")
+                        }
+                        .buttonStyle(TJSecondaryButtonStyle())
+                    }
+                }
+            }
+
+            TJBand("关于", subtitle: "版本 · 更新检查")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+                VStack(alignment: .leading, spacing: TJSpace.md) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("当前版本")
+                            .font(TJType.subhead())
+                            .foregroundColor(theme.ink2)
+                        Spacer()
+                        TJNum(updates.currentVersionText, size: 13, weight: .medium)
+                    }
+                    updateStatusRow
+                    Button(action: {
+                        Task {
+                            await updates.checkNow()
+                            if case .available(let info) = updates.status {
+                                showUpdateSheet = info
+                            }
+                        }
+                    }) {
+                        HStack(spacing: TJSpace.sm) {
+                            if case .checking = updates.status {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: theme.accent))
+                            }
+                            Text("检查更新")
+                        }
+                    }
+                    .buttonStyle(TJSecondaryButtonStyle())
+
+                    TJRule()
+
+                    Text("交易日志")
+                        .font(TJType.subheadMedium())
+                        .foregroundColor(theme.ink)
+                    Text("立项时冻结计划原文，平仓后对照「当时的我」。所有盈亏与 R 由服务端按实际成交计算。")
+                        .font(TJType.readingSmall())
+                        .foregroundColor(theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("数据只存在你自己的服务器上。")
+                        .font(TJType.micro())
+                        .foregroundColor(theme.ink3)
                 }
             }
 
@@ -232,6 +232,9 @@ struct SettingsView: View {
                 Text("退出登录")
             }
             .buttonStyle(TJDangerButtonStyle())
+            .padding(.horizontal, TJSpace.page)
+            .padding(.top, TJSpace.md)
+            .padding(.bottom, TJSpace.lg)
         }
         .navigationBarTitle("设置", displayMode: .large)
         .onAppear {
@@ -282,9 +285,9 @@ struct SettingsView: View {
                     .foregroundColor(theme.ink3)
                 Spacer()
                 if updates.hasUnseenUpdate {
-                    Circle()
+                    Rectangle()
                         .fill(theme.up)
-                        .frame(width: 7, height: 7)
+                        .frame(width: 6, height: 6)
                 }
             }
         case .checking:
@@ -297,9 +300,9 @@ struct SettingsView: View {
                 .foregroundColor(theme.down)
         case .available(let info):
             HStack(spacing: TJSpace.sm) {
-                Circle()
+                Rectangle()
                     .fill(theme.up)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6, height: 6)
                 Text("发现新版本 \(info.displayVersion)")
                     .font(TJType.subheadMedium())
                     .foregroundColor(theme.up)
@@ -324,34 +327,30 @@ struct SettingsView: View {
             Haptics.select()
             themeStore.themeID = candidate.id
         }) {
-            VStack(spacing: TJSpace.xs + 1) {
+            VStack(spacing: TJSpace.xs) {
                 HStack(spacing: 0) {
-                    Rectangle().fill(candidate.ground).frame(height: 26)
-                    Rectangle().fill(candidate.card).frame(height: 26)
-                    Rectangle().fill(candidate.accent).frame(height: 26)
+                    Rectangle().fill(candidate.ground).frame(height: 28)
+                    Rectangle().fill(candidate.card).frame(height: 28)
+                    Rectangle().fill(candidate.accent).frame(height: 28)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                        .stroke(theme.divider, lineWidth: 0.5)
+                    Rectangle().stroke(selected ? theme.accent : theme.divider,
+                                       lineWidth: selected ? 2 : 1)
                 )
                 HStack(spacing: 3) {
                     Text(candidate.name)
-                        .font(TJType.caption())
-                        .foregroundColor(theme.ink2)
+                        .font(TJType.micro())
+                        .foregroundColor(selected ? theme.ink : theme.ink3)
                         .lineLimit(1)
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 8, weight: .bold))
                             .foregroundColor(theme.accent)
                     }
                 }
             }
-            .padding(6)
-            .background(
-                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
-                    .fill(selected ? theme.accent.opacity(0.10) : Color.clear)
-            )
+            .padding(4)
+            .background(Rectangle().fill(selected ? theme.accent.opacity(0.08) : Color.clear))
         }
         .buttonStyle(PlainButtonStyle())
     }
@@ -368,14 +367,14 @@ struct SettingsView: View {
 
     private func keyRow(_ key: APIKeyInfo) -> some View {
         return HStack(alignment: .top, spacing: TJSpace.sm) {
-            VStack(alignment: .leading, spacing: TJSpace.xxs) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(key.label.isEmpty ? "未命名" : key.label)
                     .font(TJType.subheadMedium())
                     .foregroundColor(theme.ink)
                 Text([key.prefix + "…",
                       key.lastUsedAt == nil ? "从未使用" : "最后使用 \(key.lastUsedAt ?? "")"]
                         .joined(separator: " · "))
-                    .font(TJType.number(11, weight: .regular))
+                    .font(TJType.number(10, weight: .regular))
                     .foregroundColor(theme.ink3)
                     .lineLimit(1)
             }
@@ -448,38 +447,26 @@ struct UpdatePromptView: View {
 
     var body: some View {
         TJPage {
-            TJCard {
-                VStack(alignment: .leading, spacing: TJSpace.sm) {
-                    Text("发现新版本 \(info.displayVersion)")
-                        .font(TJType.title())
-                        .foregroundColor(theme.ink)
-                    Text("当前版本 \(currentVersionText)")
-                        .font(TJType.number(12, weight: .regular))
-                        .foregroundColor(theme.ink3)
-                    if !info.notes.isEmpty {
-                        TJDivider()
-                        Text(info.notes)
-                            .font(TJType.serif())
-                            .foregroundColor(theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .lineLimit(12)
-                    }
-                }
-            }
-
-            TJCard {
-                VStack(alignment: .leading, spacing: TJSpace.sm) {
-                    Text("关于升级方式")
-                        .font(TJType.subheadMedium())
-                        .foregroundColor(theme.ink)
-                    Text("这个 App 用免费证书签名，有效期只有 7 天，无法在 App 内自动更新。请下载新的安装包，用原来的方式重新侧载，覆盖安装不会丢失数据（数据都在服务器上）。")
-                        .font(TJType.subhead())
+            TJBand("发现新版本 \(info.displayVersion)", subtitle: "当前版本 \(currentVersionText)")
+            if !info.notes.isEmpty {
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+                    Text(info.notes)
+                        .font(TJType.reading())
                         .foregroundColor(theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(12)
                 }
             }
 
-            TJCard {
+            TJBand("关于升级方式")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+                Text("这个 App 用免费证书签名，有效期只有 7 天，无法在 App 内自动更新。请下载新的安装包，用原来的方式重新侧载，覆盖安装不会丢失数据（数据都在服务器上）。")
+                    .font(TJType.subhead())
+                    .foregroundColor(theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
                 VStack(alignment: .leading, spacing: TJSpace.sm + 2) {
                     if let url = info.downloadURL {
                         Link(destination: url) {
@@ -487,10 +474,10 @@ struct UpdatePromptView: View {
                                 .font(TJType.bodyMedium())
                                 .foregroundColor(theme.card)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
+                                .padding(.vertical, 11)
                                 .background(
-                                    RoundedRectangle(cornerRadius: TJRadius.md, style: .continuous)
-                                        .fill(theme.accent)
+                                    RoundedRectangle(cornerRadius: TJRadius.control, style: .circular)
+                                        .fill(theme.ink)
                                 )
                         }
                     } else {

@@ -32,18 +32,25 @@ struct IndicatorSettingsSheet: View {
 
     var body: some View {
         NavigationView {
-            TJPage(spacing: 18) {
-                VStack(alignment: .leading, spacing: 18) {
+            TJPage {
+                TJBand("均线", subtitle: "勾选要画的周期")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     maSection
-                    TJDivider()
+                }
+                TJBand("布林带", subtitle: "周期与倍数")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     bollSection
-                    TJDivider()
-                    subSection
-                    if let message = error {
-                        Text(message)
-                            .font(TJType.caption())
-                            .foregroundColor(theme.ink3)
-                            .fixedSize(horizontal: false, vertical: true)
+                }
+                TJBand("副图", subtitle: "MACD / RSI / 均线 / 布林")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+                    VStack(alignment: .leading, spacing: TJSpace.md) {
+                        subSection
+                        if let message = error {
+                            Text(message)
+                                .font(TJType.caption())
+                                .foregroundColor(theme.ink3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
@@ -83,7 +90,7 @@ struct IndicatorSettingsSheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                             .background(
-                                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                                RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                                     .fill(maSelected.contains(p) ? theme.accent.opacity(0.16) : theme.ground)
                             )
                     }
@@ -100,7 +107,7 @@ struct IndicatorSettingsSheet: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .background(
-                        RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                        RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                             .fill(theme.ground)
                     )
                     .keyboardType(.numbersAndPunctuation)
@@ -152,7 +159,7 @@ struct IndicatorSettingsSheet: View {
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
                             .background(
-                                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                                RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                                     .fill(subKind == kind ? theme.accent.opacity(0.16) : theme.ground)
                             )
                     }
@@ -174,7 +181,7 @@ struct IndicatorSettingsSheet: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
                         .background(
-                            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                            RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                                 .fill(theme.ground)
                         )
                         .keyboardType(.numbersAndPunctuation)
@@ -213,7 +220,7 @@ struct IndicatorSettingsSheet: View {
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
                     .background(
-                        RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                        RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                             .fill(theme.accent.opacity(0.14))
                     )
             }
@@ -233,7 +240,7 @@ struct IndicatorSettingsSheet: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .background(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                    RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                         .fill(theme.ground)
                 )
                 .keyboardType(.decimalPad)
@@ -262,7 +269,7 @@ struct IndicatorSettingsSheet: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
+                RoundedRectangle(cornerRadius: TJRadius.control, style: .continuous)
                     .fill(busy ? theme.ink3 : theme.accent)
             )
         }

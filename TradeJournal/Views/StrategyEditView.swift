@@ -97,6 +97,8 @@ struct StrategyEditView: View {
                 .buttonStyle(TJPrimaryButtonStyle())
                 .disabled(saving || resetting || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 .opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
+                .padding(.horizontal, TJSpace.page)
+                .padding(.top, TJSpace.sm)
 
                 if canReset {
                     Button(action: {
@@ -107,6 +109,7 @@ struct StrategyEditView: View {
                     }
                     .buttonStyle(TJDangerButtonStyle())
                     .disabled(saving || resetting)
+                    .padding(.horizontal, TJSpace.page)
                 }
             }
             .navigationTitle(isEditing ? "编辑策略" : "新建策略")
@@ -141,7 +144,9 @@ struct StrategyEditView: View {
     // MARK: - Cards
 
     private var identityCard: some View {
-        return TJCard {
+        return VStack(spacing: 0) {
+            TJBand("基本信息", subtitle: "名称 · 类别 · 说明")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
             VStack(alignment: .leading, spacing: TJSpace.md) {
                 TJField("名称", placeholder: "策略名称", text: $name)
 
@@ -184,14 +189,16 @@ struct StrategyEditView: View {
 
                 TJField("说明", placeholder: "一句话说清这套策略赚什么钱", text: $summary, multiline: true)
             }
+            }
         }
     }
 
     private func listCard(_ number: Int, _ title: String, subtitle: String,
                           items: Binding<[String]>, keys: Binding<[String]>,
                           placeholder: String) -> some View {
-        return TJSec("\(number). \(title)", subtitle: subtitle) {
-            TJCard {
+        return VStack(spacing: 0) {
+            TJBand("\(number). \(title)", subtitle: subtitle)
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
                 VStack(alignment: .leading, spacing: 0) {
                     if items.wrappedValue.isEmpty {
                         Text("还没有条目")
@@ -225,7 +232,7 @@ struct StrategyEditView: View {
                         }
                         .padding(.vertical, TJSpace.sm)
                         if index < items.wrappedValue.count - 1 {
-                            TJDivider()
+                            TJRule()
                         }
                     }
 
@@ -373,16 +380,10 @@ private struct AddRowField: View {
                 .submitLabel(.done)
                 .onSubmit(commit)
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .padding(.horizontal, TJSpace.sm + 2)
-        .background(
-            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                .fill(theme.ground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                .stroke(theme.divider, lineWidth: 0.5)
-        )
+        .background(Rectangle().fill(theme.ground))
+        .overlay(Rectangle().stroke(theme.divider, lineWidth: 1))
     }
 
     private func commit() {
