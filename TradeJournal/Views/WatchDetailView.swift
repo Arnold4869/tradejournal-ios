@@ -25,6 +25,12 @@ struct WatchDetailView: View {
     @State private var editTarget: WatchField?
     /// 1.18.0：本金 PATCH 失败时的可见提示（在仓位卡下方原地显示）。
     @State private var accountSizeError: String?
+    /// 1.19.0：点日志行后要「联动」到的日期，透传给 K 线。
+    ///
+    /// nil = 没有待处理的定位请求。K 线消费掉之后会回调把它清回 nil
+    /// （`KLineChart.onConsumeScroll`），否则同一个日期再点一次不会触发
+    /// `onChange(of:)`——那是「点第二下没反应」的经典写法。
+    @State private var scrollTargetDate: String?
 
     var body: some View {
         PageScroll {
@@ -164,9 +170,12 @@ struct WatchDetailView: View {
 
         // 观察区间和带价格的日志直接画在 K 线上：
         // 「等它跌到 1480」这种判断，看一眼图上离得多远比读日志清楚。
+        // 1.19.0：点下面任意一条日志 → 图跳到那一天（设光标，见 KLineChart）。
         TJSectionGroup {
             KLineCard(symbol: watch.symbol, name: watch.name, market: watch.market,
-                      overlays: KOverlays.forWatch(watch))
+                      overlays: KOverlays.forWatch(watch),
+                      scrollToDate: scrollTargetDate,
+                      onConsumeScroll: { scrollTargetDate = nil })
         }
 
         // The size block, same view a plan uses. Rendered whenever the server
@@ -401,26 +410,43 @@ struct WatchDetailView: View {
 
     /// `editable` mirrors the "＋ 加日志" rule: a dropped watch is a closed
     /// record, so its logs cannot be changed either.
+    ///
+    /// 1.19.0：左边「日期 + 价格 + 备注」那两列包成一个 Button，点一下让上面
+    /// 的 K 线跳到这一天（`scrollTargetDate`）。**右侧的 Menu 必须留在
+    /// Button 外面**：它自己消费点击，包进去就变成「点改/删之前先跳一次图」，
+    /// 而且 Menu 的展开会被 Button 的 `PlainButtonStyle` 抢掉。
     private func logRow(_ log: WatchLog, editable: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(log.date)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundColor(theme.ink)
-                if let price = log.price {
-                    Text(TJFormat.price(price))
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(theme.ink2)
+            Button(action: {
+                Haptics.tap()
+                scrollTargetDate = log.date
+            }) {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(log.date)
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundColor(theme.ink)
+                        if let price = log.price {
+                            Text(TJFormat.price(price))
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(theme.ink2)
+                        }
+                    }
+                    .frame(width: 86, alignment: .leading)
+
+                    Text(log.note.isEmpty ? "（无备注）" : log.note)
+                        .font(.system(size: 12, design: .serif))
+                        .foregroundColor(log.note.isEmpty ? theme.ink3 : theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 0)
                 }
+                // 命中区必须显式给：Button 里全是 Text，不加的话只有字形
+                // 本身可点，两列之间的空隙和右侧空白都点不到。
+                .contentShape(Rectangle())
             }
-            .frame(width: 86, alignment: .leading)
-
-            Text(log.note.isEmpty ? "（无备注）" : log.note)
-                .font(.system(size: 12, design: .serif))
-                .foregroundColor(log.note.isEmpty ? theme.ink3 : theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
+            .buttonStyle(PlainButtonStyle())
+            .accessibilityLabel("在 K 线上查看 \(log.date)")
 
             // Logs were append-only: a typo in the price or the date was
             // permanent. Edit reuses the same form; delete asks first.

@@ -51,16 +51,30 @@ struct KLineCard: View {
     /// 两处各算一遍一定会漂移。卡片态与全屏共用这一份。
     @State private var cursor: Int?
 
+    /// 1.19.0：外部（观察日志行）要求把图定位到某一天。
+    ///
+    /// 透传给 `KLineChart(scrollToDate:)`，由它找下标、设光标、必要时抬高
+    /// `slotWidth`，然后回调 `onConsumeScroll` 把调用方那一份清回 nil——
+    /// 不清的话同一个日期再点一次不会触发 `onChange`。
+    ///
+    /// 为什么是「设光标」而不是「滚动画布」：画布是一整块 `Canvas`，
+    /// SwiftUI 没有「滚到画布内某像素」的 API（见 KLineChart 那段注释）。
+    var scrollToDate: String? = nil
+    var onConsumeScroll: (() -> Void)? = nil
+
     /// 全屏当前是否横屏。只驱动按钮图标与字号；真正的方向由
     /// OrientationLock 持有，这里只是它的一份界面镜像。
     @State private var isLandscape = true
 
     init(symbol: String, name: String = "", market: String, overlays: KOverlays = KOverlays(),
-         period: KPeriod = .day) {
+         period: KPeriod = .day, scrollToDate: String? = nil,
+         onConsumeScroll: (() -> Void)? = nil) {
         self.symbol = symbol
         self.name = name
         self.market = market
         self.overlays = overlays
+        self.scrollToDate = scrollToDate
+        self.onConsumeScroll = onConsumeScroll
         _period = State(initialValue: period)
     }
 
@@ -109,6 +123,8 @@ struct KLineCard: View {
                           layout: layout, symbol: symbol, name: name,
                           overlays: overlays,
                           fullscreen: fullscreen, isLandscape: isLandscape,
+                          scrollToDate: scrollToDate,
+                          onConsumeScroll: onConsumeScroll,
                           onSelectPeriod: selectPeriod,
                           onRefresh: refresh,
                           onResetSlot: { slotWidth = KLineChart.defaultSlot },

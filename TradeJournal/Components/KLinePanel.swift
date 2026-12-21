@@ -59,6 +59,14 @@ struct KLinePanel: View {
     /// 默认 nil，所有没传的调用点行为不变。
     var onTapChart: (() -> Void)? = nil
 
+    /// 1.19.0：外部要求把图定位到某个日期（观察日志行被点的时候）。
+    ///
+    /// 和 `onTapChart` 一样只做透传，不在这一层做任何计算：找下标、设光标、
+    /// 抬 `slotWidth` 全在 `KLineChart.focus(on:viewportWidth:)` 里，
+    /// 因为只有它知道画布几何。默认 nil = 所有老调用点行为不变。
+    var scrollToDate: String? = nil
+    var onConsumeScroll: (() -> Void)? = nil
+
     private var isBusy: Bool {
         if case .loading = state { return true }
         return false
@@ -577,7 +585,9 @@ struct KLinePanel: View {
                                overlays: overlays, layout: layout,
                                compact: false, showVolume: true,
                                slotWidth: $slotWidth, cursor: $cursor,
-                               onTapCanvas: tap)
+                               onTapCanvas: tap,
+                               scrollToDate: scrollToDate,
+                               onConsumeScroll: onConsumeScroll)
         if fullscreen {
             // 全屏里不再「点图退出」。v1.11.0 有过这个行为，但光标要长按
             // 拖动，两者共用一个点击区：手指在图上任何一次触摸都可能是

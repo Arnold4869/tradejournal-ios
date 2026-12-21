@@ -392,11 +392,28 @@ struct KLineChart: View {
     /// 有光标先清光标，没光标才进全屏（见手势那段注释）。
     var onTapCanvas: (() -> Void)? = nil
 
+    /// 外部要求把视图「定位」到某个日期（观察日志行被点的时候）。
+    ///
+    /// 1.19.0：老板「我那个观察日志应该可以跟那个 K 线联动一下」。
+    /// 用 `date` 而不是下标：调用方手里只有日志日期，算下标要再复制一遍
+    /// 「日期怎么对齐到 bar」的规则，两端一定会漂移。
+    /// 消费一次就清空（`onConsumeScroll`），否则同一日期不会再触发。
+    ///
+    /// **为什么是「设光标」而不是「滚动画布」**：画布是一整块 `Canvas`，
+    /// SwiftUI 没有「滚到画布内某像素」的 API；要给每根蜡烛挂 `.id()`
+    /// 就得把画布拆成几百个子视图，风险远大于收益。光标机制从 1.12.0
+    /// 一路修到现在已经验证可用，设它就等于「图上出现十字线 + 读数条
+    /// 显示那天的价格和指标」，这正是「联动」要的效果。
+    var scrollToDate: String? = nil
+    var onConsumeScroll: (() -> Void)? = nil
+
     init(bars: [KBar], period: KPeriod, overlays: KOverlays = KOverlays(),
          layout: ChartLayout = ChartLayout(), compact: Bool = false, showVolume: Bool = true,
          slotWidth: Binding<CGFloat> = .constant(KLineChart.defaultSlot),
          cursor: Binding<Int?> = .constant(nil),
-         onTapCanvas: (() -> Void)? = nil) {
+         onTapCanvas: (() -> Void)? = nil,
+         scrollToDate: String? = nil,
+         onConsumeScroll: (() -> Void)? = nil) {
         self.bars = bars
         self.period = period
         self.overlays = overlays
@@ -406,6 +423,8 @@ struct KLineChart: View {
         _slotWidth = slotWidth
         _cursor = cursor
         self.onTapCanvas = onTapCanvas
+        self.scrollToDate = scrollToDate
+        self.onConsumeScroll = onConsumeScroll
     }
 
     /// 默认蜡烛宽度。列表缩略图和详情图共用一个数，复位按钮也回到它。
@@ -555,6 +574,14 @@ struct KLineChart: View {
                     }
                 }
                 .onChange(of: bars.count) { _ in scrollToTail(proxy) }
+                // 1.19.0：观察日志 → K 线联动。见 `focus(on:viewportWidth:)`。
+                // 挂在 ScrollView 上、和上面两条并列：它只读 `geo.size.width`
+                // 和 `bars`，不碰 proxy——「不精确滚动」是任务书定的方案，
+                // 精确滚动要把画布拆成逐根子视图，风险不成比例。
+                .onChange(of: scrollToDate) { value in
+                    guard let value = value else { return }
+                    focus(on: value, viewportWidth: geo.size.width)
+                }
                 // 1.16.0：轻点图只做一件事——收起光标。
                 // 1.19.0：**单击什么都不做**，改成双击，且双击有两段语义
                 // （见下面手势里的注释）。
@@ -769,6 +796,47 @@ struct KLineChart: View {
     private func scrollToTail(_ proxy: ScrollViewProxy) {
         guard !compact, !bars.isEmpty else { return }
         proxy.scrollTo("tail", anchor: .trailing)
+    }
+
+    /// 把光标定位到某个日期（1.19.0 观察日志 → K 线联动）。
+    ///
+    /// 找的是**最后一个 `date.prefix(10) <= 目标日` 的下标**：日志日期可能
+    /// 落在周末/停牌日，那天根本没有蜡烛，退到「不晚于它的最后一根」才是
+    /// 用户心里的「那一天」。日期是服务端排好序的字符串，`yyyy-MM-dd` 前缀
+    /// 直接可比，不需要 Date 解析（时区会把盘中时间挪到前一天）。
+    ///
+    /// 找到后：
+    ///   1. 设 `cursor`（图上出现十字线，读数条显示那天的开高低收与指标）；
+    ///   2. 把 `slotWidth` 抬到「一屏刚好放得下 `bars.count - index` 根」的
+    ///      宽度，目标点因此**大概率**落在可视窗口里——不精确滚动，但足够。
+    ///      只在比当前值大时才抬：不把用户已经捏好的图反向压窄。
+    ///
+    /// 找不到（目标日早于序列第一根）就什么都不做，但仍然消费掉这次请求：
+    /// 否则同一个日期再点一次不会触发 `onChange`。
+    ///
+    /// 显式标注每一个中间量的类型：`min`/`max` 里混 Int 与 CGFloat 是
+    /// CI 上最常见的报错形态（见任务书第 12 项）。
+    private func focus(on date: String, viewportWidth: CGFloat) {
+        let target: String = String(date.prefix(10))
+        var found: Int? = nil
+        for (i, bar) in bars.enumerated() {
+            let day: String = String(bar.date.prefix(10))
+            if day <= target {
+                found = i
+            } else {
+                break
+            }
+        }
+        if let index = found {
+            cursor = index
+            let remaining: Int = max(bars.count - index, 1)
+            let needed: CGFloat = viewportWidth / CGFloat(remaining)
+            if needed > slotWidth {
+                slotWidth = min(max(needed, KLineChart.minSlot), KLineChart.maxSlot)
+            }
+            Haptics.select()
+        }
+        onConsumeScroll?()
     }
 
     // MARK: 几何
