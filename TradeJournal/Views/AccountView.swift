@@ -302,7 +302,17 @@ struct AccountView: View {
                         .foregroundColor(theme.ink3)
                         .padding(.bottom, 6)
                     ForEach(Array(rows.enumerated()), id: \.element.id) { pair in
-                        holdingRow(pair.element)
+                        // 1.22.0：整行可点，进持仓详情页（成本线 + 成交点 + 摘要 +
+                        // 这只的历史成交）。样式与 HomeView 的 PlanRow 一致：
+                        // PlainButtonStyle 去掉默认蓝字，hapticTap 给触感反馈。
+                        // destination 必须 .environmentObject(session)——
+                        // HoldingDetailView 需要 session 取数，漏了运行时崩。
+                        NavigationLink(destination: HoldingDetailView(holding: pair.element)
+                                        .environmentObject(session)) {
+                            holdingRow(pair.element)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .hapticTap()
                         if pair.offset != rows.count - 1 {
                             Hairline()
                         }

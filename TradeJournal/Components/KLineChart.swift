@@ -7,6 +7,9 @@ import SwiftUI
 
 enum KLevelKind: String {
     case stop, entry, target, range
+    /// 1.22.0：持仓成本线。中性色（ink2）——它既不是止损也不是目标，
+    /// 不用涨跌色，避免被读成「这条线在预警什么」。
+    case cost
 }
 
 struct KLevel: Equatable {
@@ -320,6 +323,31 @@ extension KOverlays {
         for log in watch.logs {
             guard let price = log.price, price > 0, log.date.count >= 10 else { continue }
             points.append(KPoint(date: String(log.date.prefix(10)), price: price, kind: .log))
+        }
+        return KOverlays(levels: levels, points: points)
+    }
+
+    /// 1.22.0 持仓详情：成本线 + 该标的的每笔成交点。
+    ///
+    /// 持仓没有计划里的止损/买点/目标价，成本线是这张图上最重要的参考——
+    /// 现价离成本多远，一眼可见。`avgCost <= 0` 不画线（0 不是「未知」，
+    /// 画出来就是假的，与 `forPlan` 同一条规矩）。
+    ///
+    /// 成交点照 `forPlan` 的写法：`price > 0` 且 `tradedAt` 至少有日期
+    /// （≥10 位）才画，钉到当天最后一根 K 上。传入的 `fills` 必须是
+    /// **已经按 symbol+market 过滤过**的该标的成交（调用方负责，
+    /// HoldingDetailView 里过滤——旧服务端会忽略 `?symbol=`）。
+    static func forHolding(_ holding: Holding, fills: [AccountFill]) -> KOverlays {
+        var levels: [KLevel] = []
+        if holding.avgCost > 0 {
+            levels.append(KLevel(price: holding.avgCost,
+                                 label: "成本 " + TJFormat.price(holding.avgCost),
+                                 kind: .cost))
+        }
+        var points: [KPoint] = []
+        for fill in fills where fill.price > 0 && fill.tradedAt.count >= 10 {
+            points.append(KPoint(date: String(fill.tradedAt.prefix(10)),
+                                 price: fill.price, kind: .trade))
         }
         return KOverlays(levels: levels, points: points)
     }
@@ -1560,6 +1588,7 @@ struct KLineChart: View {
         case .entry: return theme.accent
         case .target: return theme.up
         case .range: return theme.ink3
+        case .cost: return theme.ink2
         }
     }
 

@@ -19,6 +19,10 @@ struct AccountFillEditView: View {
     var account: Account?
     /// nil = 新增；非 nil = 改这一笔。
     var editing: AccountFill?
+    /// 1.22.0：从持仓详情页「＋ 记一笔」进来时的预填（symbol/name/market）。
+    /// 只在**新建**模式生效；`editing` 非 nil 时以 editing 为准。
+    /// 只灌表单的标的三个字段——数量/价格/方向绝不预填（猜一个值比空着危险）。
+    var prefill: Holding?
     /// 保存：参数是已经通过本地校验的完整体，**等请求结束才返回**。
     /// nil = 成功（本视图自己关），字符串 = 失败原因（原地显示，
     /// 让用户改完数字再试，和 `AccountSizeSheet` 同一个协议）。
@@ -149,7 +153,14 @@ struct AccountFillEditView: View {
 
     private func seed() {
         guard let fill = editing else {
-            // 新建：价格默认空，日期默认今天。不做任何「猜一个值」。
+            // 新建：1.22.0 起支持从持仓详情页预填标的（symbol/name/market）。
+            // 数量/价格/日期保持默认——不做任何「猜一个值」。
+            if let prefill = prefill {
+                symbol = prefill.symbol
+                name = prefill.name
+                market = prefill.market.isEmpty ? "stock" : prefill.market
+            }
+            // 价格默认空，日期默认今天。
             return
         }
         symbol = fill.symbol

@@ -656,6 +656,10 @@ struct KLinePanel: View {
                 if overlays.levels.contains(where: { $0.kind == .range }) {
                     legendDot("观察区间", color: theme.ink3)
                 }
+                // 1.22.0：持仓成本线（中性色）。图上真画了才出现。
+                if overlays.levels.contains(where: { $0.kind == .cost }) {
+                    legendDot("成本", color: theme.ink2)
+                }
                 if overlays.points.contains(where: { $0.kind == .trade }) {
                     legendDot("成交", color: theme.ink)
                 }

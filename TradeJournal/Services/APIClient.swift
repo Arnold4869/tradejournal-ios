@@ -317,6 +317,18 @@ final class APIClient {
         return try await get("/api/v1/account/trades", as: [AccountFill].self)
     }
 
+    /// 1.22.0：按标的过滤的成交流水（服务端 0.15.0 加的 `?symbol=`/`?market=`）。
+    ///
+    /// 旧签名不动：AccountView 的整页流水还在用无参版本。
+    /// **旧服务端会忽略过滤参数、返回全部成交**，所以调用方
+    /// （HoldingDetailView）拿到后必须在客户端再按 symbol+market 过滤一遍
+    /// ——这个过滤幂等，服务端上线前后都正确。
+    func accountFills(symbol: String, market: String) async throws -> [AccountFill] {
+        let query = [URLQueryItem(name: "symbol", value: symbol),
+                     URLQueryItem(name: "market", value: market)]
+        return try await get("/api/v1/account/trades", query: query, as: [AccountFill].self)
+    }
+
     /// 记一笔成交（201 → 返回重算后的账户，顺便刷新整页）。
     func addAccountFill(_ body: AccountFillBody) async throws -> Account {
         return try await send("POST", "/api/v1/account/trades", body: body, as: Account.self)
