@@ -93,6 +93,11 @@ struct Holding: Decodable, Identifiable {
     /// 标的名缺了就用代码顶上（服务端保证至少有一个）。
     var displayName: String { return name.isEmpty ? symbol : name }
 
+    /// 1.21.0 展示用：同 Plan/Watch —— 服务端 true 优先，字段缺失才本地兜底。
+    var isDayTrade: Bool {
+        return dayTrade || (symbol.isEmpty ? false : DayTrade.fallback(symbol: symbol, market: market))
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.symbol = c.tjValue(String.self, .symbol, "")
@@ -146,6 +151,11 @@ struct AccountFill: Decodable, Identifiable {
 
     var sideLabel: String {
         return side == "sell" ? "卖出" : "买入"
+    }
+
+    /// 1.21.0 展示用：同 Plan/Watch —— 服务端 true 优先，字段缺失才本地兜底。
+    var isDayTrade: Bool {
+        return dayTrade || (symbol.isEmpty ? false : DayTrade.fallback(symbol: symbol, market: market))
     }
 
     init(from decoder: Decoder) throws {

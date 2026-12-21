@@ -146,7 +146,8 @@ struct WatchDetailView: View {
                             Pill(watch.marketLabel, tint: theme.ink2)
                         }
                         // 1.19.0：T+0（当天可平）。只在 true 时出现。
-                        if watch.dayTrade {
+                        // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底。
+                        if watch.isDayTrade {
                             Pill("T+0", tint: theme.accent)
                         }
                         // 1.19.0：优先级「高/中/低」文字 pill → 关注度星星

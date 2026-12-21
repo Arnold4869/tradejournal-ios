@@ -206,6 +206,13 @@ struct Watch: Codable, Identifiable, Equatable {
     var marketLabel: String { return Market(rawValue: market)?.label ?? market }
     var directionLabel: String { return TradeDirection(rawValue: direction)?.label ?? direction }
 
+    /// 1.21.0 展示用：服务端给了（true）就以服务端为准；字段缺失（旧服务端）
+    /// 才用本地兜底。不要在解码处替换 `dayTrade` —— 那会用本地猜测掩盖
+    /// 服务端 bug（见 DayTrade.swift 注释）。列表/详情的 T+0 标注一律读这里。
+    var isDayTrade: Bool {
+        return dayTrade || (symbol.isEmpty ? false : DayTrade.fallback(symbol: symbol, market: market))
+    }
+
     /// Mirrors the server's vocabulary exactly (internal/web/format.go
     /// priorityText + ORDER BY priority ASC): 1=高, 2=中, 3=低. The App used to
     /// number them the other way round, so the same record read "急" here and

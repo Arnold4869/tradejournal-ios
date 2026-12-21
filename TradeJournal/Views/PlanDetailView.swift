@@ -257,7 +257,8 @@ struct PlanDetailView: View {
                         Pill(plan.marketLabel, tint: theme.ink2)
                     }
                     // 1.19.0：T+0（当天可平）。只在 true 时出现，false 不占位。
-                    if plan.dayTrade {
+                    // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底。
+                    if plan.isDayTrade {
                         Pill("T+0", tint: theme.accent)
                     }
                     if !plan.timeframe.isEmpty {

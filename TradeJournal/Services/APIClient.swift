@@ -79,6 +79,31 @@ struct ErrorEnvelope: Decodable {
 /// Marker body for endpoints that take no JSON payload but still want a POST.
 struct EmptyBody: Encodable {}
 
+/// 标的元信息（服务端 0.14.0）：`GET /api/v1/symbols/{code}/meta?market=fund`。
+/// T+0 是标的固有属性，服务端是唯一口径；`reason` 是服务端写好的中文说明，
+/// 界面直接用，不自己另编措辞。所有字段缺失时给默认值，解码永不抛错。
+struct SymbolMeta: Decodable {
+    var symbol: String
+    var market: String
+    var dayTrade: Bool
+    var reason: String
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.symbol = c.tjValue(String.self, .symbol, "")
+        self.market = c.tjValue(String.self, .market, "")
+        self.dayTrade = c.tjValue(Bool.self, .dayTrade, false)
+        self.reason = c.tjValue(String.self, .reason, "")
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case symbol = "symbol"
+        case market = "market"
+        case dayTrade = "day_trade"
+        case reason = "reason"
+    }
+}
+
 // MARK: - Client
 
 /// All HTTP traffic to the journal server. One instance lives in SessionStore,
@@ -425,6 +450,16 @@ final class APIClient {
                                      query: [URLQueryItem(name: "q", value: trimmed)],
                                      as: SymbolSearchResponse.self)
         return response.results
+    }
+
+    /// 服务端 0.14.0：`GET /api/v1/symbols/{code}/meta?market=fund`
+    /// 返回 {symbol, market, day_trade, reason}。T+0 是标的固有属性，只读查询。
+    /// 调用方（编辑页提示行）在 404/503/超时等失败时静默降级到本地兜底，
+    /// 不弹错——它只是个提示行，不能因为它挡住保存。
+    func symbolMeta(symbol: String, market: String) async throws -> SymbolMeta {
+        return try await get("/api/v1/symbols/\(symbol)/meta",
+                             query: [URLQueryItem(name: "market", value: market)],
+                             as: SymbolMeta.self)
     }
 
     /// Writes the live price as the plan's current price, server-side. Same rule

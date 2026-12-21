@@ -216,7 +216,9 @@ struct PlanRow: View {
                     // 1.19.0：T+0 标注。老板「如果是 T 加 0 的话，标注上
                     // T 加 0」。只在 true 时出现，false 不占位（Pill 字号
                     // 跟现有 pill 一致，不加大）。
-                    if plan.dayTrade {
+                    // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底，
+                    // 避免「缺字段 = 默默不显示」。
+                    if plan.isDayTrade {
                         Pill("T+0", tint: theme.accent)
                     }
                     Spacer(minLength: 4)
@@ -308,7 +310,8 @@ struct WatchRow: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                     // 1.19.0：T+0 标注，同 PlanRow；只在 true 时出现。
-                    if watch.dayTrade {
+                    // 1.21.0：改读 isDayTrade（同 PlanRow）。
+                    if watch.isDayTrade {
                         Pill("T+0", tint: theme.accent)
                     }
                     Spacer(minLength: 4)

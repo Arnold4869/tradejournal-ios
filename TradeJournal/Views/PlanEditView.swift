@@ -162,6 +162,16 @@ struct PlanEditView: View {
         return false
     }
 
+    /// 编辑/立项时来源记录的服务端 T+0 值（权威）；新建为 nil，
+    /// 由 DayTradeStatusRow 走 meta / 本地兜底。
+    private var recordedDayTrade: Bool? {
+        switch mode {
+        case .create: return nil
+        case .edit(let plan): return plan.dayTrade
+        case .convert(let watch): return watch.dayTrade
+        }
+    }
+
     /// 价位与仓位那一段的副标题。显式标注 `String?`：
     /// 直接写 `cond ? nil : "…"` 会让编译器在 `String` 与 `String?` 之间
     /// 猜类型，v1.12.0 已经因为这类三元表达式在 CI 上翻过一次车。
@@ -274,6 +284,13 @@ struct PlanEditView: View {
                             .disabled(locked)
                             .onChange(of: market) { _ in Haptics.select() }
                         }
+
+                        // 1.21.0：只读 T+0 状态行（不可勾选）。判定优先级与
+                        // 降级规则见 DayTradeStatusRow 注释；locked 时身份字段
+                        // 反正不能改，这行只读展示，不需要 disabled。
+                        DayTradeStatusRow(symbol: symbol, market: market,
+                                          recordedDayTrade: recordedDayTrade)
+                            .environmentObject(session)
 
                         VStack(alignment: .leading, spacing: 6) {
                             Text("方向")

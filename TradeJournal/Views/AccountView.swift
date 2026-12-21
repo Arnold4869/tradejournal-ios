@@ -286,7 +286,8 @@ struct AccountView: View {
                     .foregroundColor(theme.ink2)
                     .fixedSize(horizontal: true, vertical: false)
                     .layoutPriority(1)
-                if holding.dayTrade {
+                // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底。
+                if holding.isDayTrade {
                     Pill("T+0", tint: theme.accent)
                 }
                 Spacer(minLength: 4)
@@ -349,7 +350,8 @@ struct AccountView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(theme.ink)
                         .lineLimit(1)
-                    if fill.dayTrade {
+                    // 1.21.0：改读 isDayTrade —— 服务端字段缺失时用本地兜底。
+                    if fill.isDayTrade {
                         Pill("T+0", tint: theme.accent)
                     }
                 }

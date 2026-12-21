@@ -28,12 +28,29 @@ func isDayTrade(symbol: String, market: String) -> Bool {
         return true
     case "stock":
         break // 继续往下按代码判可转债
+    case "":
+        // 1.21.0：搜索接口有时只给 exchange（sh/sz）而不给 market，
+        // 旧逻辑走到 default 直接判 T+1，「豆粕ETF 看不到 T+0」的一处根因。
+        // 退路规则：剥掉交易所前缀后是 6 位数字、以 5 或 1 开头
+        // （sh5xxxxx 沪基金 / sz1xxxxx 深基金含 ETF/LOF）→ 视作 fund（T+0）；
+        // sz0xxxxx / sz3xxxxx 是 A 股股票，仍 T+1。
+        // 服务端 meta 端点（/api/v1/symbols/{code}/meta）优先，这里只是
+        // 没有 meta 时的退路。
+        return emptyMarketFallback(symbol)
     default:
-        // "other"、空串、以及未认识的 market：宁可保守判 T+1。
+        // "other"、未认识的 market：宁可保守判 T+1。
         return false
     }
 
     // 剥掉交易所/站点前缀后再判数字（大小写都接受：sz123456 / SZ123456）。
+    // 前缀表与剥法核对（1.21.0）：
+    //   - sh/sz 排在最前，A 股代码（sh600519）只被 "sh" 命中，不会被
+    //     "s" 类前缀误吞（表里没有单字母前缀）；
+    //   - hk/us 只在 market=stock 且代码真的带这个前缀时才剥（如 hk00700），
+    //     剥完剩 00700，不命中可转债段，正确返回 T+1；
+    //   - nf_/hf_ 是期货站点前缀，走不到这里（futures 在上面已 true）。
+    // 只剥一层是够的：sh110xxx 剥 sh 剩 110xxx（可转债），
+    // nf_rb2701 在 futures 分支已返回，不需要递归剥。
     var code = symbol.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     for prefix in ["sh", "sz", "hk", "us", "nf_", "hf_"] {
         if code.hasPrefix(prefix) {
@@ -44,4 +61,29 @@ func isDayTrade(symbol: String, market: String) -> Bool {
 
     // 可转债：沪市 110 / 113 开头，深市 12 开头；其余 A 股股票都是 T+1。
     return code.hasPrefix("110") || code.hasPrefix("113") || code.hasPrefix("12")
+}
+
+/// market 为空时的场内基金退路（只被上面的空 market 分支调用）。
+/// 规则见空 market 分支注释；剥不出的（非 6 位数字 / 其它前缀）一律 T+1。
+private func emptyMarketFallback(_ symbol: String) -> Bool {
+    var code = symbol.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    for prefix in ["sh", "sz"] {
+        if code.hasPrefix(prefix) {
+            code.removeFirst(prefix.count)
+            break
+        }
+    }
+    guard code.count == 6, code.allSatisfy({ $0.isNumber }) else { return false }
+    return code.hasPrefix("5") || code.hasPrefix("1")
+}
+
+/// 本地兜底判定的命名空间入口。
+///
+/// 与顶层 `isDayTrade(symbol:market:)` 是同一个实现，只是给调用点一个
+/// 带语义的名字（「兜底」二字写明这是 meta 拿不到时的退路），
+/// 避免展示层直接调裸函数时忘记它只是退路。
+enum DayTrade {
+    static func fallback(symbol: String, market: String) -> Bool {
+        return isDayTrade(symbol: symbol, market: market)
+    }
 }

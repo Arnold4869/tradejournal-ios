@@ -118,6 +118,13 @@ struct WatchEditView: View {
         return templates.first(where: { $0.id == strategyID })
     }
 
+    /// 编辑已有记录时该记录的服务端 T+0 值（权威）；新建为 nil，
+    /// 由 DayTradeStatusRow 走 meta / 本地兜底。
+    private var recordedDayTrade: Bool? {
+        if case .edit(let watch) = mode { return watch.dayTrade }
+        return nil
+    }
+
     /// A watch has no free-text buy point, so the entry is the watch range
     /// itself: midpoint when both edges are set, the one edge that exists
     /// otherwise. Mirrors the server's buildWatchSizeView exactly — the preview
@@ -268,6 +275,13 @@ struct WatchEditView: View {
                             .onChange(of: market) { _ in Haptics.select() }
                             .disabled(identityLocked)
                         }
+
+                        // 1.21.0：只读 T+0 状态行（不可勾选）。判定优先级与
+                        // 降级规则见 DayTradeStatusRow 注释；编辑已立项记录时
+                        // 身份字段锁死，这行只读展示，不需要 disabled。
+                        DayTradeStatusRow(symbol: symbol, market: market,
+                                          recordedDayTrade: recordedDayTrade)
+                            .environmentObject(session)
 
                         VStack(alignment: .leading, spacing: 6) {
                             Text("方向")
