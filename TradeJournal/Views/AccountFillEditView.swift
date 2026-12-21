@@ -33,7 +33,8 @@ struct AccountFillEditView: View {
     var body: some View {
         NavigationView {
             TJPage {
-                TJCard {
+                TJBand("标的", subtitle: "代码 / 名称 / 市场")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         SymbolSearchField(symbol: $symbol, name: $name, market: $market)
                             .environmentObject(session)
@@ -41,8 +42,9 @@ struct AccountFillEditView: View {
                     }
                 }
 
-                TJSec("成交") {
-                    TJCard {
+                TJBand("成交")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                         VStack(alignment: .leading, spacing: TJSpace.md) {
                             Text("方向")
                                 .font(TJType.captionMedium())
@@ -78,7 +80,7 @@ struct AccountFillEditView: View {
 
                             TJField("备注", placeholder: "为什么买 / 为什么卖", text: $note, multiline: true)
                         }
-                    }
+                    
                 }
 
                 if let errorMessage = errorMessage {
@@ -90,6 +92,8 @@ struct AccountFillEditView: View {
                 }
                 .buttonStyle(TJPrimaryButtonStyle())
                 .disabled(isSaving)
+                .padding(.horizontal, TJSpace.page)
+                .padding(.top, TJSpace.sm)
             }
             .navigationBarTitle(isEditing ? "改一笔成交" : "记一笔成交", displayMode: .inline)
             .navigationBarItems(leading: Button("取消") {

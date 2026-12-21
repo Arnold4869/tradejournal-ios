@@ -101,14 +101,8 @@ struct WatchEditView: View {
             .font(TJType.number(13, weight: .regular))
             .padding(.horizontal, TJSpace.sm)
             .padding(.vertical, TJSpace.sm)
-            .background(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                    .fill(theme.ground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                    .stroke(theme.divider, lineWidth: 0.5)
-            )
+            .background(Rectangle().fill(theme.ground))
+            .overlay(Rectangle().stroke(theme.divider, lineWidth: 1))
     }
 
     private func batchRow(index: Int) -> some View {
@@ -158,8 +152,9 @@ struct WatchEditView: View {
 
     private var formContent: some View {
         TJPage {
-            TJSec("标的") {
-                TJCard {
+            TJBand("标的")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         SymbolSearchField(symbol: $symbol, name: $name, market: $market)
                             .environmentObject(session)
@@ -204,11 +199,12 @@ struct WatchEditView: View {
                             TJNotice("已立项：代码、名称、市场和方向跟随计划，不能再改。理由、区间、优先级和备注仍然可以改。")
                         }
                     }
-                }
+                
             }
 
-            TJSec("观察什么") {
-                TJCard {
+            TJBand("观察什么")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         TJField("关注理由", placeholder: "等右侧确认", text: $thesis, multiline: true)
                             .id(WatchField.thesis)
@@ -219,11 +215,12 @@ struct WatchEditView: View {
                             TJField("区间上沿", placeholder: "190", text: $high, keyboard: .decimalPad)
                         }
                     }
-                }
+                
             }
 
-            TJSec("仓位", subtitle: "和计划用同一套服务端算法") {
-                TJCard {
+            TJBand("仓位", subtitle: "和计划用同一套服务端算法")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         HStack(spacing: TJSpace.md) {
                             TJField("止损价", placeholder: "175", text: $watchStop, keyboard: .decimalPad)
@@ -236,7 +233,7 @@ struct WatchEditView: View {
                         if case .edit(let watch) = mode,
                            let size = watch.size,
                            size.ok || !size.reason.isEmpty {
-                            TJDivider()
+                            TJRule()
                             TJPositionView(size: size,
                                            batches: size.batches,
                                            accountSize: watch.accountSize,
@@ -252,7 +249,7 @@ struct WatchEditView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        TJDivider()
+                        TJRule()
                         HStack {
                             Text("分批建仓")
                                 .font(TJType.captionMedium())
@@ -283,11 +280,12 @@ struct WatchEditView: View {
                                 .foregroundColor(theme.ink3)
                         }
                     }
-                }
+                
             }
 
-            TJSec("关注度", subtitle: "三星最关注，决定它在列表里的位置") {
-                TJCard {
+            TJBand("关注度", subtitle: "三星最关注，决定它在列表里的位置")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     HStack(spacing: TJSpace.sm) {
                         ForEach(PriorityLevel.allCases) { level in
                             Button(action: {
@@ -308,11 +306,12 @@ struct WatchEditView: View {
                             .buttonStyle(PlainButtonStyle())
                         }
                     }
-                }
+                
             }
 
-            TJSec("想怎么交易", subtitle: "立项时会带过去") {
-                TJCard {
+            TJBand("想怎么交易", subtitle: "立项时会带过去")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.sm) {
                         if isLoadingTemplates {
                             Text("加载策略中…")
@@ -361,10 +360,10 @@ struct WatchEditView: View {
                                      isError: true)
                         }
                     }
-                }
+                
             }
 
-            TJCard {
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
                 TJField("备注", placeholder: "可选", text: $notes, multiline: true)
             }
 
@@ -393,6 +392,9 @@ struct WatchEditView: View {
                 }
                 .buttonStyle(TJSecondaryButtonStyle())
             }
+            .padding(.horizontal, TJSpace.page)
+            .padding(.top, TJSpace.sm)
+            .padding(.bottom, TJSpace.lg)
         }
     }
 

@@ -22,7 +22,8 @@ struct ReviewEditView: View {
     var body: some View {
         NavigationView {
             TJPage {
-                TJCard {
+                TJBand("这笔交易", subtitle: "系统口径，由成交计算")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.sm) {
                         HStack(alignment: .firstTextBaseline, spacing: TJSpace.sm) {
                             Text(plan.symbol)
@@ -51,8 +52,9 @@ struct ReviewEditView: View {
                     }
                 }
 
-                TJSec("结果") {
-                    TJCard {
+                TJBand("结果")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                         VStack(alignment: .leading, spacing: TJSpace.sm) {
                             TJSegmented(items: ReviewResult.allCases,
                                         label: { $0.label },
@@ -61,11 +63,12 @@ struct ReviewEditView: View {
                                 .font(TJType.caption())
                                 .foregroundColor(theme.ink3)
                         }
-                    }
+                    
                 }
 
-                TJSec("偏差标签", subtitle: "多选，用于统计") {
-                    TJCard {
+                TJBand("偏差标签", subtitle: "多选，用于统计")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                         TJChipPicker(tags: DeviationVocabulary.all, selection: tags, onToggle: { tag in
                             Haptics.select()
                             if let index = tags.firstIndex(of: tag) {
@@ -74,27 +77,29 @@ struct ReviewEditView: View {
                                 tags.append(tag)
                             }
                         })
-                    }
+                    
                 }
 
-                TJSec("写下三件事") {
-                    TJCard {
+                TJBand("写下三件事")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                         VStack(alignment: .leading, spacing: TJSpace.md) {
                             TJField("执行说明", placeholder: "实际怎么进的、怎么出的", text: $executionNote, multiline: true)
                             TJField("心理说明", placeholder: "当时在想什么，情绪有没有影响操作", text: $psychNote, multiline: true)
                             TJField("教训", placeholder: "下次遇到同样情况怎么做", text: $lesson, multiline: true)
                         }
-                    }
+                    
                 }
 
-                TJSec("是否按计划") {
-                    TJCard {
+                TJBand("是否按计划")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                         HStack(spacing: TJSpace.sm) {
                             followButton("按计划", value: true)
                             followButton("没按计划", value: false)
                             followButton("未记录", value: nil)
                         }
-                    }
+                    
                 }
 
                 if let errorMessage = errorMessage {
@@ -121,6 +126,8 @@ struct ReviewEditView: View {
                     }
                     .buttonStyle(TJSecondaryButtonStyle())
                 }
+                .padding(.horizontal, TJSpace.page)
+                .padding(.top, TJSpace.sm)
             }
             .navigationBarTitle("复盘", displayMode: .inline)
             .navigationBarItems(trailing: Button("取消") {

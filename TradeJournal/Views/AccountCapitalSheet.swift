@@ -16,11 +16,9 @@ struct AccountCapitalSheet: View {
     var body: some View {
         NavigationView {
             TJPage {
-                TJCard {
+                TJBand("账户本金", subtitle: "账户级，不是单笔计划本金")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.md) {
-                        Text("账户本金")
-                            .font(TJType.headline())
-                            .foregroundColor(theme.ink)
                         Text("整个账户的总资金。余额 = 本金 − 买入 + 卖出 − 手续费，总资产 = 余额 + 持仓市值，都按这个数算。")
                             .font(TJType.caption())
                             .foregroundColor(theme.ink3)
@@ -31,14 +29,8 @@ struct AccountCapitalSheet: View {
                             .foregroundColor(theme.ink)
                             .padding(.horizontal, TJSpace.md)
                             .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
-                                    .fill(theme.ground)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: TJRadius.sm + 2, style: .continuous)
-                                    .stroke(theme.divider, lineWidth: 0.5)
-                            )
+                            .background(Rectangle().fill(theme.ground))
+                            .overlay(Rectangle().stroke(theme.divider, lineWidth: 1))
                         if let error = error {
                             Text(error)
                                 .font(TJType.subhead())

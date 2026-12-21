@@ -161,8 +161,9 @@ struct PlanEditView: View {
                 TJNotice("止损、风险、本金、分批已从关注记录带过来，可直接改。")
             }
 
-            TJSec("标的与策略") {
-                TJCard {
+            TJBand("标的与策略")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         SymbolSearchField(symbol: $symbol, name: $name, market: $market)
                             .environmentObject(session)
@@ -236,23 +237,25 @@ struct PlanEditView: View {
                         TJField("周期", placeholder: "日线 / 60分钟", text: $timeframe)
                             .disabled(locked)
                     }
-                }
+                
             }
             .id(PlanField.basics)
 
-            TJSec("交易逻辑", subtitle: "这几栏会冻结进快照，之后不再变") {
-                TJCard {
+            TJBand("交易逻辑", subtitle: "这几栏会冻结进快照，之后不再变")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         TJField("立项理由", placeholder: "为什么现在关注它", text: $thesis, multiline: true)
                         TJField("什么情况证明我错了", placeholder: "跌破 1500 就走", text: $invalidation, multiline: true)
                         TJField("最坏情况", placeholder: "亏 1.5%，可以接受", text: $worstCase, multiline: true)
                     }
-                }
+                
             }
             .id(PlanField.thesis)
 
-            TJSec("价位与仓位", subtitle: convertSubtitle) {
-                TJCard {
+            TJBand("价位与仓位", subtitle: convertSubtitle)
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         TJField("买点（文本）", placeholder: "1560-1580", text: $planEntry)
                             .disabled(locked)
@@ -275,7 +278,7 @@ struct PlanEditView: View {
                             .disabled(locked)
 
                         if !locked {
-                            TJDivider()
+                            TJRule()
                             VStack(alignment: .leading, spacing: TJSpace.sm) {
                                 if case .edit(let plan) = mode,
                                    plan.size.ok || !plan.size.reason.isEmpty {
@@ -297,7 +300,7 @@ struct PlanEditView: View {
                             .id(PlanField.sizing)
                         }
 
-                        TJDivider()
+                        TJRule()
                         HStack {
                             Text("止盈档位")
                                 .font(TJType.captionMedium())
@@ -330,7 +333,7 @@ struct PlanEditView: View {
                                 .foregroundColor(theme.ink3)
                         }
 
-                        TJDivider()
+                        TJRule()
                         HStack {
                             Text("分批建仓")
                                 .font(TJType.captionMedium())
@@ -372,13 +375,14 @@ struct PlanEditView: View {
                                 .foregroundColor(theme.ink3)
                         }
                     }
-                }
+                
             }
             .id(PlanField.levels)
 
             if let template = selectedTemplate {
-                TJSec("入场条件", subtitle: template.name) {
-                    TJCard {
+                TJBand("入场条件", subtitle: template.name)
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                         VStack(alignment: .leading, spacing: TJSpace.md) {
                             TJChecklist(items: template.entryCriteria,
                                         values: checklistAnswers,
@@ -386,7 +390,7 @@ struct PlanEditView: View {
                                             checklistAnswers[key] = value
                                         })
                             if !template.exitRules.isEmpty || !template.stopRules.isEmpty {
-                                TJDivider()
+                                TJRule()
                                 if !template.stopRules.isEmpty {
                                     ruleList("止损规则", template.stopRules)
                                 }
@@ -395,12 +399,13 @@ struct PlanEditView: View {
                                 }
                             }
                         }
-                    }
+                    
                 }
             }
 
-            TJSec("交易心理自检", subtitle: "对照《交易心理学》逐条确认") {
-                TJCard {
+            TJBand("交易心理自检", subtitle: "对照《交易心理学》逐条确认")
+            TJSpan(padding: TJSpace.page, bottomRule: true) {
+
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         if let template = selectedTemplate, !template.psychChecks.isEmpty {
                             TJPsychChecks(checks: template.psychChecks,
@@ -414,7 +419,7 @@ struct PlanEditView: View {
                                 .foregroundColor(theme.ink3)
                         }
 
-                        TJDivider()
+                        TJRule()
 
                         Text("信心评分")
                             .font(TJType.captionMedium())
@@ -439,7 +444,7 @@ struct PlanEditView: View {
                             Spacer(minLength: 0)
                         }
 
-                        TJDivider()
+                        TJRule()
 
                         Text("当前情绪")
                             .font(TJType.captionMedium())
@@ -452,7 +457,7 @@ struct PlanEditView: View {
                             }
                         })
                     }
-                }
+                
             }
             .id(PlanField.psych)
 
@@ -472,6 +477,9 @@ struct PlanEditView: View {
             .buttonStyle(TJPrimaryButtonStyle())
             .disabled(isSaving || symbol.isEmpty)
             .opacity(isSaving || symbol.isEmpty ? 0.6 : 1.0)
+            .padding(.horizontal, TJSpace.page)
+            .padding(.top, TJSpace.sm)
+            .padding(.bottom, TJSpace.lg)
         }
         .background(theme.ground.ignoresSafeArea())
     }
@@ -496,14 +504,8 @@ struct PlanEditView: View {
             .font(TJType.number(13, weight: .regular))
             .padding(.horizontal, TJSpace.sm)
             .padding(.vertical, TJSpace.sm)
-            .background(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                    .fill(theme.ground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                    .stroke(theme.divider, lineWidth: 0.5)
-            )
+            .background(Rectangle().fill(theme.ground))
+            .overlay(Rectangle().stroke(theme.divider, lineWidth: 1))
             .disabled(locked)
     }
 

@@ -71,14 +71,12 @@ struct SymbolSearchField: View {
                         }
                         .buttonStyle(PlainButtonStyle())
                         if hit.id != hits.prefix(6).last?.id {
-                            TJDivider()
+                            TJRule()
                         }
                     }
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: TJRadius.sm, style: .continuous)
-                        .fill(theme.ground)
-                )
+                .background(Rectangle().fill(theme.ground))
+                .overlay(Rectangle().stroke(theme.divider, lineWidth: 1))
             }
         }
     }

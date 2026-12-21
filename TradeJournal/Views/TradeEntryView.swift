@@ -26,7 +26,8 @@ struct TradeEntryView: View {
     var body: some View {
         NavigationView {
             TJPage {
-                TJCard {
+                TJBand("成交明细", subtitle: "方向、数量、价格与时间")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         Text("买卖方向")
                             .font(TJType.captionMedium())
@@ -76,6 +77,7 @@ struct TradeEntryView: View {
                     }
                     .buttonStyle(TJSecondaryButtonStyle())
                 }
+                .padding(.horizontal, TJSpace.page)
             }
             .navigationBarTitle(isEditing ? "改成交" : "录入成交", displayMode: .inline)
             .navigationBarItems(trailing: Button("取消") {

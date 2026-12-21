@@ -21,7 +21,8 @@ struct WatchLogEntryView: View {
     var body: some View {
         NavigationView {
             TJPage {
-                TJCard {
+                TJBand("观察日志", subtitle: "记录日期、价格与当时的判断")
+                TJSpan(padding: TJSpace.page, bottomRule: true) {
                     VStack(alignment: .leading, spacing: TJSpace.md) {
                         VStack(alignment: .leading, spacing: TJSpace.xs + 2) {
                             Text("日期")
@@ -60,6 +61,7 @@ struct WatchLogEntryView: View {
                     }
                     .buttonStyle(TJSecondaryButtonStyle())
                 }
+                .padding(.horizontal, TJSpace.page)
             }
             .navigationBarTitle(isEditing ? "改日志" : "加日志", displayMode: .inline)
             .navigationBarItems(trailing: Button("取消") {
