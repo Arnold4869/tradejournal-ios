@@ -73,8 +73,7 @@
   .wrow{display:grid; grid-template-columns:58px 1fr 58px; padding:7px 0; border-bottom:1px solid #142022; font-size:10.5px; align-items:center;}
   .wrow:last-child{border-bottom:0;}
   .badge{display:inline-block; border:1px solid var(--line2); padding:0 3px; font-size:8px; letter-spacing:.04em;}
-  .badge.t0{color:var(--amber); border-color:#5A4620;}
-  .badge.t1{color:var(--dim);}
+  .tm{font-family:var(--mono); font-size:8px; color:var(--dim); letter-spacing:.03em;}
   .cmdbar{
     margin-top:auto; flex:0 0 46px; border-top:1px solid var(--line2); background:var(--panel);
     display:flex; flex-direction:column; justify-content:center; padding:0 8px; gap:2px;
@@ -267,7 +266,7 @@
   .cfgrow .v.off{color:var(--faint);}
   .cfgrow .v.am{color:var(--amber);}
   .net{
-    margin:6px 8px; padding:5px 6px; border:1px solid #5A4620; font-size:9px; color:var(--amber); line-height:1.55;
+    margin:6px 8px; padding:5px 0 5px 8px; border-left:2px solid #5A4620; font-size:9px; color:var(--amber); line-height:1.55;
   }
 
   /* B8 empty */
@@ -278,7 +277,7 @@
   .boot .prompt{margin-top:auto; color:var(--white); border-top:1px solid var(--line2); padding-top:8px;}
   .boot .prompt i{font-style:normal; color:var(--amber);}
   .boot .block{display:inline-block; width:7px; height:12px; background:var(--cyan); vertical-align:-2px;}
-  .bootbox{border:1px solid var(--line2); padding:8px; margin-top:8px;}
+  .bootbox{border-top:1px solid var(--line2); padding:8px 0 0; margin-top:8px;}
   .bootbox .hd{font-size:8px; color:var(--faint); letter-spacing:.1em; margin-bottom:4px;}
   .bootbox .kv{display:flex; justify-content:space-between; padding:2px 0; font-size:9.5px;}
   .quickstart{margin-top:6px; font-size:9px; color:var(--dim); line-height:1.9;}
@@ -309,9 +308,9 @@
   <div class="pane">
     <div class="ph"><span><b>WORKING</b> 计划 / 关注</span><span>2 WATCH · 1 PLAN</span></div>
     <div class="work">
-      <div class="wrow"><span>600519</span><span>等信号 1480–1495 <span class="badge t1">T1</span></span><span class="r am">SIZE 100</span></div>
-      <div class="wrow"><span>002594</span><span>关注到位 268–275 <span class="badge t1">T1</span></span><span class="r cy">NOW 271.40</span></div>
-      <div class="wrow"><span>588000</span><span>关注到位 1.020–1.045 <span class="badge t0">T0</span></span><span class="r cy">NOW 1.032</span></div>
+      <div class="wrow"><span>600519</span><span><span class="tm">T+1</span> 等信号 1480–1495</span><span class="r am">SIZE 100</span></div>
+      <div class="wrow"><span>002594</span><span><span class="tm">T+1</span> 关注到位 268–275</span><span class="r cy">NOW 271.40</span></div>
+      <div class="wrow"><span>588000</span><span><span class="tm">T+0</span> 关注到位 1.020–1.045</span><span class="r cy">NOW 1.032</span></div>
     </div>
   </div>
   <div class="pane">
@@ -346,34 +345,34 @@
   <div class="st"><span><b>TJ//TERM</b> BLOTTER</span><span>09:42:18</span><span class="live">LIVE</span></div>
   <div class="tabs"><span class="on">F1 持仓</span><span>F2 成交</span><span>F3 计划</span><span>F4 关注</span><span>F5 复盘</span></div>
   <div class="subbar"><span>FILTER: ALL · ALL MARKETS · 12-21</span><span>ROWS 20 · SORT TIME↓</span></div>
-  <div class="block-hd blot"><span>TIME</span><span>SD</span><span>SYM</span><span class="n">QTY</span><span class="n">PX</span><span class="n">FEE</span><span class="n">AMT</span><span>T0</span></div>
+  <div class="block-hd blot"><span>TIME</span><span>SD</span><span>SYM</span><span class="n">QTY</span><span class="n">PX</span><span class="n">FEE</span><span class="n">AMT</span><span>T+</span></div>
   <div style="flex:1; overflow:hidden;">
-    <div class="brow sel"><span>09:42</span><span class="side-b">B</span><span>600519</span><span class="n">100</span><span class="n">1492.00</span><span class="n">5.00</span><span class="n">149,200</span><span class="t1">T1</span></div>
-    <div class="brow"><span>09:37</span><span class="side-s">S</span><span>002415</span><span class="n">500</span><span class="n">32.85</span><span class="n">5.10</span><span class="n">16,425</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-19</span><span class="side-s">S</span><span>002415</span><span class="n">200</span><span class="n">32.72</span><span class="n">2.00</span><span class="n">6,544</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-19</span><span class="side-b">B</span><span>510300</span><span class="n">10000</span><span class="n">3.902</span><span class="n">7.50</span><span class="n">39,020</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-18</span><span class="side-b">B</span><span>510300</span><span class="n">10000</span><span class="n">3.842</span><span class="n">7.50</span><span class="n">38,420</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-17</span><span class="side-b">B</span><span>00700</span><span class="n">100</span><span class="n">412.00</span><span class="n">18.00</span><span class="n">41,200</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-17</span><span class="side-b">B</span><span>300750</span><span class="n">200</span><span class="n">184.60</span><span class="n">5.00</span><span class="n">36,920</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-16</span><span class="side-b">B</span><span>113052</span><span class="n">100</span><span class="n">118.40</span><span class="n">2.00</span><span class="n">11,840</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-16</span><span class="side-b">B</span><span>002415</span><span class="n">500</span><span class="n">31.20</span><span class="n">5.00</span><span class="n">15,600</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-15</span><span class="side-b">B</span><span>601318</span><span class="n">200</span><span class="n">54.60</span><span class="n">5.00</span><span class="n">10,920</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-15</span><span class="side-s">S</span><span>601318</span><span class="n">200</span><span class="n">53.80</span><span class="n">5.00</span><span class="n">10,760</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-12</span><span class="side-b">B</span><span>600519</span><span class="n">100</span><span class="n">1486.20</span><span class="n">5.00</span><span class="n">148,620</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-11</span><span class="side-s">S</span><span>300750</span><span class="n">200</span><span class="n">190.10</span><span class="n">5.00</span><span class="n">38,020</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-09</span><span class="side-b">B</span><span>300750</span><span class="n">200</span><span class="n">183.20</span><span class="n">5.00</span><span class="n">36,640</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-08</span><span class="side-b">B</span><span>588000</span><span class="n">30000</span><span class="n">1.018</span><span class="n">6.00</span><span class="n">30,540</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-05</span><span class="side-s">S</span><span>588000</span><span class="n">30000</span><span class="n">1.031</span><span class="n">6.00</span><span class="n">30,930</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-04</span><span class="side-b">B</span><span>002594</span><span class="n">100</span><span class="n">262.40</span><span class="n">5.00</span><span class="n">26,240</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-03</span><span class="side-s">S</span><span>002594</span><span class="n">100</span><span class="n">266.90</span><span class="n">5.00</span><span class="n">26,690</span><span class="t1">T1</span></div>
-    <div class="brow"><span>12-02</span><span class="side-b">B</span><span>113052</span><span class="n">100</span><span class="n">116.80</span><span class="n">2.00</span><span class="n">11,680</span><span class="t0">T0</span></div>
-    <div class="brow"><span>12-01</span><span class="side-s">S</span><span>113052</span><span class="n">100</span><span class="n">119.60</span><span class="n">2.00</span><span class="n">11,960</span><span class="t0">T0</span></div>
-    <div class="brow"><span>11-28</span><span class="side-b">B</span><span>510300</span><span class="n">5000</span><span class="n">3.771</span><span class="n">3.75</span><span class="n">18,855</span><span class="t0">T0</span></div>
-    <div class="brow"><span>11-27</span><span class="side-b">B</span><span>300750</span><span class="n">100</span><span class="n">181.50</span><span class="n">2.50</span><span class="n">18,150</span><span class="t1">T1</span></div>
-    <div class="brow"><span>11-25</span><span class="side-s">S</span><span>300750</span><span class="n">100</span><span class="n">185.80</span><span class="n">2.50</span><span class="n">18,580</span><span class="t1">T1</span></div>
-    <div class="brow"><span>11-24</span><span class="side-b">B</span><span>00700</span><span class="n">100</span><span class="n">408.60</span><span class="n">18.00</span><span class="n">40,860</span><span class="t0">T0</span></div>
-    <div class="brow"><span>11-21</span><span class="side-s">S</span><span>00700</span><span class="n">100</span><span class="n">415.20</span><span class="n">18.00</span><span class="n">41,520</span><span class="t0">T0</span></div>
-    <div class="brow"><span>11-20</span><span class="side-b">B</span><span>600519</span><span class="n">100</span><span class="n">1479.00</span><span class="n">5.00</span><span class="n">147,900</span><span class="t1">T1</span></div>
+    <div class="brow sel"><span>09:42</span><span class="side-b">B</span><span>600519</span><span class="n">100</span><span class="n">1492.00</span><span class="n">5.00</span><span class="n">149,200</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>09:37</span><span class="side-s">S</span><span>002415</span><span class="n">500</span><span class="n">32.85</span><span class="n">5.10</span><span class="n">16,425</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-19</span><span class="side-s">S</span><span>002415</span><span class="n">200</span><span class="n">32.72</span><span class="n">2.00</span><span class="n">6,544</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-19</span><span class="side-b">B</span><span>510300</span><span class="n">10000</span><span class="n">3.902</span><span class="n">7.50</span><span class="n">39,020</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-18</span><span class="side-b">B</span><span>510300</span><span class="n">10000</span><span class="n">3.842</span><span class="n">7.50</span><span class="n">38,420</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-17</span><span class="side-b">B</span><span>00700</span><span class="n">100</span><span class="n">412.00</span><span class="n">18.00</span><span class="n">41,200</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-17</span><span class="side-b">B</span><span>300750</span><span class="n">200</span><span class="n">184.60</span><span class="n">5.00</span><span class="n">36,920</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-16</span><span class="side-b">B</span><span>113052</span><span class="n">100</span><span class="n">118.40</span><span class="n">2.00</span><span class="n">11,840</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-16</span><span class="side-b">B</span><span>002415</span><span class="n">500</span><span class="n">31.20</span><span class="n">5.00</span><span class="n">15,600</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-15</span><span class="side-b">B</span><span>601318</span><span class="n">200</span><span class="n">54.60</span><span class="n">5.00</span><span class="n">10,920</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-15</span><span class="side-s">S</span><span>601318</span><span class="n">200</span><span class="n">53.80</span><span class="n">5.00</span><span class="n">10,760</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-12</span><span class="side-b">B</span><span>600519</span><span class="n">100</span><span class="n">1486.20</span><span class="n">5.00</span><span class="n">148,620</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-11</span><span class="side-s">S</span><span>300750</span><span class="n">200</span><span class="n">190.10</span><span class="n">5.00</span><span class="n">38,020</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-09</span><span class="side-b">B</span><span>300750</span><span class="n">200</span><span class="n">183.20</span><span class="n">5.00</span><span class="n">36,640</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-08</span><span class="side-b">B</span><span>588000</span><span class="n">30000</span><span class="n">1.018</span><span class="n">6.00</span><span class="n">30,540</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-05</span><span class="side-s">S</span><span>588000</span><span class="n">30000</span><span class="n">1.031</span><span class="n">6.00</span><span class="n">30,930</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-04</span><span class="side-b">B</span><span>002594</span><span class="n">100</span><span class="n">262.40</span><span class="n">5.00</span><span class="n">26,240</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-03</span><span class="side-s">S</span><span>002594</span><span class="n">100</span><span class="n">266.90</span><span class="n">5.00</span><span class="n">26,690</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>12-02</span><span class="side-b">B</span><span>113052</span><span class="n">100</span><span class="n">116.80</span><span class="n">2.00</span><span class="n">11,680</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>12-01</span><span class="side-s">S</span><span>113052</span><span class="n">100</span><span class="n">119.60</span><span class="n">2.00</span><span class="n">11,960</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>11-28</span><span class="side-b">B</span><span>510300</span><span class="n">5000</span><span class="n">3.771</span><span class="n">3.75</span><span class="n">18,855</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>11-27</span><span class="side-b">B</span><span>300750</span><span class="n">100</span><span class="n">181.50</span><span class="n">2.50</span><span class="n">18,150</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>11-25</span><span class="side-s">S</span><span>300750</span><span class="n">100</span><span class="n">185.80</span><span class="n">2.50</span><span class="n">18,580</span><span class="tm">T+1</span></div>
+    <div class="brow"><span>11-24</span><span class="side-b">B</span><span>00700</span><span class="n">100</span><span class="n">408.60</span><span class="n">18.00</span><span class="n">40,860</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>11-21</span><span class="side-s">S</span><span>00700</span><span class="n">100</span><span class="n">415.20</span><span class="n">18.00</span><span class="n">41,520</span><span class="tm">T+0</span></div>
+    <div class="brow"><span>11-20</span><span class="side-b">B</span><span>600519</span><span class="n">100</span><span class="n">1479.00</span><span class="n">5.00</span><span class="n">147,900</span><span class="tm">T+1</span></div>
   </div>
   <div class="blotfoot"><span>BUY 9 · SELL 6 · FEE 112.20</span><span>REALIZED <span class="up">+6,420</span></span></div>
   <div class="keyhint"><span>[↑↓] 移动  [ENTER] 展开</span><span>[B] 记成交  [/] 搜索</span><span>[ESC] 返回</span></div>
@@ -392,18 +391,17 @@
       <div class="item"><div class="code"><span>113052</span><span class="up">+2.5</span></div><div class="nm">兴业转债</div><div class="pl up">+295</div></div>
       <div class="item"><div class="code"><span>00700</span><span class="up">+1.9</span></div><div class="nm">腾讯控股</div><div class="pl up">+780</div></div>
       <div class="sect">WATCH 3</div>
-      <div class="item"><div class="code"><span>002594</span><span class="cy">到位</span></div><div class="nm">比亚迪 · T1</div></div>
-      <div class="item"><div class="code"><span>588000</span><span class="cy">到位</span></div><div class="nm">科创50ETF · T0</div></div>
-      <div class="item"><div class="code"><span>113052</span><span class="dim">+1.5%</span></div><div class="nm">兴业转债 · T0</div></div>
+      <div class="item"><div class="code"><span>002594</span><span class="cy">到位</span></div><div class="nm">比亚迪 · T+1</div></div>
+      <div class="item"><div class="code"><span>588000</span><span class="cy">到位</span></div><div class="nm">科创50ETF · T+0</div></div>
+      <div class="item"><div class="code"><span>113052</span><span class="dim">+1.5%</span></div><div class="nm">兴业转债 · T+0</div></div>
       <div class="sect">PLANS 1</div>
-      <div class="item"><div class="code"><span>600519</span><span class="am">WAIT</span></div><div class="nm">趋势回踩 · T1</div></div>
+      <div class="item"><div class="code"><span>600519</span><span class="am">WAIT</span></div><div class="nm">趋势回踩 · T+1</div></div>
     </div>
     <div class="right">
       <div class="rhead">
-        <div><span class="sym">300750</span><span class="nm">宁德时代</span></div>
+        <div><span class="sym">300750</span><span class="nm">宁德时代</span><span class="tm" style="margin-left:4px;">T+1</span></div>
         <div class="pxline"><span class="px">189.25</span><span class="chg">+2.52% · +4.65</span></div>
-        <div style="margin-top:2px;"><span class="badge t1">A股 T+1</span> <span class="faint" style="font-size:8px;">不支持 T+0</span>
-          <span class="badge" style="color:var(--cyan);border-color:#214A4A;margin-left:4px;">POSITION</span></div>
+        <div style="margin-top:2px;"><span class="badge" style="color:var(--cyan);border-color:#214A4A;">POSITION</span></div>
       </div>
       <div class="grid2">
         <div class="cell"><div class="k">QTY</div><div class="v big">200</div></div>
@@ -455,12 +453,12 @@
       </div>
       <div class="rsec">
         <div class="h"><span>REVIEW</span><span class="am">PENDING · 平仓后解锁</span></div>
-        <p>未平仓 200 股；平仓后交易逻辑锁定，仅可补充复盘与偏差标签。</p>
+        <p>未平仓 200 股；平仓后交易逻辑锁定，仅可补充复盘。</p>
       </div>
       <div class="rsec" style="border-bottom:0;">
         <div class="h"><span>THESIS / INVALIDATION</span><span>LOCKED SNAPSHOT</span></div>
         <p>突破 183.5 平台后回踩不破，量能连续 3 日放大。跌破 178 或平台失守证伪。最坏回踩 172（-1.6%）。</p>
-        <p><span class="flagbox">MOOD 平静</span><span class="flagbox">PSYCH 7/10</span><span class="flagbox">CHECK 5/5</span></p>
+        <p><span class="flagbox">MOOD 平静</span><span class="flagbox">PSYCH 7/10</span></p>
       </div>
     </div>
   </div>
@@ -477,7 +475,7 @@
   </div>
   <div class="fields">
     <div class="fld"><div class="k">SIDE · 方向</div><div class="v"><span class="up">BUY 买入</span><small>SELL</small></div></div>
-    <div class="fld"><div class="k">SYMBOL · 标的</div><div class="v">600519 <small>贵州茅台</small></div></div>
+    <div class="fld"><div class="k">SYMBOL · 标的</div><div class="v">600519 <small>贵州茅台</small> <span class="tm">T+1</span></div></div>
     <div class="fld"><div class="k">QTY · 数量</div><div class="v">100 <small>股</small></div></div>
     <div class="fld"><div class="k">PRICE · 价格</div><div class="v">1492.00 <small>CNY</small></div></div>
     <div class="fld"><div class="k">FEE · 手续费</div><div class="v">5.00 <small>CNY</small></div></div>
@@ -486,8 +484,7 @@
     <div class="fld"><div class="k">MARKET · 市场</div><div class="v">stock <small>A股</small></div></div>
   </div>
   <div class="chk">
-    <div class="ok">T+1：A 股股票不支持 T+0，服务端判定；当日买入不可卖出</div>
-    <div class="ok">SIZE：100 股 · 名义 149,200 · 风险额 4,000 / 上限 5,000 · 计划内</div>
+    <div class="ok">SIZE：100 股 · 名义 149,200 · 风险额 4,000 / 上限 5,000</div>
     <div class="info">NOTE：回踩区间内首笔，按计划执行</div>
     <div class="no">OFFLINE：当前显示 12-20 21:18 缓存；提交进入待同步队列</div>
   </div>
@@ -519,23 +516,11 @@
     <div><div class="k">HOLDING</div><div class="v">4 DAYS</div></div>
   </div>
   <div class="rvrow">
-    <div class="k">RESULT · 结果</div>
-    <div class="opts"><span class="onred">WIN 盈利</span><span>LOSS 亏损</span><span>BE 打平</span></div>
+    <div class="k">MOOD · 当时情绪</div>
+    <div class="opts"><span class="on">平静</span><span>急躁</span><span>FOMO</span><span>焦虑</span><span>亢奋</span><span>报复性</span><span>疲惫</span></div>
   </div>
   <div class="rvrow">
-    <div class="k">FOLLOWED PLAN · 是否遵守计划</div>
-    <div class="opts"><span class="on">YES 是</span><span>NO 否</span></div>
-  </div>
-  <div class="rvrow">
-    <div class="k">DEVIATION TAGS · 偏差标签</div>
-    <div class="tagcloud">
-      <span>提前进场</span><span class="strike">追高</span><span>挪止损</span><span>情绪加仓</span>
-      <span>该走没走</span><span>仓位超标</span><span>计划外交易</span><span>没设止损</span>
-      <span>频繁交易</span><span class="on">其它</span>
-    </div>
-  </div>
-  <div class="rvrow">
-    <div class="k">FILLS · 成交回放</div>
+    <div class="k">FILLS</div>
     <div class="ladder" style="font-size:9px;">
       <div class="l"><span>12-16 10:22 BUY 500 @ 31.20</span><span>fee 5.00</span></div>
       <div class="l"><span>12-19 14:05 SELL 200 @ 32.72</span><span>fee 2.00</span></div>
@@ -547,8 +532,8 @@
     <div class="tfield">12-16 31.20 按计划首笔买入；12-19 32.90 分两笔卖出，未贪最后一段，全程未挪止损。<span class="cursor"></span></div>
   </div>
   <div class="rvrow">
-    <div class="k">PSYCH NOTE · 当时情绪</div>
-    <div class="tfield">平静；买入前略犹豫，核对清单 5 项后执行；卖出时无 FOMO。</div>
+    <div class="k">PSYCH NOTE · 心理感受</div>
+    <div class="tfield">平静；买入前略犹豫，卖出时无 FOMO。</div>
   </div>
   <div class="rvrow">
     <div class="k">LESSON · 写给下一次</div>
@@ -558,7 +543,7 @@
     <div class="k">SNAPSHOT · 原计划快照</div>
     <div class="ladder" style="font-size:9px;">
       <div class="l"><span>ENTRY 30.80–31.40 · STOP 30.30 · T 33.50</span><span>情绪 平静</span></div>
-      <div class="l"><span>策略 波段低吸 · 清单 5/5 · 心理分 8</span><span>已锁定</span></div>
+      <div class="l"><span>策略 波段低吸 · 心理分 8</span><span>已锁定</span></div>
     </div>
   </div>
   <div class="rvfoot"><span>[F9] <b>SAVE REVIEW</b></span><span>[ESC] 取消</span><span>1/1 已填写</span></div>
@@ -584,9 +569,11 @@
       <tr><td>可转债套利</td><td class="n">3</td><td class="n">100%</td><td class="n am">+0.71</td><td class="n up">+1,560</td><td class="n">3.40</td></tr>
     </table>
     <table class="mtable">
-      <tr><th>FOLLOW PLAN</th><th class="n">N</th><th class="n">WIN%</th><th class="n">AVG_R</th><th>BAR</th></tr>
-      <tr><td class="dn">遵守计划</td><td class="n">18</td><td class="n">67%</td><td class="n am">+0.94</td><td><span class="mbar" style="width:74px"></span></td></tr>
-      <tr><td class="up">偏离计划</td><td class="n">9</td><td class="n">33%</td><td class="n dn">-0.31</td><td><span class="mbar red" style="width:24px"></span></td></tr>
+      <tr><th>MOOD</th><th class="n">N</th><th class="n">WIN%</th><th class="n">AVG_R</th><th>BAR</th></tr>
+      <tr><td>平静</td><td class="n">12</td><td class="n">75%</td><td class="n am">+0.92</td><td><span class="mbar" style="width:64px"></span></td></tr>
+      <tr><td>犹豫</td><td class="n">6</td><td class="n">50%</td><td class="n am">+0.30</td><td><span class="mbar" style="width:30px"></span></td></tr>
+      <tr><td>FOMO</td><td class="n">4</td><td class="n">25%</td><td class="n dn">-0.45</td><td><span class="mbar red" style="width:18px"></span></td></tr>
+      <tr><td>焦虑</td><td class="n">3</td><td class="n">33%</td><td class="n dn">-0.10</td><td><span class="mbar red" style="width:14px"></span></td></tr>
     </table>
     <table class="mtable">
       <tr><th>MONTH</th><th class="n">N</th><th class="n">WIN%</th><th class="n">AVG_R</th><th>TREND</th></tr>
@@ -628,7 +615,6 @@
     <div class="cfgrow"><span class="k">font_size</span><span class="v">11px MONO</span></div>
     <div class="cfgrow"><span class="k">density</span><span class="v">COMPACT · 20 ROWS</span></div>
     <div class="cfgrow"><span class="k">tabular_nums</span><span class="v on">[ON]</span></div>
-    <div class="cfgrow"><span class="k">show_daytrade</span><span class="v on">[ON] 服务端判定</span></div>
     <div class="cfgrow"><span class="k">quote_refresh</span><span class="v">MANUAL / OPEN</span></div>
     <div class="cfgrow"><span class="k">compact_columns</span><span class="v on">[ON] 8 列对齐</span></div>
     <div class="cfgrow"><span class="k">show_fees</span><span class="v on">[ON]</span></div>
@@ -642,7 +628,7 @@
     <div class="cfgrow"><span class="k">cache_rows</span><span class="v">account, plans, watches, stats</span></div>
     <div class="cfgsec">SESSION · 会话</div>
     <div class="cfgrow"><span class="k">token_expire</span><span class="v">7 DAYS</span></div>
-    <div class="cfgrow"><span class="k">logout</span><span class="v up">[ CONFIRM ]</span></div>
+    <div class="cfgrow"><span class="k">logout</span><span class="v up">[ 退出 ]</span></div>
     <div class="cfgrow"><span class="k">version</span><span class="v faint">2.2.0-build</span></div>
   </div>
   <div class="keyhint"><span>[SPACE] 切换  [ENTER] 展开</span><span>[ESC] 返回</span></div>

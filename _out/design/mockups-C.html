@@ -27,6 +27,7 @@
   }
   .num{font-family:var(--mono); font-variant-numeric:tabular-nums;}
   .up{color:var(--coral);} .dn{color:var(--green);}
+  .tmark{font-family:var(--mono); font-size:10px; color:var(--faint); font-weight:400; letter-spacing:.02em;}
   .status{
     height:44px; flex:0 0 44px; display:flex; align-items:flex-end; justify-content:space-between;
     padding:0 22px 9px; font-size:11px; color:var(--ink2);
@@ -155,9 +156,6 @@
   .band .v small{font-family:var(--sans); font-size:9px; font-weight:400; color:var(--ink2); display:block; margin-top:2px;}
   .csec{padding:13px 22px 0;}
   .csec h4{margin:0 0 4px; font-size:11px; letter-spacing:.08em; color:var(--ink2); font-weight:600;}
-  .check{display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px;}
-  .check .m{width:16px; height:16px; flex:0 0 16px; border:1.5px solid var(--green); color:var(--green); font-size:11px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
-  .check small{display:block; font-size:10.5px; color:var(--ink2); margin-top:2px;}
   .moods{display:flex; flex-wrap:wrap; gap:6px 8px; padding-top:4px;}
   .moods span{font-size:11px; padding:3px 8px; border:1px solid var(--line2); color:var(--ink2);}
   .moods .on{border-color:var(--ink); background:var(--ink); color:var(--bg);}
@@ -278,7 +276,7 @@
   .sethead h2{margin:0; font-size:28px; font-weight:700; letter-spacing:-.01em;}
   .sethead p{margin:4px 0 0; font-size:11.5px; color:var(--ink2);}
   .offlinenote{
-    margin:0 22px 6px; padding:7px 0 7px 10px; border-left:2px solid var(--coral); background:var(--bg2);
+    margin:0 22px 6px; padding:7px 0 7px 10px; border-left:2px solid var(--coral);
     font-size:10.5px; color:var(--ink2); line-height:1.5;
   }
   .sgroup{padding:11px 22px 2px; font-size:10px; color:var(--faint); letter-spacing:.12em;}
@@ -326,8 +324,8 @@
       <div class="task">
         <div class="mark"></div>
         <div class="main">
-          <div class="t1"><span class="code">600519</span>贵州茅台 · 回踩 <b class="num">1480–1495</b> 买入</div>
-          <div class="t2">趋势回踩 · 止损 <b>1452.00</b> · 服务端仓位 <b>100 股</b> · A股 T+1</div>
+          <div class="t1"><span class="code">600519</span>贵州茅台 <span class="tmark">T+1</span> · 回踩 <b class="num">1480–1495</b> 买入</div>
+          <div class="t2">趋势回踩 · 止损 <b>1452.00</b> · 服务端仓位 <b>100 股</b></div>
         </div>
         <div class="end wait">等信号</div>
       </div>
@@ -337,16 +335,16 @@
       <div class="task">
         <div class="mark now">!</div>
         <div class="main">
-          <div class="t1"><span class="code">002594</span>比亚迪 · 已进入观察区间</div>
-          <div class="t2">现价 <b>271.40</b> · 区间 <b>268–275</b> · 到上沿 <b>1.3%</b> · 关注度 ★★★</div>
+          <div class="t1"><span class="code">002594</span>比亚迪 <span class="tmark">T+1</span> · 已进入观察区间</div>
+          <div class="t2">现价 <b>271.40</b> · 区间 <b>268–275</b> · 到上沿 <b>1.3%</b></div>
         </div>
         <div class="end go">看执行单 →</div>
       </div>
       <div class="task">
         <div class="mark now">!</div>
         <div class="main">
-          <div class="t1"><span class="code">588000</span>科创50ETF · 已进入观察区间</div>
-          <div class="t2">现价 <b>1.032</b> · 区间 <b>1.020–1.045</b> · T+0 · 关注度 ★★★</div>
+          <div class="t1"><span class="code">588000</span>科创50ETF <span class="tmark">T+0</span> · 已进入观察区间</div>
+          <div class="t2">现价 <b>1.032</b> · 区间 <b>1.020–1.045</b></div>
         </div>
         <div class="end go">看执行单 →</div>
       </div>
@@ -357,7 +355,7 @@
         <div class="mark"></div>
         <div class="main">
           <div class="t1"><span class="code">002415</span>海康威视 · 写复盘</div>
-          <div class="t2">昨日平仓 · 盈利 <b class="dn">+1,650</b> · 系统 R <b>+1.8</b> · 持有 4 天</div>
+          <div class="t2">昨日平仓 · 盈利 <b class="dn">+1,650</b> · 持有 4 天</div>
         </div>
         <div class="end">去复盘</div>
       </div>
@@ -365,13 +363,13 @@
         <div class="mark"></div>
         <div class="main">
           <div class="t1"><span class="code">601318</span>中国平安 · 写复盘</div>
-          <div class="t2">昨日平仓 · 亏损 <b class="up">-800</b> · 系统 R <b>-1.0</b> · 持有 2 天</div>
+          <div class="t2">昨日平仓 · 亏损 <b class="up">-800</b> · 持有 2 天</div>
         </div>
         <div class="end">去复盘</div>
       </div>
     </div>
     <div class="guard">
-      持仓守护：<b>300750</b> 189.25，距止损 178.00 还有 <b>5.9%</b>；<b>600519</b> 1512.80，未到买点；其余 3 只无动作。
+      持仓：<b>300750</b> 189.25，距止损 178.00 还有 <b>5.9%</b>；<b>600519</b> 1512.80，未到买点；其余 3 只无动作。
     </div>
   </div>
   <div class="cta">
@@ -407,16 +405,16 @@
       <div class="trow">
         <div class="box"></div>
         <div class="txt">
-          <div class="a"><span class="code">002594</span>比亚迪 · 到区间后决定是否买</div>
-          <div class="b">271.40 ∈ 268–275 · 止损 <span class="num">258.00</span> · 服务端仓位 <span class="num">300 股</span> · T+1</div>
+          <div class="a"><span class="code">002594</span>比亚迪 <span class="tmark">T+1</span> · 已到区间 268–275</div>
+          <div class="b">现价 271.40 · 止损 <span class="num">258.00</span> · 服务端仓位 <span class="num">300 股</span></div>
         </div>
         <div class="tag">执行</div>
       </div>
       <div class="trow">
         <div class="box"></div>
         <div class="txt">
-          <div class="a"><span class="code">588000</span>科创50ETF · 到区间后决定是否买</div>
-          <div class="b">1.032 ∈ 1.020–1.045 · T+0 · 关注度 ★★★</div>
+          <div class="a"><span class="code">588000</span>科创50ETF <span class="tmark">T+0</span> · 已到区间 1.020–1.045</div>
+          <div class="b">现价 1.032</div>
         </div>
         <div class="tag">执行</div>
       </div>
@@ -434,7 +432,7 @@
         <div class="box"></div>
         <div class="txt">
           <div class="a"><span class="code">002415</span>海康威视 · 写复盘</div>
-          <div class="b">盈利 +1,650 · +1.8R · 波段低吸</div>
+          <div class="b">盈利 +1,650 · 波段低吸</div>
         </div>
         <div class="tag">复盘</div>
       </div>
@@ -442,7 +440,7 @@
         <div class="box"></div>
         <div class="txt">
           <div class="a"><span class="code">601318</span>中国平安 · 写复盘</div>
-          <div class="b">亏损 -800 · -1.0R · 趋势回踩</div>
+          <div class="b">亏损 -800 · 趋势回踩</div>
         </div>
         <div class="tag">复盘</div>
       </div>
@@ -458,8 +456,8 @@
       <div class="trow">
         <div class="box"></div>
         <div class="txt">
-          <div class="a"><span class="code">113052</span>兴业转债 · 继续观察，区间 117.5–119.5</div>
-          <div class="b">现价 121.35 高于区间 · T+0 · 关注度 ★★</div>
+          <div class="a"><span class="code">113052</span>兴业转债 <span class="tmark">T+0</span> · 继续观察，区间 117.5–119.5</div>
+          <div class="b">现价 121.35 高于区间</div>
         </div>
         <div class="tag mut">关注</div>
       </div>
@@ -477,21 +475,15 @@
   <div class="status"><span>09:42</span><span class="mode">盘中 · 执行单</span></div>
   <div class="crumb">今天 › 盘中 › 002594 比亚迪</div>
   <div class="itemhead">
-    <div class="code">002594 · A股 · T+1</div>
-    <h2>比亚迪 <span class="px">271.40</span></h2>
-    <div class="sub">已进入观察区间 <b>268–275</b>　关注度 ★★★　策略 波段低吸　关注 12 天</div>
+    <div class="code">002594 · A股</div>
+    <h2><span>比亚迪 <span class="tmark" style="font-size:12px;vertical-align:3px;">T+1</span></span> <span class="px">271.40</span></h2>
+    <div class="sub">已进入观察区间 <b>268–275</b>　策略 波段低吸　关注 12 天</div>
   </div>
   <div class="scroll">
     <div class="band">
       <div><div class="k">买入区间</div><div class="v">268–275<small>当前 271.40</small></div></div>
       <div><div class="k">止损</div><div class="v">258.00<small>单股风险 13.40</small></div></div>
       <div><div class="k">服务端仓位</div><div class="v">300 股<small>名义 81,420 · 16.3%</small></div></div>
-    </div>
-    <div class="csec">
-      <h4>执行前，确认三件事</h4>
-      <div class="check"><span class="m">✓</span><div>趋势还在吗<small>周线向上，日线缩量回踩 20 日线，未破</small></div></div>
-      <div class="check"><span class="m">✓</span><div>愿意在 258.00 认错吗<small>单笔风险 4,020 / 本金 500,000 = 0.8%，低于 1.0% 上限</small></div></div>
-      <div class="check"><span class="m">✓</span><div>清单 5/5 通过吗<small>策略模板「波段低吸」· 立项快照 12-09 21:30</small></div></div>
     </div>
     <div class="csec">
       <h4>情绪</h4>
@@ -504,7 +496,6 @@
       <p class="thesis">“6 月平台 258–262 反复夯实，8 月放量突破后首次缩量回踩。新能源车销量回暖，估值回到中枢下沿。268–275 是平台顶转支撑，止损 258 在平台下沿。”</p>
     </div>
     <div class="csec" style="padding-bottom:8px;">
-      <h4>观察日志</h4>
       <div class="logline"><span class="d">12-19</span><span>缩量回踩 20 日线，量能萎缩至前日六成</span><span class="p">271.40</span></div>
       <div class="logline"><span class="d">12-18</span><span>盘中触及区间上沿 275，等尾盘确认</span><span class="p">269.80</span></div>
       <div class="logline" style="border-bottom:0;"><span class="d">12-16</span><span>首次记录：跌到 266 附近获支撑</span><span class="p">266.20</span></div>
@@ -512,7 +503,7 @@
   </div>
   <div class="cactions">
     <div class="prim">记买入 · 300 股 @ 271.40</div>
-    <div class="sec">继续观察 · 不买</div>
+    <div class="sec">继续观察</div>
   </div>
   <div class="tagline">C3 · 详情 执行单</div>
 </div>
@@ -521,22 +512,18 @@
 <div class="phone">
   <div class="status"><span>09:42</span><span class="mode">今天 · 09:42</span></div>
   <div class="enterhead">
-    <h2>刚做成了一笔？</h2>
-    <p>记下来，它就属于今天。</p>
+    <h2>记一笔成交</h2>
+    <p>本条计入今天 09:42。</p>
   </div>
   <div class="eraseg"><span>买入</span><span class="on">卖出</span></div>
   <div class="ef">
-    <div class="erow"><span class="k">标的</span><span class="v">300750 <small>宁德时代</small></span><span class="u">A股 T+1</span></div>
+    <div class="erow"><span class="k">标的</span><span class="v">300750 <small>宁德时代</small> <span class="tmark">T+1</span></span><span class="u">A股</span></div>
     <div class="erow"><span class="k">数量</span><span class="v num">200 <small>股</small></span><span class="u">可卖 200</span></div>
     <div class="erow"><span class="k">价格</span><span class="v num">189.25 <small>CNY</small></span><span class="u">现价 189.25</span></div>
     <div class="erow"><span class="k">手续费</span><span class="v num">5.00 <small>CNY</small></span><span class="u">自动带出</span></div>
     <div class="erow"><span class="k">时间</span><span class="v cn">今天 09:42</span><span class="u">现在</span></div>
     <div class="erow"><span class="k">关联</span><span class="v cn">趋势突破 · #P-0418</span><span class="u">自动</span></div>
     <div class="erow" style="border-bottom:0;"><span class="k">备注</span><span class="v cn" style="font-weight:400;color:var(--ink2);">回踩 5 日线后按计划执行</span></div>
-  </div>
-  <div class="devq">
-    <span>这笔偏离计划了吗？</span>
-    <span class="opts"><span class="on">没有</span><span>有偏离</span></span>
   </div>
   <div class="pad">
     <span>1</span><span>2</span><span>3</span>
@@ -552,9 +539,8 @@
 <div class="phone">
   <div class="status"><span>09:42</span><span class="mode">盘后 · 复盘</span></div>
   <div class="steps">
-    <div class="s"><b>1</b>结果</div><div class="line"></div>
-    <div class="s on"><b>2</b>执行</div><div class="line"></div>
-    <div class="s"><b>3</b>教训</div>
+    <div class="s on"><b>1</b>情绪与过程</div><div class="line"></div>
+    <div class="s"><b>2</b>教训</div>
   </div>
   <div class="rvtop">
     <div class="who"><b>002415</b> 海康威视 · 波段低吸 · 持有 4 天 · 2 笔成交</div>
@@ -562,34 +548,19 @@
   </div>
   <div class="scroll">
     <div class="rvsec">
-      <h4>这笔交易的结果</h4>
-      <div class="choice3"><span class="on">盈利</span><span>亏损</span><span>打平</span></div>
-    </div>
-    <div class="rvsec">
-      <h4>你按计划做了吗？</h4>
-      <div class="choice2"><span class="on">是 · 按计划</span><span>否 · 有偏离</span></div>
-    </div>
-    <div class="rvsec">
       <h4>计划 vs 实际</h4>
       <div class="rline2" style="padding:3px 0;"><span>入场 30.80–31.40</span><b>31.20</b></div>
       <div class="rline2" style="padding:3px 0;"><span>止损 30.30</span><b>未移动</b></div>
       <div class="rline2" style="padding:3px 0;border-bottom:0;"><span>目标 33.50</span><b>32.85 先止盈</b></div>
     </div>
     <div class="rvsec">
-      <h4>偏差标签（没有就留空）</h4>
-      <div class="chips">
-        <span>提前进场</span><span class="no">追高</span><span>挪止损</span><span>情绪加仓</span>
-        <span>该走没走</span><span>仓位超标</span><span>计划外交易</span><span>没设止损</span>
-        <span>频繁交易</span><span>其它</span>
-      </div>
-    </div>
-    <div class="rvsec">
       <h4>执行过程</h4>
       <div class="rline cursor"><span class="lab">发生了什么</span>12-16 31.20 首笔买入；12-19 放量冲高 32.90 分两笔卖出，没贪最后一段。</div>
     </div>
     <div class="rvsec">
-      <h4>当时情绪</h4>
-      <div class="rline"><span class="lab">写下感受</span>平静，买入前有点犹豫，但清单核过 5 项后照做；卖出时没有 FOMO。</div>
+      <h4>当时情绪（点选）</h4>
+      <div class="moods"><span class="on">平静</span><span>急躁</span><span>FOMO</span><span>焦虑</span><span>亢奋</span><span>报复性</span><span>疲惫</span></div>
+      <div class="rline" style="margin-top:4px;"><span class="lab">写下感受</span>买入前有点犹豫，卖出时没有 FOMO。</div>
     </div>
     <div class="rvsec">
       <h4>写给下一次的一句话</h4>
@@ -605,8 +576,8 @@
   <div class="status"><span>09:42</span><span class="mode">统计 · 节奏</span></div>
   <div class="rhhead">
     <div class="kicker" style="font-size:11px;letter-spacing:.18em;color:var(--ink2);">这个月 · 12月</div>
-    <div class="sentence" style="margin-top:6px;">你遵守了 <strong>12</strong> 次计划，<br>仅有 <em>4</em> 次偏离。</div>
-    <div class="streak">连续 <b>5</b> 笔按计划执行 · 已复盘 <b>27</b> 笔 · 胜率 <b>55.6%</b> · 平均 <b>+0.62R</b></div>
+    <div class="sentence" style="margin-top:6px;">这个月 <strong>9</strong> 笔已复盘，<br>平均 <em>+0.75R</em>。</div>
+    <div class="streak">已复盘 <b>27</b> 笔 · 胜率 <b>55.6%</b> · 平均 <b>+0.62R</b> · 本月 <b>9</b> 笔</div>
   </div>
   <div class="scroll">
     <div class="cal">
@@ -621,8 +592,8 @@
       </div>
     </div>
     <div class="legend">
-      <span><i style="background:#C9DFC8;"></i>遵守计划</span>
-      <span><i style="background:#F2C9B8;"></i>偏离</span>
+      <span><i style="background:#C9DFC8;"></i>盈利日</span>
+      <span><i style="background:#F2C9B8;"></i>亏损日</span>
       <span><i style="background:var(--bg2);"></i>无交易</span>
       <span><i style="outline:2px solid var(--ink); outline-offset:-2px;"></i>今天</span>
     </div>
@@ -634,10 +605,11 @@
       <div class="strrow"><span>可转债套利</span><span class="bar"><i style="width:100%"></i></span><span class="v">100% · +0.71R</span></div>
     </div>
     <div class="rblock" style="padding-top:8px;">
-      <h4><span>遵守 vs 偏离</span><span>平均R</span></h4>
-      <div class="rline2"><span>遵守计划 · 18 笔 · 67%</span><b class="dn">+0.94R</b></div>
-      <div class="rline2"><span>偏离计划 · 9 笔 · 33%</span><b class="up">-0.31R</b></div>
-      <div class="rline2" style="border-bottom:0;"><span>最常犯：追高 5 次 · 提前进场 4 次 · 该走没走 3 次</span></div>
+      <h4><span>按情绪</span><span>平均R</span></h4>
+      <div class="rline2"><span>平静 · 12 笔 · 75%</span><b class="dn">+0.92R</b></div>
+      <div class="rline2"><span>犹豫 · 6 笔 · 50%</span><b class="dn">+0.30R</b></div>
+      <div class="rline2"><span>FOMO · 4 笔 · 25%</span><b class="up">-0.45R</b></div>
+      <div class="rline2" style="border-bottom:0;"><span>焦虑 · 3 笔 · 33%</span><b class="up">-0.10R</b></div>
     </div>
     <div class="rblock" style="padding-top:8px;">
       <h4><span>最近 4 个月</span><span>胜率 · 平均R</span></h4>
@@ -661,7 +633,7 @@
   <div class="status"><span>09:42</span><span class="mode">我的规则</span></div>
   <div class="sethead">
     <h2>我的规则</h2>
-    <p>提醒、风险、数据——以及这个 App 怎么替你记事。</p>
+    <p>提醒、风险、数据与账户设置。</p>
   </div>
   <div class="offlinenote">现在显示 <b>12-20 21:18</b> 的本地缓存；记下的内容会在联网后写进服务器。</div>
   <div class="scroll">
@@ -670,7 +642,6 @@
     <div class="srow"><span class="k">默认单笔风险<small>仓位 = 风险额 ÷ 距止损</small></span><span class="v">1.0%</span></div>
     <div class="srow"><span class="k">策略模板</span><span class="v">4 个 ›</span></div>
     <div class="srow"><span class="k">情绪词</span><span class="v">7 个 ›</span></div>
-    <div class="srow"><span class="k">T+0 判定</span><span class="v">服务端自动判断</span></div>
     <div class="sgroup">提醒</div>
     <div class="srow"><span class="k">开盘前提醒<small>检查计划与关注区间</small></span><span class="v on">09:25 · 开</span></div>
     <div class="srow"><span class="k">收盘复盘提醒<small>把没写的复盘列出来</small></span><span class="v on">15:30 · 开</span></div>
@@ -690,12 +661,11 @@
   <div class="status"><span>09:42</span><span class="mode">盘中 · 无待办</span></div>
   <div class="ehead">
     <div class="d">今天 · 12月21日 周一</div>
-    <div class="m">没有需要你做的事。</div>
+    <div class="m">今日待办 0 项。</div>
   </div>
   <div class="ebody">
-    <h2>今天没事可做。</h2>
-    <p>没有到区间的关注，没有待触发的计划，也没有等着复盘的交易。5 只持仓都离止损很远，不需要动。</p>
-    <p style="font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:14px;letter-spacing:.05em;">不操作，也是一种执行。</p>
+    <h2>今日无待办。</h2>
+    <p>没有到区间的关注，没有待触发的计划，也没有待复盘的交易。5 只持仓均未触及止损。</p>
   </div>
   <div class="edraw">
     <svg viewBox="0 0 346 96" fill="none">
