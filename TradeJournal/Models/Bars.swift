@@ -164,8 +164,13 @@ enum KPeriod: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
-    /// 列表缩略图固定 60 根：缩略图要的是形状，不是序列。
-    static let miniLimit = 60
+    /// 列表缩略图固定 30 根：缩略图要的是形状，不是序列。
+    ///
+    /// 1.18.0：60 → 30。60 根画在约 330pt 宽的缩略图里，每根只有 5.5pt、
+    /// 蜡烛身宽不到 3pt，密成一团，形状根本读不出来；30 根时每根 11pt、
+    /// 身宽约 6pt，一屏半年的走势才看得出是涨还是横。
+    /// 少取一半也顺带省了列表里每行一次的绘图量（几十行 × 60 根）。
+    static let miniLimit = 30
 
     /// 默认周期：日 K。大多数人打开一只票先看日线。
     static let fallback = KPeriod.day

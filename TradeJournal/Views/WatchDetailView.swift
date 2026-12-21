@@ -21,6 +21,10 @@ struct WatchDetailView: View {
     @State private var busy = false
     /// Which log row is mid-delete, so only that row shows a spinner.
     @State private var busyLogID: Int?
+    /// 1.18.0：小笔点进来时编辑页开在哪一块。nil = 从头开始。
+    @State private var editTarget: WatchField?
+    /// 1.18.0：本金 PATCH 失败时的可见提示（在仓位卡下方原地显示）。
+    @State private var accountSizeError: String?
 
     var body: some View {
         PageScroll {
@@ -48,6 +52,8 @@ struct WatchDetailView: View {
             }
         }
         .sheet(item: $sheet, onDismiss: {
+            // 1.18.0：小笔目标只对「这一次打开」有效，关掉就清。
+            editTarget = nil
             reload()
         }) { which in
             if let watch = watch {
@@ -59,11 +65,17 @@ struct WatchDetailView: View {
                     WatchLogEntryView(watchID: watch.id, editing: log)
                         .environmentObject(session)
                 case .editWatch:
-                    WatchEditView(mode: .edit(watch))
+                    WatchEditView(mode: .edit(watch), scrollTo: editTarget)
                         .environmentObject(session)
                 case .convert:
                     PlanEditView(mode: .convert(watch))
                         .environmentObject(session)
+                case .accountSize:
+                    // 1.18.0：本金入口。和计划详情用同一个输入框组件，
+                    // 同样走「等请求结束才关」的协议（见 PlanDetailView 注释）。
+                    AccountSizeSheet(current: watch.accountSize, onSave: { value in
+                        await saveAccountSize(value, watch: watch)
+                    })
                 }
             }
         }
@@ -119,14 +131,21 @@ struct WatchDetailView: View {
                     }
                     // The strategy is picked while it is still an idea, so it
                     // belongs up here with the identity, not buried in the form.
-                    if !watch.strategyName.isEmpty {
-                        HStack(spacing: 5) {
-                            Text("想怎么做")
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.ink3)
-                            Text(watch.strategyName)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(theme.accent)
+                    //
+                    // 1.18.0：原来整行只在 `strategyName` 非空时渲染，于是
+                    // 「还没选策略」时这一块根本不存在——小笔也就无处可挂。
+                    // 现在恒定渲染：没选就写「未选」，小笔永远可达。
+                    // 子视图数量恒定，不会因为选了策略而让卡片高度跳变。
+                    HStack(spacing: 5) {
+                        Text("想怎么做")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.ink3)
+                        Text(watch.strategyName.isEmpty ? "未选策略" : watch.strategyName)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(watch.strategyName.isEmpty ? theme.ink3 : theme.accent)
+                        Spacer(minLength: 0)
+                        editPencil(label: "编辑想怎么做") {
+                            openEditor(.thesis)
                         }
                     }
                     Hairline()
@@ -156,10 +175,24 @@ struct WatchDetailView: View {
         if let size = watch.size {
             if size.ok || !size.reason.isEmpty {
                 TJSectionGroup {
-                    PositionCard(size: PositionMath.from(size),
-                                 batches: size.batches,
-                                 accountSize: watch.accountSize,
-                                 riskPct: watch.riskPct)
+                    VStack(alignment: .leading, spacing: 8) {
+                        PositionCard(size: PositionMath.from(size),
+                                     batches: size.batches,
+                                     accountSize: watch.accountSize,
+                                     riskPct: watch.riskPct,
+                                     // 1.18.0：缺本金时这里直接给「填本金」。
+                                     onEditAccountSize: {
+                                         accountSizeError = nil
+                                         sheet = .accountSize
+                                     })
+                        // PATCH 失败的可见出口（与计划详情同一套做法）。
+                        if let accountSizeError = accountSizeError {
+                            Text(accountSizeError)
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.up)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
             } else if !watch.watchBatches.isEmpty {
                 // Older server: no size block, but the staged entries are still
@@ -192,6 +225,19 @@ struct WatchDetailView: View {
         TJSection(SectionHeader(1, "关注理由")) {
             FloatingCard {
                 VStack(alignment: .leading, spacing: 10) {
+                    // 1.18.0：触发条件 / 备注这块加小笔 → 编辑页「观察什么」。
+                    // 放在这块最上面一行而不是塞在「触发条件」标签旁：
+                    // 两者同属一个 section，一个入口够了，两个小笔只会让人
+                    // 猜「它们是不是改不同的东西」。
+                    HStack(spacing: 0) {
+                        Text("触发条件 / 备注")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                        Spacer(minLength: 0)
+                        editPencil(label: "编辑触发条件与备注") {
+                            openEditor(.trigger)
+                        }
+                    }
                     Text(watch.thesis.isEmpty ? "未填写" : watch.thesis)
                         .font(.system(size: 13, design: .serif))
                         .foregroundColor(watch.thesis.isEmpty ? theme.ink3 : theme.ink)
@@ -409,6 +455,76 @@ struct WatchDetailView: View {
         }
     }
 
+    // MARK: 1.18.0 就地编辑 / 本金入口
+
+    /// 卡片上的小笔：字形 13pt + 30×30 命中区 + 显式 contentShape。
+    /// 和 `CardTitle.onEdit` 同一套尺寸，两处小笔在页面上看起来一样大。
+    private func editPencil(label: String, action: @escaping () -> Void) -> some View {
+        return Button(action: {
+            Haptics.tap()
+            action()
+        }) {
+            Image(systemName: "pencil")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(theme.ink3)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(label)
+    }
+
+    /// 打开编辑页并滚到指定区块。`editTarget` 必须先于 `sheet` 赋值。
+    private func openEditor(_ field: WatchField) {
+        editTarget = field
+        sheet = .editWatch
+    }
+
+    /// 本金直接 PATCH 到服务端。
+    ///
+    /// 关注记录没有「局部字段」的 PATCH：`WatchBody` 是全量 body，
+    /// 服务端对 `thesis` / `trigger` / `notes` 等文本字段是整条覆盖，
+    /// 所以这里把关注记录里已有的值原样带上，只改 `accountSize`。
+    /// 其余数字字段（区间 / 止损 / 风险 / 分批）也原样回传——
+    /// 少传一个就会被服务端当成「清空」，那是比不改更糟的结果。
+    ///
+    /// 失败时写 `accountSizeError` + `Haptics.error()`，卡片下方原地可见。
+    private func saveAccountSize(_ value: Double, watch: Watch) async -> String? {
+        busy = true
+        accountSizeError = nil
+        let body = WatchBody(symbol: watch.symbol,
+                             name: watch.name,
+                             market: watch.market,
+                             direction: watch.direction,
+                             thesis: watch.thesis,
+                             watchLow: watch.watchLow,
+                             watchHigh: watch.watchHigh,
+                             triggerCondition: watch.triggerCondition,
+                             priority: watch.priority,
+                             notes: watch.notes,
+                             strategyID: watch.strategyID,
+                             watchStop: watch.watchStop,
+                             accountSize: value,
+                             riskPct: watch.riskPct,
+                             watchBatches: watch.watchBatches)
+        do {
+            let updated = try await session.api.updateWatch(id: watch.id, body: body)
+            await MainActor.run {
+                self.watch = updated
+                busy = false
+                accountSizeError = nil
+            }
+            return nil
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            await MainActor.run {
+                busy = false
+                accountSizeError = "账户本金没保存成功：\(message)"
+            }
+            return "账户本金没保存成功：\(message)"
+        }
+    }
+
     private func sortedLogs(_ logs: [WatchLog]) -> [WatchLog] {
         return logs.sorted { lhs, rhs in
             if lhs.date != rhs.date { return lhs.date > rhs.date }
@@ -532,6 +648,8 @@ enum WatchSheet: Identifiable {
     case editLog(WatchLog)
     case editWatch
     case convert
+    /// 1.18.0：账户本金输入框。合并进这个枚举而不是再挂一个 `.sheet`。
+    case accountSize
 
     var id: String {
         switch self {
@@ -539,6 +657,7 @@ enum WatchSheet: Identifiable {
         case .editLog(let log): return "edit-log-\(log.id)"
         case .editWatch: return "edit-watch"
         case .convert: return "convert"
+        case .accountSize: return "account-size"
         }
     }
 }

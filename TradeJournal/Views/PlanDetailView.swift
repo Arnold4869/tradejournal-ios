@@ -24,6 +24,19 @@ struct PlanDetailView: View {
     /// 「关注期间的记录」区块是否展开。默认收起：它是一段历史，
     /// 不该抢「立项时写的 / 实际执行 / 复盘」这三段的注意力。
     @State private var showSourceLogs = false
+    /// 1.18.0：点小笔时「编辑页开在哪一块」。nil = 从头开始。
+    ///
+    /// 和 `sheet` 一起用：`sheet = .editPlan` 之前先把它设好，
+    /// `PlanEditView(scrollTo:)` 读它决定滚到哪。`onDismiss` 里清回 nil，
+    /// 否则下一次从右上角「编辑」进来会莫名其妙又滚一次。
+    @State private var editTarget: PlanField?
+    /// 1.18.0：本金 PATCH 失败时的那一句提示。
+    ///
+    /// 单独立一个 `@State` 而不是塞进 `notice`：`notice` 那一块在页面上
+    /// 位于 K 线下方，本金格在更下面的「计划参数」卡里，写进 `notice`
+    /// 用户可能根本滚不到。这里在参数卡内部原地显示（见 `accountSizeTile`），
+    /// 保证「点了保存却失败」一定有可见的出口。
+    @State private var accountSizeError: String?
 
     /// Shared 2-up grid geometry for the plan parameter / position tables.
     private let twoColumns = [GridItem(.flexible(), spacing: 12),
@@ -56,6 +69,10 @@ struct PlanDetailView: View {
             }
         }
         .sheet(item: $sheet, onDismiss: {
+            // 1.18.0：`editTarget` 只在「这一次打开编辑页」有效，关掉就清。
+            // 不清的话，下一次从右上角「编辑」进来会沿用上次的小笔目标，
+            // 页面莫名其妙又滚到别处。
+            editTarget = nil
             reload()
         }) { which in
             if let plan = plan {
@@ -70,8 +87,20 @@ struct PlanDetailView: View {
                     ReviewEditView(plan: plan)
                         .environmentObject(session)
                 case .editPlan:
-                    PlanEditView(mode: .edit(plan))
+                    // 1.18.0：`editTarget` 为 nil 时 = 从头开始（右上角「编辑」
+                    // 和底部「编辑计划」都走这条），非 nil 时滚到那一块。
+                    PlanEditView(mode: .edit(plan), scrollTo: editTarget)
                         .environmentObject(session)
+                case .accountSize:
+                    // 1.18.0：本金输入框。保存后直接 PATCH，**不进编辑页**——
+                    // 这是老板「本金在哪填」的正解。
+                    //
+                    // 闭包等请求结束才返回：成功返回 nil（输入框自己关掉），
+                    // 失败返回原因（输入框留在原地显示，用户改完可重试）。
+                    // 这样 sheet 的 onDismiss→reload 一定发生在 PATCH 之后。
+                    AccountSizeSheet(current: plan.accountSize, onSave: { value in
+                        await saveAccountSize(value, plan: plan)
+                    })
                 }
             }
         }
@@ -265,20 +294,42 @@ struct PlanDetailView: View {
     private func planGridCard(_ plan: Plan) -> some View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 12) {
-                CardTitle("计划参数")
+                // 1.18.0：小笔 → 编辑页「价位与仓位」那一块
+                // （买点 / 止损 / 仓位 / 风险 / 本金都在那里）。
+                CardTitle("计划参数", onEdit: {
+                    openEditor(.levels)
+                })
                 LazyVGrid(columns: twoColumns, alignment: .leading, spacing: 12) {
                     ValueTile("买点", plan.planEntry.isEmpty ? "—" : plan.planEntry, mono: false)
                     ValueTile("止损", TJFormat.price(plan.planStop))
                     ValueTile("仓位", plan.planSize.isEmpty ? "—" : plan.planSize, mono: false)
                     ValueTile("单笔风险", plan.riskPct == nil ? "—" : TJFormat.pct(plan.riskPct))
-                    ValueTile("账户本金", plan.accountSize == nil ? "未填" : TJFormat.money(plan.accountSize))
+                    // 1.18.0：本金这一格改成「点一下就能填」。
+                    // 老板原话「现在你必须输入全部本金，本金我在哪里输入？
+                    // 你也没说，也不知道在哪输入现在」——原来这里是纯展示，
+                    // 未填时只显示「未填」，没有任何入口。
+                    accountSizeTile(plan)
                     ValueTile("信心", plan.psychScore == nil ? "—" : "\(plan.psychScore ?? 0) / 5")
                     ValueTile("情绪", plan.mood.isEmpty ? "—" : plan.mood.joined(separator: "、"), mono: false)
+                }
+
+                // 本金 PATCH 失败的出口：贴着参数卡内部显示，不丢到页面下方。
+                // 文案带「重试」语义靠用户再点一次那一格，所以这里只报原因。
+                if let accountSizeError = accountSizeError {
+                    Text(accountSizeError)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.up)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 // The size block: what the capital and stop price actually
                 // allow, plus how it splits across staged entries. Rendered
                 // even when it cannot be computed — the reason is the answer.
+                //
+                // 1.18.0：这里**不传** `onEditAccountSize`。本金入口就在这张卡
+                // 上方三行的 `accountSizeTile` 里，同一个屏幕里再出现一个
+                // 「填本金」按钮会让「到底点哪个」变成新问题。入口的唯一性
+                // 在这里比「到处都能点」重要。
                 if plan.size.ok || !plan.size.reason.isEmpty {
                     Hairline()
                     PositionCard(size: PositionMath.from(plan.size),
@@ -314,9 +365,26 @@ struct PlanDetailView: View {
                 Hairline()
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("当时写的理由")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(theme.ink3)
+                    // 1.18.0：理由这一块加小笔 → 编辑页「交易逻辑」。
+                    // 原来只有一个 11pt 的灰标题，没有任何编辑入口；
+                    // 老板要「每个需要编辑的东西旁边有个小笔」。
+                    HStack(spacing: 0) {
+                        Text("当时写的理由")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                        Spacer(minLength: 0)
+                        Button(action: {
+                            openEditor(.thesis)
+                        }) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(theme.ink3)
+                                .frame(width: 30, height: 30)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .accessibilityLabel("编辑立项理由")
+                    }
                     Text(plan.thesis.isEmpty ? "未填写" : plan.thesis)
                         .font(.system(size: 13, design: .serif))
                         .foregroundColor(plan.thesis.isEmpty ? theme.ink3 : theme.ink)
@@ -629,6 +697,119 @@ struct PlanDetailView: View {
         }
     }
 
+    // MARK: 1.18.0 就地编辑 / 本金入口
+
+    /// 「账户本金」那一格：未填时是可点的引导，已填时仍可点改。
+    ///
+    /// 尺寸与 `ValueTile` 一致（标签 11pt + 值 14pt 等宽、左对齐、撑满列宽），
+    /// 这样它混在 LazyVGrid 里不会让那一行高度跳变——`ValueTile` 是两行，
+    /// 这里也是两行，标签行高度相同。
+    ///
+    /// 命中区：整格 44pt 左右高（标签 13 + 间距 3 + 值 20 + 上下内边距），
+    /// 横向撑满一列（约 150pt），远大于 30×30；仍然显式 `contentShape`，
+    /// 因为值是 `Text`，不加的话只有字形本身可点。
+    private func accountSizeTile(_ plan: Plan) -> some View {
+        let filled = plan.accountSize != nil
+        return Button(action: {
+            Haptics.tap()
+            accountSizeError = nil
+            sheet = .accountSize
+        }) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("账户本金")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.ink3)
+                HStack(spacing: 4) {
+                    if filled {
+                        NumText(TJFormat.money(plan.accountSize), size: 14,
+                                weight: .medium, color: theme.ink)
+                        // 已填时给一个极小的 pencil：不写「点此修改」这种长文案，
+                        // 一个图标就够——这一格的重点已经从「填」变成「改」。
+                        Image(systemName: "pencil")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(theme.ink3)
+                    } else {
+                        Text("未填 · 点此填写")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(theme.accent)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        // 与同页其它写操作一致：请求在飞时不再接受第二次点击，
+        // 否则连点两下会发两个 PATCH（后到的那个覆盖先到的，结果看运气）。
+        .disabled(busy)
+        .accessibilityLabel(filled ? "修改账户本金" : "填写账户本金")
+    }
+
+    /// 打开编辑页并滚到指定区块。`editTarget` 必须在 `sheet` 之前赋值，
+    /// 否则 sheet 已经用旧的 nil 建好了视图。
+    private func openEditor(_ field: PlanField) {
+        Haptics.tap()
+        editTarget = field
+        sheet = .editPlan
+    }
+
+    /// 本金直接 PATCH 到服务端，成功后 reload。
+    ///
+    /// 只带 `account_size` 一个业务字段。`PlanPatchBody` 的 thesis /
+    /// invalidation / worst_case 三个是**非可选**的必填字段（服务端把它们
+    /// 当「全量覆盖」处理），所以原样回传计划里已有的值——语义仍是「不改」。
+    /// 其余可选字段一律传 nil，`encode(to:)` 会整条省略，服务端就不会动它们。
+    ///
+    /// 失败时写 `accountSizeError`（参数卡内部原地显示）+ `Haptics.error()`，
+    /// **不只写 log**。成功时清掉旧错误并刷新整页，让仓位数字跟着变。
+    private func saveAccountSize(_ value: Double, plan: Plan) async -> String? {
+        busy = true
+        accountSizeError = nil
+        let body = PlanPatchBody(
+            symbol: nil,
+            name: nil,
+            market: nil,
+            direction: nil,
+            strategyID: nil,
+            timeframe: nil,
+            planEntry: nil,
+            planStop: nil,
+            planTargets: nil,
+            planSize: nil,
+            riskPct: nil,
+            accountSize: value,
+            planBatches: nil,
+            thesis: plan.thesis,
+            invalidation: plan.invalidation,
+            worstCase: plan.worstCase,
+            psychScore: nil,
+            mood: plan.mood,
+            psychAnswers: plan.psychAnswers,
+            checklistAnswers: plan.checklistAnswers)
+        do {
+            let updated = try await session.api.updatePlan(id: plan.id, body: body)
+            await MainActor.run {
+                self.plan = updated
+                busy = false
+                accountSizeError = nil
+            }
+            return nil
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            await MainActor.run {
+                busy = false
+                // 两个出口都写：输入框里显示（用户正在看着它），
+                // 参数卡里也留一句（万一输入框被关掉，回到页面仍看得到）。
+                accountSizeError = "账户本金没保存成功：\(message)"
+            }
+            return "账户本金没保存成功：\(message)"
+        }
+    }
+
     // MARK: Helpers
 
     private func suggestedSide(_ plan: Plan) -> TradeSide {
@@ -816,6 +997,9 @@ enum PlanSheet: Identifiable {
     case editTrade(Trade)
     case review
     case editPlan
+    /// 1.18.0：账户本金输入框。合并进这个枚举而不是再挂一个 `.sheet`——
+    /// iOS 16 同一个视图上多个 `.sheet` 只有最后一个生效。
+    case accountSize
 
     var id: String {
         switch self {
@@ -823,6 +1007,7 @@ enum PlanSheet: Identifiable {
         case .editTrade(let trade): return "edit-trade-\(trade.id)"
         case .review: return "review"
         case .editPlan: return "edit-plan"
+        case .accountSize: return "account-size"
         }
     }
 }

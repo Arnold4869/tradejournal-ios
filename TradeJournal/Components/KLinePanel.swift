@@ -49,6 +49,15 @@ struct KLinePanel: View {
     var onExpand: (() -> Void)?
     /// 全屏里手动切横竖；卡片态为 nil（不显示按钮）。
     var onToggleOrientation: (() -> Void)?
+    /// 轻点图本身的回调（1.18.0）。由 `KLineCard` 只在**卡片态**传
+    /// `{ setFullscreen(true) }`，全屏态传 nil——全屏里点图不该退出，
+    /// 退出只走右上角 ×。
+    ///
+    /// 这里只是把回调透传给 `KLineChart(onTapCanvas:)`，**不在这一层挂
+    /// 任何手势**：轻点已经被图内部那个 TapGesture 认领，外层再挂一个
+    /// 只会重演 1.15.0 的「同一轻点被内部吃掉」。
+    /// 默认 nil，所有没传的调用点行为不变。
+    var onTapChart: (() -> Void)? = nil
 
     private var isBusy: Bool {
         if case .loading = state { return true }
@@ -546,21 +555,31 @@ struct KLinePanel: View {
 
     /// 蜡烛图本体。卡片态固定 260pt；全屏态不设高度，跟着可用空间走。
     ///
-    /// 1.16.0：卡片态的「轻点图进全屏」整个删掉了。老板实测轻点进不了全屏，
-    /// 根因是 1.15.0 在 `KLineChart` body 末尾挂的 TapGesture 把同一次轻点
-    /// 吃掉了；与其在两处抢同一个手势，不如把入口换成右下角一个明确的按钮。
-    /// 图上的轻点从今以后只负责清光标（由 `KLineChart` 自己处理）。
+    /// 轻点语义（1.18.0 起）：
+    /// - **卡片态**：轻点图 = 进全屏（回调从图内部那个 TapGesture 出来，
+    ///   见 `KLineChart.onTapCanvas`）。右下角放大按钮同时保留，两个入口并存。
+    /// - **全屏态**：不传回调。点图只清光标，退出只走右上角 ×。
+    ///
+    /// 历史：1.15.0 在 `KLineChart` body 末尾外层挂过 TapGesture，同一轻点被
+    /// 内部吃掉，轻点进不了全屏；1.16.0 干脆删掉轻点入口、只留右下角按钮。
+    /// 1.18.0 老板要「点图也能进全屏」，正确的修法是**复用内部那一个手势
+    /// 做回调**，而不是在外层再挂一个——外层挂多少都不会被触发。
     @ViewBuilder
     private func chartCanvas(_ series: BarsSeries) -> some View {
+        // 显式标注类型：`fullscreen ? nil : onTapChart` 直接内联会让
+        // 编译器去猜 nil 的泛型上下文（CI 上这类三元最容易报 ambiguous）。
+        let tap: (() -> Void)? = fullscreen ? nil : onTapChart
         let chart = KLineChart(bars: series.bars, period: period,
                                overlays: overlays, layout: layout,
                                compact: false, showVolume: true,
-                               slotWidth: $slotWidth, cursor: $cursor)
+                               slotWidth: $slotWidth, cursor: $cursor,
+                               onTapCanvas: tap)
         if fullscreen {
             // 全屏里不再「点图退出」。v1.11.0 有过这个行为，但光标要长按
             // 拖动，两者共用一个点击区：手指在图上任何一次触摸都可能是
             // 光标的第一帧，松手时又会触发 onTapGesture，用户刚拖出来的
             // 光标会顺手把全屏关掉。全屏退出只留右上角 ×，语义唯一。
+            // 1.18.0：这里传的是 nil（tap），点图仍然只清光标。
             chart
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -680,6 +699,10 @@ struct KLinePanel: View {
             // 1.16.0：原来写的是「点图退出全屏」——v1.11.0 就把那个行为删了
             // （退出只留右上角 ×），这句话一直是错的。这版统一改成事实描述。
             parts.append("右上角 × 退出全屏")
+        } else if onTapChart != nil {
+            // 1.18.0：卡片态多了「点图进全屏」这个入口，脚注只说一句。
+            // 放在最后一个 part：脚注讲「这图怎么用」，不是数据。
+            parts.append("轻点图或右下角按钮进全屏")
         }
         return parts
     }

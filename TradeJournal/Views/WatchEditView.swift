@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// 关注编辑页里「可以直接跳过去」的区块（1.18.0）。
+///
+/// 只有两块——详情页那两处有小笔：想怎么做（策略）和触发条件 / 备注。
+/// 其余区块（标的、仓位、优先级）仍可从右上角「编辑」进来后手滚，
+/// 不额外加锚点：没有入口的 id 就是死代码。
+enum WatchField: String, Identifiable {
+    case thesis
+    case trigger
+
+    var id: String { return rawValue }
+}
+
 /// Create or edit a watch record (symbol, trigger, range, priority, notes).
 struct WatchEditView: View {
     enum Mode {
@@ -19,6 +31,11 @@ struct WatchEditView: View {
     @Environment(\.presentationMode) private var presentationMode
 
     var mode: Mode
+
+    /// 打开就滚到哪一块（1.18.0）。nil = 从头开始。
+    /// 延迟 0.35s 再滚，理由同 `PlanEditView.scrollTo`：sheet 呈现动画
+    /// 没结束时滚动会被吃掉。
+    var scrollTo: WatchField? = nil
 
     @State private var symbol = ""
     @State private var name = ""
@@ -54,237 +71,25 @@ struct WatchEditView: View {
 
     var body: some View {
         NavigationView {
-            PageScroll {
-                TJSectionGroup {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            SymbolSearchField(symbol: $symbol, name: $name, market: $market)
-                                .environmentObject(session)
-                                .disabled(identityLocked)
-                            FormField("名称", placeholder: "宁德时代", text: $name)
-                                .disabled(identityLocked)
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("市场")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.ink3)
-                                // Menu style: five markets don't fit a segmented row.
-                                Picker("市场", selection: $market) {
-                                    ForEach(Market.allCases) { item in
-                                        Text(item.label).tag(item.rawValue)
-                                    }
-                                }
-                                .pickerStyle(MenuPickerStyle())
-                                .onChange(of: market) { _ in Haptics.select() }
-                                .disabled(identityLocked)
-                            }
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("方向")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.ink3)
-                                Picker("方向", selection: $direction) {
-                                    ForEach(TradeDirection.allCases) { item in
-                                        Text(item.label).tag(item.rawValue)
-                                    }
-                                }
-                                .pickerStyle(SegmentedPickerStyle())
-                                .onChange(of: direction) { _ in Haptics.select() }
-                                .disabled(identityLocked)
-                            }
-
-                            if identityLocked {
-                                InlineNotice("已立项：代码、名称、市场和方向跟随计划，不能再改。理由、区间、优先级和备注仍然可以改。")
+            // 1.18.0：`ScrollViewReader` 必须包在 `PageScroll`（内部是
+            // ScrollView）外面才能拿到 proxy。`scrollTo == nil` 时一次都不滚。
+            ScrollViewReader { proxy in
+                formContent
+                    .onAppear {
+                        // 同 PlanEditView：0.35s 后再滚，避开 sheet 呈现动画。
+                        // `scrollTo == nil` 时一次都不滚（guard 直接返回）。
+                        guard let target = scrollTo else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                proxy.scrollTo(target, anchor: .top)
                             }
                         }
                     }
-                }
-
-                TJSection(SectionHeader(1, "观察什么")) {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            FormField("关注理由", placeholder: "等右侧确认", text: $thesis, multiline: true)
-                            FormField("触发条件", placeholder: "放量突破 185", text: $trigger, multiline: true)
-                            HStack(spacing: 12) {
-                                FormField("区间下沿", placeholder: "180", text: $low, keyboard: .decimalPad)
-                                FormField("区间上沿", placeholder: "190", text: $high, keyboard: .decimalPad)
-                            }
-                        }
-                    }
-                }
-
-                TJSection(SectionHeader(2, "仓位", subtitle: "和计划用同一套算法")) {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack(spacing: 12) {
-                                FormField("止损价", placeholder: "175", text: $watchStop, keyboard: .decimalPad)
-                                FormField("单笔风险 %", placeholder: "1", text: $riskPct, keyboard: .decimalPad)
-                            }
-                            FormField("账户本金（可选）", placeholder: "留空就不算数量", text: $accountSize, keyboard: .decimalPad)
-
-                            PositionCard(size: previewSize, batches: previewBatches,
-                                         accountSize: TJFormat.parseOptional(accountSize),
-                                         riskPct: TJFormat.parseOptional(riskPct))
-
-                            Hairline()
-                            HStack {
-                                Text("分批建仓")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.ink3)
-                                Spacer()
-                                Button(action: {
-                                    if batches.count < 5 {
-                                        batches.append(PlanTargetDraft())
-                                    }
-                                }) {
-                                    Text("＋ 添加")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(theme.accent)
-                                }
-                                .disabled(batches.count >= 5)
-                            }
-                            if batches.isEmpty {
-                                Text("不分批就一次买。分了批，每档显示该买多少股。")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.ink3)
-                            }
-                            ForEach(Array(batches.enumerated()), id: \.element.id) { pair in
-                                batchRow(index: pair.offset, qty: batchQtyAt(pair.offset))
-                            }
-                            if !batches.isEmpty {
-                                Text("比例合计不用凑满 100%——没分掉的部分就是留着不动的子弹。")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(theme.ink3)
-                            }
-                        }
-                    }
-                }
-
-                TJSection(SectionHeader(3, "优先级", subtitle: "决定它在列表里的位置")) {
-                    FloatingCard {
-                        // Labels only: the stored values are the server's
-                        // (1=高 2=中 3=低) and printing the number made the two
-                        // ends disagree about what "3" means.
-                        HStack(spacing: 8) {
-                            ForEach(PriorityLevel.allCases) { level in
-                                Button(action: {
-                                    guard priority != level.value else { return }
-                                    priority = level.value
-                                    Haptics.select()
-                                }) {
-                                    Text(level.label)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(priority == level.value ? theme.card : theme.ink2)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 10)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(priority == level.value ? theme.accent : theme.ground)
-                                        )
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                        }
-                    }
-                }
-
-                TJSection(SectionHeader(4, "想怎么交易", subtitle: "立项时会带过去")) {
-                    FloatingCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if isLoadingTemplates {
-                                Text("加载策略中…")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.ink3)
-                            } else if templates.isEmpty {
-                                Text("还没有策略模板，可以先在「策略」页新建，之后再回来选")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.ink3)
-                            } else {
-                                Picker("策略模板", selection: Binding(
-                                    get: { strategyID ?? 0 },
-                                    set: { newValue in
-                                        let value = newValue == 0 ? nil : newValue
-                                        guard value != strategyID else { return }
-                                        strategyID = value
-                                        Haptics.select()
-                                    })) {
-                                    Text("不选策略").tag(0)
-                                    ForEach(templates) { template in
-                                        Text(template.pickerLabel).tag(template.id)
-                                    }
-                                }
-                                .pickerStyle(MenuPickerStyle())
-
-                                // Show what the strategy actually demands, so the
-                                // choice is informed here rather than discovered
-                                // after the plan is created.
-                                if let template = selectedTemplate, !template.description.isEmpty {
-                                    Text(template.description)
-                                        .font(.system(size: 12))
-                                        .foregroundColor(theme.ink2)
-                                }
-                                if let template = selectedTemplate, !template.entryCriteria.isEmpty {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        ForEach(template.entryCriteria.prefix(4)) { item in
-                                            HStack(alignment: .top, spacing: 5) {
-                                                Text("·")
-                                                Text(item.label)
-                                            }
-                                            .font(.system(size: 12))
-                                            .foregroundColor(theme.ink2)
-                                        }
-                                    }
-                                }
-                            }
-                            // loadTemplates() already dropped a dangling id;
-                            // this only explains why the field is now empty.
-                            if let id = danglingStrategyID {
-                                InlineNotice("原关联的策略已删除（#\(id)），保存后会清掉关联，可在这里重新选一个。",
-                                             isError: true)
-                            }
-                        }
-                    }
-                }
-
-                TJSectionGroup {
-                    FloatingCard {
-                        FormField("备注", placeholder: "可选", text: $notes, multiline: true)
-                    }
-                }
-
-                if let errorMessage = errorMessage {
-                    TJSectionGroup {
-                        InlineNotice(errorMessage, isError: true)
-                            .padding(.horizontal, 4)
-                    }
-                }
-
-                TJSectionGroup {
-                    Button(action: save) {
-                        HStack(spacing: 8) {
-                            if isSaving {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
-                            }
-                            Text(isSaving ? "保存中…" : "保存")
-                        }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(isSaving || symbol.isEmpty)
-                    .opacity(isSaving || symbol.isEmpty ? 0.6 : 1.0)
-
-                    Button(action: {
-                        presentationMode.wrappedValue.dismiss()
-                    }) {
-                        Text("取消")
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                }
+                .navigationBarTitle(mode.title, displayMode: .inline)
+                .navigationBarItems(trailing: Button("取消") {
+                    presentationMode.wrappedValue.dismiss()
+                })
             }
-            .navigationBarTitle(mode.title, displayMode: .inline)
-            .navigationBarItems(trailing: Button("取消") {
-                presentationMode.wrappedValue.dismiss()
-            })
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
@@ -431,6 +236,246 @@ struct WatchEditView: View {
                 await MainActor.run {
                     isLoadingTemplates = false
                 }
+            }
+        }
+    }
+
+    private var formContent: some View {
+        PageScroll {
+            TJSectionGroup {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SymbolSearchField(symbol: $symbol, name: $name, market: $market)
+                            .environmentObject(session)
+                            .disabled(identityLocked)
+                        FormField("名称", placeholder: "宁德时代", text: $name)
+                            .disabled(identityLocked)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("市场")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(theme.ink3)
+                            // Menu style: five markets don't fit a segmented row.
+                            Picker("市场", selection: $market) {
+                                ForEach(Market.allCases) { item in
+                                    Text(item.label).tag(item.rawValue)
+                                }
+                            }
+                            .pickerStyle(MenuPickerStyle())
+                            .onChange(of: market) { _ in Haptics.select() }
+                            .disabled(identityLocked)
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("方向")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(theme.ink3)
+                            Picker("方向", selection: $direction) {
+                                ForEach(TradeDirection.allCases) { item in
+                                    Text(item.label).tag(item.rawValue)
+                                }
+                            }
+                            .pickerStyle(SegmentedPickerStyle())
+                            .onChange(of: direction) { _ in Haptics.select() }
+                            .disabled(identityLocked)
+                        }
+
+                        if identityLocked {
+                            InlineNotice("已立项：代码、名称、市场和方向跟随计划，不能再改。理由、区间、优先级和备注仍然可以改。")
+                        }
+                    }
+                }
+            }
+
+            TJSection(SectionHeader(1, "观察什么")) {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        FormField("关注理由", placeholder: "等右侧确认", text: $thesis, multiline: true)
+                            // 1.18.0：详情页「想怎么做」的小笔滚到这里。
+                            .id(WatchField.thesis)
+                        FormField("触发条件", placeholder: "放量突破 185", text: $trigger, multiline: true)
+                            // 1.18.0：详情页「触发条件 / 备注」的小笔滚到这里。
+                            .id(WatchField.trigger)
+                        HStack(spacing: 12) {
+                            FormField("区间下沿", placeholder: "180", text: $low, keyboard: .decimalPad)
+                            FormField("区间上沿", placeholder: "190", text: $high, keyboard: .decimalPad)
+                        }
+                    }
+                }
+            }
+
+            TJSection(SectionHeader(2, "仓位", subtitle: "和计划用同一套算法")) {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            FormField("止损价", placeholder: "175", text: $watchStop, keyboard: .decimalPad)
+                            FormField("单笔风险 %", placeholder: "1", text: $riskPct, keyboard: .decimalPad)
+                        }
+                        // 1.18.0：文案与计划编辑页对齐（老板找不到本金在哪填）。
+                        // 「可选」语义由下面那行说明承担，留空仍然合法。
+                        FormField("账户本金", placeholder: "例如 300000", text: $accountSize, keyboard: .decimalPad)
+                        Text("填了才能算「买多少股」。这是整个账户的总资金，不是这一笔要投的钱。")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        PositionCard(size: previewSize, batches: previewBatches,
+                                     accountSize: TJFormat.parseOptional(accountSize),
+                                     riskPct: TJFormat.parseOptional(riskPct))
+
+                        Hairline()
+                        HStack {
+                            Text("分批建仓")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(theme.ink3)
+                            Spacer()
+                            Button(action: {
+                                if batches.count < 5 {
+                                    batches.append(PlanTargetDraft())
+                                }
+                            }) {
+                                Text("＋ 添加")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(theme.accent)
+                            }
+                            .disabled(batches.count >= 5)
+                        }
+                        if batches.isEmpty {
+                            Text("不分批就一次买。分了批，每档显示该买多少股。")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.ink3)
+                        }
+                        ForEach(Array(batches.enumerated()), id: \.element.id) { pair in
+                            batchRow(index: pair.offset, qty: batchQtyAt(pair.offset))
+                        }
+                        if !batches.isEmpty {
+                            Text("比例合计不用凑满 100%——没分掉的部分就是留着不动的子弹。")
+                                .font(.system(size: 11))
+                                .foregroundColor(theme.ink3)
+                        }
+                    }
+                }
+            }
+
+            TJSection(SectionHeader(3, "优先级", subtitle: "决定它在列表里的位置")) {
+                FloatingCard {
+                    // Labels only: the stored values are the server's
+                    // (1=高 2=中 3=低) and printing the number made the two
+                    // ends disagree about what "3" means.
+                    HStack(spacing: 8) {
+                        ForEach(PriorityLevel.allCases) { level in
+                            Button(action: {
+                                guard priority != level.value else { return }
+                                priority = level.value
+                                Haptics.select()
+                            }) {
+                                Text(level.label)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(priority == level.value ? theme.card : theme.ink2)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(priority == level.value ? theme.accent : theme.ground)
+                                    )
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+            }
+
+            TJSection(SectionHeader(4, "想怎么交易", subtitle: "立项时会带过去")) {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if isLoadingTemplates {
+                            Text("加载策略中…")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.ink3)
+                        } else if templates.isEmpty {
+                            Text("还没有策略模板，可以先在「策略」页新建，之后再回来选")
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.ink3)
+                        } else {
+                            Picker("策略模板", selection: Binding(
+                                get: { strategyID ?? 0 },
+                                set: { newValue in
+                                    let value = newValue == 0 ? nil : newValue
+                                    guard value != strategyID else { return }
+                                    strategyID = value
+                                    Haptics.select()
+                                })) {
+                                Text("不选策略").tag(0)
+                                ForEach(templates) { template in
+                                    Text(template.pickerLabel).tag(template.id)
+                                }
+                            }
+                            .pickerStyle(MenuPickerStyle())
+
+                            // Show what the strategy actually demands, so the
+                            // choice is informed here rather than discovered
+                            // after the plan is created.
+                            if let template = selectedTemplate, !template.description.isEmpty {
+                                Text(template.description)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(theme.ink2)
+                            }
+                            if let template = selectedTemplate, !template.entryCriteria.isEmpty {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(template.entryCriteria.prefix(4)) { item in
+                                        HStack(alignment: .top, spacing: 5) {
+                                            Text("·")
+                                            Text(item.label)
+                                        }
+                                        .font(.system(size: 12))
+                                        .foregroundColor(theme.ink2)
+                                    }
+                                }
+                            }
+                        }
+                        // loadTemplates() already dropped a dangling id;
+                        // this only explains why the field is now empty.
+                        if let id = danglingStrategyID {
+                            InlineNotice("原关联的策略已删除（#\(id)），保存后会清掉关联，可在这里重新选一个。",
+                                         isError: true)
+                        }
+                    }
+                }
+            }
+
+            TJSectionGroup {
+                FloatingCard {
+                    FormField("备注", placeholder: "可选", text: $notes, multiline: true)
+                }
+            }
+
+            if let errorMessage = errorMessage {
+                TJSectionGroup {
+                    InlineNotice(errorMessage, isError: true)
+                        .padding(.horizontal, 4)
+                }
+            }
+
+            TJSectionGroup {
+                Button(action: save) {
+                    HStack(spacing: 8) {
+                        if isSaving {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: theme.card))
+                        }
+                        Text(isSaving ? "保存中…" : "保存")
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(isSaving || symbol.isEmpty)
+                .opacity(isSaving || symbol.isEmpty ? 0.6 : 1.0)
+
+                Button(action: {
+                    presentationMode.wrappedValue.dismiss()
+                }) {
+                    Text("取消")
+                }
+                .buttonStyle(SecondaryButtonStyle())
             }
         }
     }

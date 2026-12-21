@@ -150,36 +150,51 @@ struct PositionCard: View {
     var riskPct: Double?
     var compact: Bool = false
 
+    /// 1.18.0：缺本金时给的入口。nil = 调用方没有「就地改本金」的能力
+    /// （例如只读场景），此时只显示一句说明、不显示按钮。
+    ///
+    /// 老板原话「现在你必须输入全部本金，本金我在哪里输入？你也没说，
+    /// 也不知道在哪输入现在」——原来这里只有一句「填写账户本金后才能算
+    /// 数量」，没有入口。现在提示行旁边直接给一个「填本金」按钮，
+    /// 点开的就是详情页那一格用的**同一个**输入框（`AccountSizeSheet`）。
+    var onEditAccountSize: (() -> Void)? = nil
+
     var body: some View {
         FloatingCard {
             VStack(alignment: .leading, spacing: 10) {
+                // 1.18.0：原来这里右侧还有一个「12,300 股」的胶囊，而下面
+                // 大字又是同一个数字——同一张卡里同一个数出现两次，眼睛会
+                // 先怀疑它们是不是两个不同的量。股数只留在下面的大字里，
+                // 这一行回到纯标题。
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("仓位")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(theme.ink3)
                     Spacer(minLength: 0)
-                    if size.ok {
-                        Text("\(TJFormat.qty(size.qty)) 股")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundColor(theme.accent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(theme.accent.opacity(0.12)))
-                    }
                 }
 
                 if size.ok {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // 1.18.0 层次重排（老板「仓位那部分就是可以优化一下」）：
+                    //   第一行  买 12,300 股（大字）+ 占本金 41.2%
+                    //   第二行  买入约 73,800 元 · 按 6.00 元
+                    //   第三行  风险明细（最多亏 … · 每股风险 …）
+                    // 原来股数 26pt + 股数/占比/金额挤在同一句 12pt 里，
+                    // 三个数字一样重，一眼抓不到「买多少」。
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("买")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(theme.ink2)
                         Text(TJFormat.qty(size.qty))
-                            .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 20, weight: .semibold, design: .monospaced))
                             .foregroundColor(theme.ink)
                         Text("股")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(theme.ink2)
-                        Spacer(minLength: 0)
+                        Spacer(minLength: 8)
+                        accountPctLabel
                     }
-                    Text("按 \(TJFormat.price(size.entry)) 买入约 \(TJFormat.money(size.notional)) 元，占本金 \(TJFormat.num(size.accountPct))%")
-                        .font(.system(size: 12))
+                    Text("买入约 \(TJFormat.money(size.notional)) 元 · 按 \(TJFormat.price(size.entry)) 元")
+                        .font(.system(size: 13))
                         .foregroundColor(theme.ink2)
                     if !compact {
                         Text("最多亏 \(TJFormat.money(size.riskAmount)) 元（本金 \(TJFormat.money(accountSize)) × \(TJFormat.num(riskPct))%）· 每股风险 \(TJFormat.price(size.perShareRisk)) 元（\(TJFormat.price(size.entry)) − \(TJFormat.price(size.stop))）")
@@ -203,11 +218,70 @@ struct PositionCard: View {
                         }
                     }
                 } else if !size.reason.isEmpty {
-                    Text(size.reason)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.ink3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    missingBlock
                 }
+            }
+        }
+    }
+
+    /// 第一行右侧的「占本金 41.2%」。
+    ///
+    /// `overAccount` 时改用 `theme.up`（涨红 = 警示）并追加「超出本金」——
+    /// 这是风险提示，不能只靠下面那段灰字。数值本身仍用等宽体，
+    /// 与旁边的大字股数对齐同一套字形。
+    private var accountPctLabel: some View {
+        let color: Color = size.overAccount ? theme.up : theme.ink2
+        return HStack(spacing: 4) {
+            // 用 pct 而不是 num：占比要固定一位小数（41.2%），
+            // num 会把 41.0 印成「41」、把 41.25 印成「41.25」，宽度会跳。
+            Text("占本金 \(TJFormat.pct(size.accountPct))")
+                .font(.system(size: 13, design: .monospaced))
+                .foregroundColor(color)
+            if size.overAccount {
+                Text("超出本金")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(theme.up)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(theme.up.opacity(0.12)))
+            }
+        }
+        .lineLimit(1)
+    }
+
+    /// 缺数据时的提示 + 「填本金」入口。
+    ///
+    /// 文案分两种：
+    /// - 服务端明确说缺本金（`accountSize == nil`）：说明要填什么；
+    /// - 缺的是别的东西（风险 / 止损 / 买点）：原样显示服务端给的原因，
+    ///   但**仍然给「填本金」按钮**——老板在这一块里找不到入口是主线问题，
+    ///   不该因为当前缺的是止损就又把入口藏起来。
+    ///
+    /// VStack 的子视图数量在两种状态下都是「提示行 + 按钮」两项（没有回调
+    /// 时是「提示行」一项），不会出现 1.16.0 那种因为条件渲染而高度跳变。
+    private var missingBlock: some View {
+        let missingAccount = accountSize == nil || (accountSize ?? 0) <= 0
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(missingAccount
+                 ? "填写账户本金后才能算数量。"
+                 : size.reason)
+                .font(.system(size: 12))
+                .foregroundColor(theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            if missingAccount, let onEditAccountSize = onEditAccountSize {
+                Button(action: {
+                    Haptics.tap()
+                    onEditAccountSize()
+                }) {
+                    Text("填本金")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.accent)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel("填写账户本金")
             }
         }
     }
@@ -231,5 +305,155 @@ struct PositionCard: View {
                 .foregroundColor(theme.ink3)
         }
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - 账户本金输入（1.18.0）
+
+/// 账户本金的小输入框。**一个组件、三处复用**：详情页「计划参数」那一格、
+/// 仓位卡缺本金时的「填本金」按钮、以及关注详情的同一格。
+///
+/// 为什么用 sheet 而不是 Alert + TextField：
+/// - iOS 16 的 `Alert` 支持 `TextField`，但**数字键盘在 Alert 里会被系统
+///   的按钮条挤掉一截**，而且输入错误（负数 / 0 / 非数字 / 超大值）时
+///   没有地方显示原因——只能把 Alert 关掉再弹一个，体验很糟；
+/// - sheet 里可以放一行说明 + 一行错误提示 + 取消/保存两个明确出口，
+///   四种错误（空、非数字、≤0、≥1e13）都在原地给出原因，不静默失败。
+///
+/// 校验规则与 `PlanEditView.save()` 里那条**完全一致**（必须 > 0，
+/// 留空表示「这个计划不填本金」），避免同一个数字在两个入口里结论不同。
+///
+/// 写回走 `PATCH /api/v1/plans/{id}`，只带 `account_size` 一个字段：
+/// 服务端 `apiPlanBody` 的指针字段语义是「没传就不动」，所以这次写入
+/// 不会顺手改掉买点 / 止损 / 理由——这正是「不进编辑页直接改本金」能成立的
+/// 前提（`PlanPatchBody` 的 thesis / invalidation / worst_case 是必填的
+/// 非可选字段，这里原样回传计划里已有的值，保证语义仍是「不改」）。
+struct AccountSizeSheet: View {
+    @Environment(\.theme) private var theme
+
+    /// 当前计划的本金。nil = 还没填。
+    var current: Double?
+    /// 保存：参数是要写入的值（> 0，已校验），**等请求结束才返回**。
+    ///
+    /// 返回 nil = 成功（本视图自己关掉），返回字符串 = 失败原因（原地显示，
+    /// 不关视图，用户可以直接改数字重试）。
+    ///
+    /// 为什么做成 async 而不是「同步回调 + 立刻关掉」：同步版会在请求
+    /// 还在飞的时候就关掉 sheet，`onDismiss` 里的 `reload()` 于是和 PATCH
+    /// 抢同一个计划——如果 reload 的响应在 PATCH 之后到达，它带回来的是
+    /// **改之前**的旧值，刚填的本金会被界面覆盖回「未填」。让视图等到
+    /// 请求结束再关，这条竞争就不存在了。
+    var onSave: (Double) async -> String?
+
+    /// 显式写出来，理由与 `WatchBody.init` 相同：`text` / `error` / `didSeed`
+    /// 是内部状态，成员初始化器会把它们也算进参数表（private 不影响），
+    /// 那样每个调用点都得传三个 `State(...)`，纯属噪音。
+    init(current: Double?, onSave: @escaping (Double) async -> String?) {
+        self.current = current
+        self.onSave = onSave
+    }
+
+    @Environment(\.presentationMode) private var presentationMode
+    @State private var text = ""
+    @State private var error: String?
+    @State private var didSeed = false
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationView {
+            PageScroll {
+                FloatingCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("账户本金")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(theme.ink)
+                        Text("填了才能算「买多少股」。这是整个账户的总资金，不是这一笔要投的钱。")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        TextField("例如 300000", text: $text)
+                            .keyboardType(.decimalPad)
+                            .font(.system(size: 15, design: .monospaced))
+                            .foregroundColor(theme.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(theme.ground)
+                            )
+                        // 错误提示只在这一处出现：四种失败原因都落到这里，
+                        // 绝不只写 log、也不静默把非法值当成 0。
+                        if let error = error {
+                            Text(error)
+                                .font(.system(size: 12))
+                                .foregroundColor(theme.up)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .navigationBarTitle("填写账户本金", displayMode: .inline)
+            .navigationBarItems(
+                leading: Button("取消") {
+                    presentationMode.wrappedValue.dismiss()
+                },
+                trailing: Button(action: save) {
+                    // 请求在飞时按钮不可点，避免连发两个 PATCH。
+                    Text(isSaving ? "保存中…" : "保存").fontWeight(.semibold)
+                }
+                .disabled(isSaving)
+            )
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .onAppear {
+            // 只在第一次出现时灌一次初值：onAppear 可能被重复调用，
+            // 重复灌值会把用户正在输入的内容冲掉。
+            if !didSeed {
+                didSeed = true
+                text = TJFormat.inputText(current)
+            }
+        }
+    }
+
+    private func save() {
+        guard !isSaving else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            error = "本金不能为空。如果这个计划暂时不算数量，点「取消」即可。"
+            return
+        }
+        guard let value = TJFormat.parseNumber(trimmed), value.isFinite else {
+            error = "「\(trimmed)」不是有效数字，请只填数字（例如 300000）。"
+            return
+        }
+        guard value > 0 else {
+            error = "本金必须大于 0。"
+            return
+        }
+        // 1e13 是服务端 REAL 列 + 界面「万/亿」显示的共同上限：
+        // 再大的数字在界面上已经没有意义，多半是多打了几个 0。
+        guard value < 1e13 else {
+            error = "本金太大了，请检查是不是多打了几个 0。"
+            return
+        }
+        error = nil
+        isSaving = true
+        // 请求期间保持 sheet 打开：成功才关，失败把原因显示在原地。
+        //
+        // `@MainActor in`：改 `@State` 与读 `presentationMode` 都必须在主线程。
+        // 捕获的 `self` 是 View 结构体（非 Sendable），Swift 5 模式下这是
+        // 一条可接受的 warning（1.17.0 的 OrientationLock 补发同款写法），
+        // 比「后台 Task + MainActor.run」少一层，行为完全一样。
+        Task { @MainActor in
+            let failure = await onSave(value)
+            isSaving = false
+            if let failure = failure {
+                error = failure
+                Haptics.error()
+            } else {
+                Haptics.success()
+                presentationMode.wrappedValue.dismiss()
+            }
+        }
     }
 }

@@ -43,6 +43,10 @@ struct KOverlays {
 // 老板：「在 k 线上，一些高低点也显示出来，方便一眼看到……再画一个横线、虚线，
 // 标明它的价格。范围的话，就是……同一个副图的最低点和一个阶段性的高点、低点这些」。
 //
+// 1.18.0：上面那句「横线、虚线」已被老板自己收回——「不要那个虚线横线了」。
+// 主图高低点现在只有**三角 + 价格牌**（见 drawMarks），不再有横贯的虚线。
+// 副图最低点那条短线是另一回事（它画在副图自己的坐标系里），保留。
+//
 // 三个来源，全部由 `bars` 直接算出来，不调服务端、不存状态：
 //   1. 全局最高 / 最低：`max(high)` 与 `min(low)`，恒定标注；
 //   2. 阶段性摆动点：分形判定（左右各 5 根），去重后按**摆动幅度**挑 3 高 3 低
@@ -73,8 +77,9 @@ struct KMark: Equatable, Hashable {
 /// 参数为什么是这三个数（报告里有完整论证，这里只留结论）：
 /// - `span = 5`：一个摆动点至少横跨 11 根，竖屏一屏约 40 根，正好是「一浪」
 ///   的尺度；3 会把 7 根的小回抽也当转折，8 在 40 根里挤不出几个候选。
-/// - `limit = 3`（每侧）：一屏 6 条虚线 + 6 个价格文字是肉眼能分辨的上限，
-///   再多虚线和文字互相压住，反而看不出是哪个点。
+/// - `limit = 3`（每侧）：一屏 6 个三角 + 6 个价格文字是肉眼能分辨的上限，
+///   再多三角和文字互相压住，反而看不出是哪个点。
+///   （1.18.0 之前还有 6 条贯穿的虚线，已删——那条横线才是真正压住行情的东西。）
 /// - `dedupeRatio = 0.005` / `dedupeGap = 5`：价格差不到 0.5% 且相隔不到 5 根
 ///   的两个摆动点，在 9pt 字下就是同一个数字，中间也没有 K 线形成「一浪」。
 ///   **实测结论（必须写清楚，否则下一个人会以为它在干活）**：span=5 时两个
@@ -372,10 +377,22 @@ struct KLineChart: View {
     var compact: Bool
     var showVolume: Bool
 
+    /// 轻点画布的回调（1.18.0：详情页点图进全屏）。
+    ///
+    /// 默认 nil：缩略图、全屏、以及所有没传这个参数的调用点行为完全不变。
+    ///
+    /// **为什么回调要挂在内部那个 TapGesture 里，而不是外层再加一个
+    /// `onTapGesture`**：内部的 `simultaneousGesture(TapGesture())` 挂在
+    /// `ScrollView` 上，同一次轻点它先认领；外层再挂一个就永远收不到回调
+    /// ——这正是 1.15.0「轻点图进不了全屏」的真正原因。所以这里只是把
+    /// 已经成立的那一个轻点**顺带通知出去**，全程只有一个手势识别器。
+    var onTapCanvas: (() -> Void)? = nil
+
     init(bars: [KBar], period: KPeriod, overlays: KOverlays = KOverlays(),
          layout: ChartLayout = ChartLayout(), compact: Bool = false, showVolume: Bool = true,
          slotWidth: Binding<CGFloat> = .constant(KLineChart.defaultSlot),
-         cursor: Binding<Int?> = .constant(nil)) {
+         cursor: Binding<Int?> = .constant(nil),
+         onTapCanvas: (() -> Void)? = nil) {
         self.bars = bars
         self.period = period
         self.overlays = overlays
@@ -384,6 +401,7 @@ struct KLineChart: View {
         self.showVolume = showVolume
         _slotWidth = slotWidth
         _cursor = cursor
+        self.onTapCanvas = onTapCanvas
     }
 
     /// 默认蜡烛宽度。列表缩略图和详情图共用一个数，复位按钮也回到它。
@@ -532,12 +550,21 @@ struct KLineChart: View {
                 // 让右侧价格轴那一条不参与清光标（轴不是图）。
                 //
                 // 缩略图不挂：compact 下 cursor 是 .constant(nil)，`cursor != nil`
-                // 恒为 false，写入是空操作。
+                // 恒为 false，写入是空操作；`onTapCanvas` 也不传（缩略图整块
+                // `.allowsHitTesting(false)`，而且它不该有「进全屏」这种语义）。
+                //
+                // 1.18.0：一次轻点做两件事——先清光标（保持 1.16.0 的行为），
+                // 再回调 `onTapCanvas`（详情页卡片态用它进全屏）。
+                // 顺序不能反：外部回调可能立刻把这一页换成全屏 cover，
+                // 光标必须先清掉，否则下次进来还带着上一次那根。
+                // 这里**没有**新增任何手势，只是复用了已有的这一个——
+                // 外层（KLinePanel / KLineCard）不再挂任何 onTapGesture。
                 .simultaneousGesture(
                     TapGesture().onEnded {
                         if cursor != nil {
                             cursor = nil
                         }
+                        onTapCanvas?()
                     }
                 )
             }
@@ -964,43 +991,35 @@ struct KLineChart: View {
         }
     }
 
-    /// 自动高低点标注：一个三角标记 + 一条水平虚线 + 一个价格文字。
+    /// 自动高低点标注：一个三角标记 + 一个价格文字。
     ///
-    /// 四个约束写在代码里而不是靠记性：
+    /// 1.18.0：老板「不要那个虚线横线了」——原来每个点还画一条贯穿到
+    /// `plotW` 的水平虚线，删掉。横贯全屏的线一多，图上全是虚线，
+    /// 反而看不出哪个是哪个；三角 + 价格已经能定位，横线是多余的。
+    /// 三角与价格的几何**一个字没动**（结果必须与 1.17.0 一致）。
+    ///
+    /// 三个约束写在代码里而不是靠记性：
     /// 1. **标记不画圆点**——圆点已经被 `overlays.points`（成交 / 观察日志）
     ///    占用了，混在一起就分不清「这是自动算的」还是「这是用户记的」。
     ///    高点画朝下的实心三角（尖贴着 high），低点画朝上的。
-    /// 2. **价格只标一处**：1.17.0 起贴在**三角旁边**（高点在上、低点在下的
-    ///    外侧 3pt），水平夹在图内。以前贴在虚线右端 `plotW - 4`，三角和文字
-    ///    分在两处，读者要连线才能配对；放一起才叫「标出是哪个点」。
+    /// 2. **价格只标一处**：贴在**三角旁边**（高点在上、低点在下的外侧 3pt），
+    ///    水平夹在图内。放一起才叫「标出是哪个点」。
     /// 3. **颜色有语义**：高点用 `theme.up`（涨红）、低点用 `theme.down`（跌绿）——
     ///    顶/底和涨红跌绿是同一套语言，一眼就能分辨，也不会和灰色说明文字混在
     ///    一起。以前统一用最淡的 `ink3`，纸色底上几乎看不见。
-    /// 4. **不透明度分层**：虚线 0.55（横贯全屏，太实会盖住蜡烛）/ 三角 1.0 /
-    ///    文字 1.0（实心、必须看得见）。叠加线是 0.85 起，层次仍分得出来。
-    ///
-    /// 光标选中某根时，那根若正好是标注点，虚线**提亮**（0.55 → 0.95）：
-    /// 不用换颜色、不新增图例，只是同一处更清楚。
+    ///    三角与文字都是不透明度 1.0：叠加线是 0.85 起，层次仍分得出来。
     private func drawMarks(_ ctx: GraphicsContext, g: Geom,
                            x: (Int) -> CGFloat, y: (Double) -> CGFloat) {
         // 纯函数，每次 draw 重算：bars 最多几百根，分形是 O(n)。
         // 绝不放进 @State——滚动 / 缩放都会重建视图，存下来的会过期。
         let marks = SwingMath.marks(bars)
-        let dash = StrokeStyle(lineWidth: 0.8, dash: [3, 3])
         let tri: CGFloat = 4.0
         for mark in marks {
             let my = y(mark.price)
             guard my >= g.plotTop - 1, my <= g.plotBottom + 1 else { continue }
             let mx = x(mark.index)
-            let active = cursor == mark.index
-            let lineAlpha: Double = active ? 0.95 : 0.55
             // 高低点各自有语义色，不再共用 ink3。
             let color = mark.kind == .high ? theme.up : theme.down
-
-            var line = Path()
-            line.move(to: CGPoint(x: 0, y: my))
-            line.addLine(to: CGPoint(x: g.plotW, y: my))
-            ctx.stroke(line, with: .color(color.opacity(lineAlpha)), style: dash)
 
             // 三角：高点尖朝下贴在 high 上方，低点尖朝上贴在 low 下方。
             // 纵向留 1pt 缝，免得和影线端点黏成一团。

@@ -157,15 +157,26 @@ struct TJSection<Content: View>: View {
     }
 }
 
+/// 卡片标题。`onEdit` 非 nil 时右侧多一个小笔（1.18.0「就地编辑」）。
+///
+/// 小笔是**明确的一个按钮**，不是给整张卡片挂 `onTapGesture`：
+/// 卡片里还有链接、菜单、按钮，整体点击会跟它们抢事件（1.15.0 的老坑）。
+///
+/// 命中区 30×30：字形只有 13pt，直接当按钮手指点不准（HIG 下限 30pt）。
+/// 用 `frame(width:height:)` 而不是 padding：它参与布局，标题的可用宽度
+/// 会按真实命中区算，不会被相邻元素叠住。
 struct CardTitle: View {
     @Environment(\.theme) private var theme
 
     var text: String
     var trailing: String?
+    /// 点小笔的动作。nil = 不显示小笔（成交流水 / 持仓盈亏 / 复盘都没有）。
+    var onEdit: (() -> Void)?
 
-    init(_ text: String, trailing: String? = nil) {
+    init(_ text: String, trailing: String? = nil, onEdit: (() -> Void)? = nil) {
         self.text = text
         self.trailing = trailing
+        self.onEdit = onEdit
     }
 
     var body: some View {
@@ -178,6 +189,22 @@ struct CardTitle: View {
                 Text(trailing)
                     .font(.system(size: 11))
                     .foregroundColor(theme.ink3)
+            }
+            // 小笔放在 trailing 之后：它是「去改这张卡」的入口，
+            // 位置固定在行尾，几张卡的小笔才在同一条竖线上。
+            if let onEdit = onEdit {
+                Button(action: {
+                    Haptics.tap()
+                    onEdit()
+                }) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(theme.ink3)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel("编辑\(text)")
             }
         }
     }

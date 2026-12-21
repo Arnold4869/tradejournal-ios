@@ -93,6 +93,14 @@ struct KLineCard: View {
     // MARK: 面板
 
     private func panel(fullscreen: Bool) -> KLinePanel {
+        // 1.18.0：轻点图进全屏，**只在卡片态**传回调。
+        // 全屏态传 nil——全屏里点图只清光标，退出只走右上角 ×。
+        //
+        // 这里刻意不写 `fullscreen ? nil : { setFullscreen(true) }` 这种内联
+        // 三元：闭包字面量在 `(() -> Void)?` 的三元分支里会让类型推断
+        // 多一层歧义（CI 报 ambiguous 的常见形态）。拆成一个显式标注的
+        // 局部常量，读起来也清楚「全屏态没有这个入口」。
+        let onTapChart: (() -> Void)? = fullscreen ? nil : { setFullscreen(true) }
         return KLinePanel(period: $period, series: $series, state: $state,
                           prefs: $prefs, savingSlot: $savingSlot,
                           prefsError: $prefsError, slotWidth: $slotWidth,
@@ -106,7 +114,8 @@ struct KLineCard: View {
                           onToggleSlot: toggleSlot,
                           onOpenSettings: { showSettings = true },
                           onExpand: { setFullscreen(!fullscreen) },
-                          onToggleOrientation: toggleOrientation)
+                          onToggleOrientation: toggleOrientation,
+                          onTapChart: onTapChart)
     }
 
     /// 全屏外壳：铺满屏幕、无卡片、无页面内边距，图吃掉剩余高度。

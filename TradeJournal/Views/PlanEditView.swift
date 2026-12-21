@@ -1,5 +1,31 @@
 import SwiftUI
 
+/// 编辑页里「可以直接跳过去」的六个区块（1.18.0 就地编辑）。
+///
+/// 用途只有一个：详情页某张卡片的小笔点进来时，编辑页开在**那一块**
+/// 而不是从头开始滚。`rawValue` 只是给 `Identifiable` / `.id()` 用的稳定
+/// 标识，不参与任何文案。
+///
+/// 六块和详情页卡片的对应关系：
+///   - `.basics`  → 标的与策略（目前没有小笔，保留给「右上角编辑」从头看）
+///   - `.thesis`  → 立项理由那块（详情页「当时写的理由」的小笔）
+///   - `.levels`  → 价位与仓位（详情页「计划参数」卡的小笔：买点/止损/
+///                  仓位/风险/本金都在这块）
+///   - `.sizing`  → 仓位预览那一段（跟着 `.levels` 一起出现，单独保留是因为
+///                  它是「算出来多少股」，和输入框不是同一类东西）
+///   - `.batches` → 分批建仓 + 止盈档位
+///   - `.psych`   → 交易心理自检
+enum PlanField: String, Identifiable {
+    case basics
+    case thesis
+    case levels
+    case sizing
+    case batches
+    case psych
+
+    var id: String { return rawValue }
+}
+
 /// Create / edit a plan.
 ///
 /// Product rules enforced here:
@@ -31,6 +57,17 @@ struct PlanEditView: View {
 
     var mode: Mode
 
+    /// 打开就滚到哪一块（1.18.0）。nil = 从头开始（右上角「编辑」那条路）。
+    ///
+    /// 用「定位」而不是「就地内联编辑」：内联要把整张长表单重写成
+    /// 每字段一个编辑态，风险不成比例；老板要的是「点了笔直接到那个字段」，
+    /// 滚过去就满足。
+    ///
+    /// 滚动延迟 0.35s 再发（见 `form` 的 `.onAppear`）：sheet 的呈现动画
+    /// 没结束时 `scrollTo` 会被系统吃掉——和 1.17.0 `OrientationLock` 的
+    /// 0.35s 补发是同一个原因。
+    var scrollTo: PlanField? = nil
+
     // Form state
     @State private var symbol = ""
     @State private var name = ""
@@ -61,6 +98,13 @@ struct PlanEditView: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var loaded = false
+    /// 1.18.0：仓位预览里「填本金」按钮弹出的输入框。
+    ///
+    /// 编辑页里这个按钮**不写服务端**：它只是把值填进 `accountSize` 这个
+    /// 输入框，用户仍要点「保存」才提交——和详情页「点格即改」那条路
+    /// 刻意不同。理由：编辑页里所有字段都遵循「改完点保存」这一套，
+    /// 单独让本金立刻落库会让「我刚改的止损保存了吗」变成新的困惑。
+    @State private var showAccountSizeSheet = false
     /// `.convert` 模式下的来源关注记录，仅用于渲染「继承」标记。
     /// 其它模式恒为 nil，标记自然不出现。
     @State private var convertSource: Watch?
@@ -135,7 +179,38 @@ struct PlanEditView: View {
         return templates.first(where: { $0.id == strategyID })
     }
 
+    /// 表单本体。外面包一层 `ScrollViewReader`，只为 `.onAppear` 那一次
+    /// 定位滚动（1.18.0）——`PageScroll` 内部是 `ScrollView`，
+    /// `ScrollViewReader` 必须包在它**外面**才能拿到 proxy。
+    ///
+    /// `scrollTo == nil` 时**一次都不滚**：`scrollTarget` 直接返回，
+    /// 连 `DispatchQueue` 都不排。这条是任务书自查清单里的一条，
+    /// 写成单点判断（而不是「滚到 nil 也无害」），以后改这段不会悄悄
+    /// 变成「每次打开编辑页都跳一下」。
     private var form: some View {
+        ScrollViewReader { proxy in
+            formContent
+                .onAppear {
+                    guard let target = scrollTo else { return }
+                    // 0.35s：sheet 呈现动画期间滚动会被吃掉。
+                    // 用 DispatchQueue 而不是 Task { @MainActor in }：
+                    // 后者是 @Sendable 闭包，捕获 self（View 结构体非 Sendable）
+                    // 在 Swift 5.9 严格并发下会告警。这里只延后一次主线程回调。
+                    //
+                    // 闭包里重新读 self.scrollTo 而不是捕获 target：
+                    // 若用户在 0.35s 内已经手动滚走，视图重建后这个闭包
+                    // 仍会执行一次——但 target 是本次出现的固定值，
+                    // 重读 self 结果一样。用 target 更明确「只滚一次」。
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(target, anchor: .top)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var formContent: some View {
         PageScroll {
             if locked {
                 TJSectionGroup {
@@ -248,6 +323,8 @@ struct PlanEditView: View {
                     }
                 }
             }
+            // 1.18.0：标的与策略的定位锚点。
+            .id(PlanField.basics)
 
             TJSection(SectionHeader(2, "交易逻辑", subtitle: "这几栏会冻结进快照，之后不再变")) {
                 FloatingCard {
@@ -258,6 +335,8 @@ struct PlanEditView: View {
                     }
                 }
             }
+            // 1.18.0：详情页「当时写的理由」的小笔滚到这里。
+            .id(PlanField.thesis)
 
             TJSection(SectionHeader(3, "价位与仓位", subtitle: convertSubtitle)) {
                 FloatingCard {
@@ -274,17 +353,33 @@ struct PlanEditView: View {
                                       tag: inheritedTag(convertSource?.riskPct != nil))
                                 .disabled(locked)
                         }
-                        FormField("账户本金（可选）", placeholder: "留空就不算数量", text: $accountSize,
+                        // 1.18.0：老板「本金我在哪里输入？你也没说」。原来这里只有
+                        // 一行「账户本金（可选）」+ 占位符「留空就不算数量」，
+                        // 既没说为什么填、也没说这是哪一笔钱。现在标题就叫
+                        // 「账户本金」，「可选」语义改由下面那行说明承担
+                        // （留空仍然合法，服务端就是这么设计的）。
+                        FormField("账户本金", placeholder: "例如 300000", text: $accountSize,
                                   keyboard: .decimalPad,
                                   tag: inheritedTag(convertSource?.accountSize != nil))
                             .disabled(locked)
+                        Text("填了才能算「买多少股」。这是整个账户的总资金，不是这一笔要投的钱。")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
                         FormField("仓位", placeholder: "10%", text: $planSize)
                             .disabled(locked)
 
                         if !locked {
                             PositionCard(size: previewSize, batches: previewBatches,
                                          accountSize: TJFormat.parseOptional(accountSize),
-                                         riskPct: TJFormat.parseOptional(riskPct))
+                                         riskPct: TJFormat.parseOptional(riskPct),
+                                         // 1.18.0：预览卡缺本金时也给入口。
+                                         // 这里只填进表单，保存时才提交。
+                                         onEditAccountSize: { showAccountSizeSheet = true })
+                                // 1.18.0：仓位预览的定位锚点（算出多少股）。
+                                // `.id` 在条件渲染里也没问题：不渲染时
+                                // scrollTo 找不到它，SwiftUI 只是不滚，不报错。
+                                .id(PlanField.sizing)
                         }
 
                         Hairline()
@@ -321,6 +416,9 @@ struct PlanEditView: View {
                         }
 
                         Hairline()
+                        // 1.18.0：分批建仓 + 止盈档位这一段的定位锚点。
+                        // 挂在标题所在的 HStack 上：滚到这里时标题正好在顶部，
+                        // 不会滚过标题只剩半截表格。
                         HStack {
                             Text("分批建仓")
                                 .font(.system(size: 11, weight: .medium))
@@ -350,6 +448,7 @@ struct PlanEditView: View {
                                 .disabled(batches.count >= 5)
                             }
                         }
+                        .id(PlanField.batches)
                         if batches.isEmpty {
                             Text("不分批就一次买。分了批，每档显示该买多少股。")
                                 .font(.system(size: 12))
@@ -366,6 +465,8 @@ struct PlanEditView: View {
                     }
                 }
             }
+            // 1.18.0：详情页「计划参数」卡的小笔滚到这里（买点/止损/仓位/风险/本金）。
+            .id(PlanField.levels)
 
             if let template = selectedTemplate {
                 TJSection(SectionHeader(4, "入场条件", subtitle: template.name)) {
@@ -443,6 +544,10 @@ struct PlanEditView: View {
                     }
                 }
             }
+            // 1.18.0：心理自检的定位锚点（目前没有卡片小笔指向它，
+            // 保留给「从头编辑」之外的将来入口；有 id 不等于会滚动，
+            // 滚动只由 scrollTo 触发）。
+            .id(PlanField.psych)
 
             if let errorMessage = errorMessage {
                 TJSectionGroup {
@@ -467,6 +572,13 @@ struct PlanEditView: View {
             }
         }
         .background(theme.ground.ignoresSafeArea())
+        // 1.18.0：预览卡的「填本金」。独立 sheet 没问题——本页只有这一个。
+        .sheet(isPresented: $showAccountSizeSheet) {
+            AccountSizeSheet(current: TJFormat.parseOptional(accountSize), onSave: { value in
+                showAccountSizeSheet = false
+                accountSize = TJFormat.inputText(value)
+            })
+        }
     }
 
     private func ruleList(_ title: String, _ rules: [String]) -> some View {
