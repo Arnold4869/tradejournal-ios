@@ -21,15 +21,13 @@ struct WatchListView: View {
     var body: some View {
         NavigationView {
             PageScroll {
+                // 1.21.0：手写按钮条抽成公共组件 SegmentedBar（计划列表
+                // 同步换用），本页样式不变。`Haptics.select` 在组件内部处理。
                 FloatingCard(padding: 0) {
-                    HStack(spacing: 0) {
-                        ForEach(WatchTab.allCases) { item in
-                            segmentButton(item.label, selected: tab == item) {
-                                tab = item
-                            }
-                        }
-                    }
-                    .padding(8)
+                    SegmentedBar(items: WatchTab.allCases,
+                                 label: { $0.label },
+                                 selection: $tab)
+                        .padding(8)
                 }
 
                 switch state {
@@ -138,24 +136,6 @@ struct WatchListView: View {
                 }
             }
         }
-    }
-
-    private func segmentButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: {
-            if !selected { Haptics.select() }
-            action()
-        }) {
-            Text(title)
-                .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                .foregroundColor(selected ? theme.card : theme.ink2)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(selected ? theme.accent : Color.clear)
-                )
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 
     private func reload() {

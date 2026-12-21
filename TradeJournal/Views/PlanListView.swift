@@ -60,15 +60,14 @@ struct PlanListView: View {
     var body: some View {
         NavigationView {
             PageScroll {
+                // 1.21.0：分段控件与关注列表统一为手写按钮条（公共组件
+                // SegmentedBar，样式即原 WatchListView.segmentButton）。
+                // 系统胶囊被三个「持仓中/已计划/已平仓」压得太窄，见 P0-1。
                 FloatingCard(padding: 0) {
-                    Picker("分组", selection: $segment) {
-                        ForEach(PlanSegment.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .padding(8)
-                    .onChange(of: segment) { _ in Haptics.select() }
+                    SegmentedBar(items: PlanSegment.allCases,
+                                 label: { $0.title },
+                                 selection: $segment)
+                        .padding(8)
                 }
 
                 if case .loading = state {
