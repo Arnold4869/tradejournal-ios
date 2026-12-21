@@ -118,51 +118,55 @@ struct Theme: Identifiable, Equatable {
 enum ThemeCatalog {
     static let defaultID = "cool-blue"
 
+    /// 2.0.0 设计语言：六套预设。id 沿用旧值，老用户的主题选择在升级后不丢。
+    /// 所有正文/次要/弱化文字在 card 与 ground 上的对比度都经过计算（见 REPORT-200.md），
+    /// 最低一套 ink3 也 ≥ 4.5:1。
     static let all: [Theme] = [
-        Theme(id: "cool-blue", name: "冷灰蓝",
-              ground: Color(hex: 0xF5F6F9), card: Color(hex: 0xFFFFFF),
-              ink: Color(hex: 0x1B1E27), ink2: Color(hex: 0x5A6070), ink3: Color(hex: 0x8C92A3),
-              accent: Color(hex: 0x3C60CC), up: Color(hex: 0xA83048), down: Color(hex: 0x306C48),
-              snapshot: Color(hex: 0xEEF1F9), snapInk: Color(hex: 0x1F2A44), snapInk2: Color(hex: 0x5A6478),
-              divider: Color(hex: 0xE3E5EC), isDark: false),
-        Theme(id: "warm-paper", name: "暖纸墨",
-              ground: Color(hex: 0xF2F0EA), card: Color(hex: 0xFFFDF9),
-              ink: Color(hex: 0x2A241C), ink2: Color(hex: 0x6B6153), ink3: Color(hex: 0x9A8F7E),
-              accent: Color(hex: 0x6B5B3E), up: Color(hex: 0x9E3A2E), down: Color(hex: 0x3C6B4A),
-              snapshot: Color(hex: 0xF0EADC), snapInk: Color(hex: 0x3A2F22), snapInk2: Color(hex: 0x6B5B47),
-              divider: Color(hex: 0xE2DCCE), isDark: false),
-        Theme(id: "night", name: "夜间",
-              ground: Color(hex: 0x14161B), card: Color(hex: 0x1C1F26),
-              ink: Color(hex: 0xECEEF3), ink2: Color(hex: 0xA7AEBD), ink3: Color(hex: 0x6E7686),
-              accent: Color(hex: 0x7B93F5), up: Color(hex: 0xE0708A), down: Color(hex: 0x5FAE85),
-              snapshot: Color(hex: 0x232733), snapInk: Color(hex: 0xE6EAF2), snapInk2: Color(hex: 0x9AA3B4),
-              divider: Color(hex: 0x2A2E37), isDark: true),
-        Theme(id: "ledger-green", name: "墨绿账本",
-              ground: Color(hex: 0xEFF2EE), card: Color(hex: 0xFFFFFF),
-              ink: Color(hex: 0x1C2620), ink2: Color(hex: 0x4F5D53), ink3: Color(hex: 0x86938A),
-              accent: Color(hex: 0x2F6B4F), up: Color(hex: 0xA03A3A), down: Color(hex: 0x2F6B4F),
-              snapshot: Color(hex: 0xE7EFE7), snapInk: Color(hex: 0x1F3A2C), snapInk2: Color(hex: 0x4E6A5A),
-              divider: Color(hex: 0xDCE4DD), isDark: false),
-        Theme(id: "graphite", name: "石墨单色",
-              ground: Color(hex: 0xF2F2F1), card: Color(hex: 0xFFFFFF),
-              ink: Color(hex: 0x1A1A1A), ink2: Color(hex: 0x555555), ink3: Color(hex: 0x8C8C8C),
-              accent: Color(hex: 0x1F1F1F), up: Color(hex: 0xA83232), down: Color(hex: 0x2C6644),
-              snapshot: Color(hex: 0xEAEAE8), snapInk: Color(hex: 0x1A1A1A), snapInk2: Color(hex: 0x555555),
-              divider: Color(hex: 0xE0E0DE), isDark: false),
-        Theme(id: "indigo-night", name: "靛蓝夜色",
-              ground: Color(hex: 0xEEEFF5), card: Color(hex: 0xFFFFFF),
-              ink: Color(hex: 0x1E1B33), ink2: Color(hex: 0x56527A), ink3: Color(hex: 0x8B88A8),
-              accent: Color(hex: 0x4B3FA8), up: Color(hex: 0xA53048), down: Color(hex: 0x2F6B6B),
-              snapshot: Color(hex: 0xECEBF7), snapInk: Color(hex: 0x241F4D), snapInk2: Color(hex: 0x565080),
-              divider: Color(hex: 0xE1E0EE), isDark: false)
+        Theme(id: "cool-blue", name: "纸墨",
+              ground: Color(hex: 0xF3F4F2), card: Color(hex: 0xFFFFFF),
+              ink: Color(hex: 0x14171C), ink2: Color(hex: 0x4C5563), ink3: Color(hex: 0x667080),
+              accent: Color(hex: 0x2456C7), up: Color(hex: 0xB0233A), down: Color(hex: 0x1C6B4E),
+              snapshot: Color(hex: 0xE9EEF8), snapInk: Color(hex: 0x1B2640), snapInk2: Color(hex: 0x4B5872),
+              divider: Color(hex: 0xE1E4EA), isDark: false),
+        Theme(id: "warm-paper", name: "暖沙",
+              ground: Color(hex: 0xF4F0E8), card: Color(hex: 0xFFFDF8),
+              ink: Color(hex: 0x221D16), ink2: Color(hex: 0x574E42), ink3: Color(hex: 0x74695B),
+              accent: Color(hex: 0x8A5523), up: Color(hex: 0xA32B2B), down: Color(hex: 0x2C6646),
+              snapshot: Color(hex: 0xF1E8D9), snapInk: Color(hex: 0x31271A), snapInk2: Color(hex: 0x665949),
+              divider: Color(hex: 0xE3DBCC), isDark: false),
+        Theme(id: "night", name: "深夜",
+              ground: Color(hex: 0x0E1116), card: Color(hex: 0x161A21),
+              ink: Color(hex: 0xEEF0F4), ink2: Color(hex: 0xB6BEC9), ink3: Color(hex: 0x8C96A6),
+              accent: Color(hex: 0x8CB0FF), up: Color(hex: 0xF27B90), down: Color(hex: 0x5EC594),
+              snapshot: Color(hex: 0x1D2330), snapInk: Color(hex: 0xE8ECF4), snapInk2: Color(hex: 0xA5AEBD),
+              divider: Color(hex: 0x272C36), isDark: true),
+        Theme(id: "ledger-green", name: "墨绿",
+              ground: Color(hex: 0xEDF1EC), card: Color(hex: 0xFFFFFF),
+              ink: Color(hex: 0x152119), ink2: Color(hex: 0x415548), ink3: Color(hex: 0x5C7062),
+              accent: Color(hex: 0x236E4D), up: Color(hex: 0xA22E31), down: Color(hex: 0x1F6F4C),
+              snapshot: Color(hex: 0xE4EFE6), snapInk: Color(hex: 0x19352A), snapInk2: Color(hex: 0x486757),
+              divider: Color(hex: 0xDAE3DB), isDark: false),
+        Theme(id: "graphite", name: "石墨",
+              ground: Color(hex: 0xF2F2F0), card: Color(hex: 0xFFFFFF),
+              ink: Color(hex: 0x141414), ink2: Color(hex: 0x474747), ink3: Color(hex: 0x646464),
+              accent: Color(hex: 0x1B1B1B), up: Color(hex: 0xA42828), down: Color(hex: 0x22603D),
+              snapshot: Color(hex: 0xE8E8E6), snapInk: Color(hex: 0x141414), snapInk2: Color(hex: 0x4A4A4A),
+              divider: Color(hex: 0xDFDFDD), isDark: false),
+        Theme(id: "indigo-night", name: "靛夜",
+              ground: Color(hex: 0xF0F0F7), card: Color(hex: 0xFFFFFF),
+              ink: Color(hex: 0x19172B), ink2: Color(hex: 0x4E4A70), ink3: Color(hex: 0x67638A),
+              accent: Color(hex: 0x4A3BA8), up: Color(hex: 0xA22C42), down: Color(hex: 0x27665F),
+              snapshot: Color(hex: 0xE9E8F6), snapInk: Color(hex: 0x211B48), snapInk2: Color(hex: 0x4E4A75),
+              divider: Color(hex: 0xDFDEF0), isDark: false)
     ]
 
     static func theme(id: String) -> Theme {
         return all.first(where: { $0.id == id }) ?? all[0]
     }
 
-    /// Applies the optional custom ground / accent colours. The remaining
-    /// tokens are derived so text contrast stays sane in every palette.
+    /// Applies the optional custom ground / accent colours. Text tokens are
+    /// derived from luminance (not mixed down into low-contrast greys) so the
+    /// custom-colour path keeps primary/secondary/tertiary text readable.
     static func resolved(id: String, ground: Color?, accent: Color?) -> Theme {
         let base = theme(id: id)
         guard ground != nil || accent != nil else {
@@ -172,14 +176,14 @@ enum ThemeCatalog {
         let a = RGB(accent ?? base.accent)
         let dark = g.luminance < 0.42
         let white = RGB(hex: 0xFFFFFF)
-        let ink = dark ? RGB(hex: 0xECEEF3) : RGB(hex: 0x1B1E27)
-        let card = dark ? g.mixed(with: white, 0.06) : g.mixed(with: white, 0.86)
-        let snapshot = g.mixed(with: a, dark ? 0.12 : 0.08)
-        let ink2 = ink.mixed(with: g, 0.40)
-        let ink3 = ink.mixed(with: g, 0.62)
+        let ink = dark ? RGB(hex: 0xEEF0F4) : RGB(hex: 0x14171C)
+        let ink2 = dark ? RGB(hex: 0xB6BEC9) : RGB(hex: 0x4C5563)
+        let ink3 = dark ? RGB(hex: 0x8C96A6) : RGB(hex: 0x667080)
+        let card = dark ? g.mixed(with: white, 0.06) : g.mixed(with: white, 0.88)
+        let snapshot = g.mixed(with: a, dark ? 0.14 : 0.08)
         let divider = g.mixed(with: ink, 0.12)
-        let snapInk = dark ? RGB(hex: 0xF0F2F7) : ink.mixed(with: a, 0.18)
-        let snapInk2 = snapInk.mixed(with: snapshot, 0.35)
+        let snapInk = dark ? RGB(hex: 0xEEF0F4) : ink.mixed(with: a, 0.18)
+        let snapInk2 = dark ? RGB(hex: 0xA5AEBD) : RGB(hex: 0x4B5872)
 
         return Theme(id: base.id, name: base.name,
                      ground: g.color, card: card.color,
