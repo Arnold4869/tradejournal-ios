@@ -28,14 +28,18 @@ enum DossierTheme {
         return Font.system(size: size, design: .monospaced).monospacedDigit()
     }
 
-    /// 小字号 + 大写 + 字距 1.2。
+    /// 小字号 + 大写 + 字距。字距不是 Font 的能力，tracking 是 View/Text 的
+    /// 修饰符，所以字体和字距分两处给：label() 给字体，labelTracking 给字距。
     static func label() -> Font {
-        return Font.system(size: 10, weight: .semibold).tracking(1.2)
+        return Font.system(size: 10, weight: .semibold)
     }
 
     static func kicker() -> Font {
-        return Font.system(size: 9, design: .monospaced).tracking(1.6)
+        return Font.system(size: 9, design: .monospaced)
     }
+
+    static let labelTracking: CGFloat = 1.2
+    static let kickerTracking: CGFloat = 1.6
 
     static func pnlColor(_ value: Double?) -> Color {
         guard let value = value, value.isFinite else { return faint }

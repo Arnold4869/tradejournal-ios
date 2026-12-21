@@ -542,9 +542,11 @@ final class APIClient {
 
     /// 3.0.0 档案模块走这条内部通道：只读 GET 完全复用本类的令牌、baseURL、
     /// 离线缓存与 401 处理，不另起一套 URLSession。
+    /// 类型参数写在泛型位置，参数标签叫 `type` 而不是 `as` —— `as` 是 Swift
+    /// 关键字，作标签必须反引号转义，调用处容易踩到。
     func dossierGet<T: Decodable>(_ path: String, query: [URLQueryItem] = [],
-                                  as: T.Type) async throws -> T {
-        return try await get(path, query: query, as: T)
+                                  type: T.Type) async throws -> T {
+        return try await get(path, query: query, as: type)
     }
 
     private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String,

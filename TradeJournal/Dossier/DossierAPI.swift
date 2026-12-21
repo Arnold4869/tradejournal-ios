@@ -16,7 +16,7 @@ extension APIClient {
         }
         query.append(URLQueryItem(name: "page", value: String(page)))
         query.append(URLQueryItem(name: "page_size", value: String(pageSize)))
-        return try await dossierGet("/api/v1/dossiers", query: query, as: DossierListResponse.self)
+        return try await dossierGet("/api/v1/dossiers", query: query, type: DossierListResponse.self)
     }
 
     /// GET /api/v1/dossiers/{symbol}/rounds?page=1&page_size=10
@@ -25,13 +25,15 @@ extension APIClient {
         let query = [URLQueryItem(name: "page", value: String(page)),
                      URLQueryItem(name: "page_size", value: String(pageSize))]
         return try await dossierGet("/api/v1/dossiers/\(DossierAPI.escape(symbol))/rounds",
-                                    query: query, as: DossierRoundsResponse.self)
+                                    query: query, type: DossierRoundsResponse.self)
     }
 
     /// GET /api/v1/dossiers/{symbol}/columns
-    func dossierColumns(symbol: String) async throws -> DossierColumnsResponse {
+    /// 服务端返回的就是 DossierColumns 本身（symbol/name/current_round/columns），
+    /// 没有再包一层，所以这里直接用它，不要臆造 Response 类型。
+    func dossierColumns(symbol: String) async throws -> DossierColumns {
         return try await dossierGet("/api/v1/dossiers/\(DossierAPI.escape(symbol))/columns",
-                                    query: [], as: DossierColumnsResponse.self)
+                                    query: [], type: DossierColumns.self)
     }
 
     /// GET /api/v1/dossiers/{symbol}/columns/{name}?page=1&page_size=50
@@ -40,7 +42,7 @@ extension APIClient {
         let query = [URLQueryItem(name: "page", value: String(page)),
                      URLQueryItem(name: "page_size", value: String(pageSize))]
         let path = "/api/v1/dossiers/\(DossierAPI.escape(symbol))/columns/\(DossierAPI.escape(name))"
-        return try await dossierGet(path, query: query, as: ColumnItemsResponse.self)
+        return try await dossierGet(path, query: query, type: ColumnItemsResponse.self)
     }
 }
 

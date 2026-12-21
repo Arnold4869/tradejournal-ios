@@ -240,9 +240,9 @@ struct DossierScreen: View {
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
-                    Button("档案柜") { path.append(.cabinet) }
+                    Button("档案柜") { path.append(DossierRoute.cabinet) }
                     Button("复盘") { showReview = true }
-                    Button("设置") { path.append(.settings) }
+                    Button("设置") { path.append(DossierRoute.settings) }
                 } label: {
                     Image(systemName: "ellipsis")
                         .foregroundColor(DossierTheme.accent)
@@ -272,7 +272,7 @@ struct DossierScreen: View {
             }
 
             ColumnList(columns: store.columns) { key in
-                path.append(.column(key))
+                path.append(DossierRoute.column(key))
             }
 
             RoundTable(

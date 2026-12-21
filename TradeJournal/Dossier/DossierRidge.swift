@@ -129,7 +129,7 @@ struct DossierRidge: View {
             TextField("代码 / 名称", text: $search)
                 .font(DossierTheme.number(10))
                 .foregroundColor(DossierTheme.ink)
-                .onChange(of: search.wrappedValue) { newValue in
+                .onChange(of: search) { newValue in
                     debounceTask?.cancel()
                     debounceTask = Task {
                         try? await Task.sleep(nanoseconds: 250_000_000)
