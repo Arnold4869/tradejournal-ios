@@ -158,19 +158,29 @@ struct ReviewSheet: View {
 
     private var noRoundBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DossierSectionTitle(title: "当前没有进行中的轮次", note: "先建计划再复盘")
-            Text("还没有可复盘的轮次，点下方按钮为 \(symbol) 新建一轮计划。")
-                .font(DossierTheme.bodySmall())
-                .foregroundColor(DossierTheme.ink2)
+            if symbol.isEmpty {
+                // 没有选中档案时复盘无从谈起：不给一个残缺的「为 新建一轮计划」。
+                DossierSectionTitle(title: "当前没有选中档案", note: "先回主屏选档案")
+                Text("复盘写在某一轮轮次上。请回到主屏，用档案脊选中一份档案，再从右上菜单进复盘。")
+                    .font(DossierTheme.bodySmall())
+                    .foregroundColor(DossierTheme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+            } else {
+                DossierSectionTitle(title: "当前没有进行中的轮次", note: "先建计划再复盘")
+                Text("还没有可复盘的轮次，点下方按钮为 \(symbol) 新建一轮计划。")
+                    .font(DossierTheme.bodySmall())
+                    .foregroundColor(DossierTheme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                Button("建计划") {
+                    Task { await createPlanForReview() }
+                }
+                .font(DossierTheme.body())
+                .foregroundColor(DossierTheme.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
-            Button("建计划") {
-                Task { await createPlanForReview() }
             }
-            .font(DossierTheme.body())
-            .foregroundColor(DossierTheme.accent)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
         }
     }
 

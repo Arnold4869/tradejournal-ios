@@ -199,14 +199,14 @@ struct DossierCreateSheet: View {
                         symbol: sym, name: name, market: market, direction: direction,
                         thesis: thesis, watchLow: nil, watchHigh: nil,
                         triggerCondition: "", priority: 1, notes: "",
-                        strategyID: nil, dayTrade: false
+                        strategyID: nil, riskPct: DossierRules.riskPct, dayTrade: false
                     )
                     _ = try await api.createWatch(body)
                 case .plan:
                     let body = PlanBody(
                         symbol: sym, name: name, market: market, direction: direction,
                         strategyID: nil, timeframe: "1D", planEntry: "", planStop: nil,
-                        planTargets: [], planSize: "", riskPct: nil, accountSize: nil,
+                        planTargets: [], planSize: "", riskPct: DossierRules.riskPct, accountSize: nil,
                         planBatches: [], dayTrade: nil,
                         thesis: thesis, invalidation: "", worstCase: "", psychScore: nil,
                         mood: [], psychAnswers: [:], checklistAnswers: [:]

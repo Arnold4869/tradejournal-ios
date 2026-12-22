@@ -13,6 +13,9 @@ struct RecordSheet: View {
     let api: APIClient
     let symbol: String
     let name: String
+    /// 当前档案的市场值，只用来给未绑定轮次时的表单预填；真正的可编辑
+    /// 状态是下面的 @State market。
+    let dossierMarket: String
     let dayTrade: Bool
     let roundSeq: Int
     let planID: Int?
@@ -85,7 +88,16 @@ struct RecordSheet: View {
                         .foregroundColor(DossierTheme.accent)
                 }
             }
-            .onAppear { loadDraft() }
+            .onAppear {
+                // 没有进行中轮次但已经选中了一份档案时，标的/名称/市场直接
+                // 从当前档案带过来，不让用户对着一份档案再手输一遍代码。
+                if planID == nil && !symbol.isEmpty && inputSymbol.isEmpty {
+                    inputSymbol = symbol
+                    if !name.isEmpty { inputName = name }
+                    if !dossierMarket.isEmpty { market = Self.normalMarket(dossierMarket) }
+                }
+                loadDraft()
+            }
             .onDisappear {
                 if !succeeded { saveDraft() }
             }
@@ -247,6 +259,15 @@ struct RecordSheet: View {
     }
 
     // MARK: 动作与草稿
+
+    /// 服务端只认 stock/fund/hk/futures 这几种市场值；档案头的 market 可能
+    /// 是别的口径，带不进来就退回 stock，不让 Picker 落在非法值上。
+    static func normalMarket(_ value: String) -> String {
+        switch value {
+        case "stock", "fund", "hk", "futures": return value
+        default: return "stock"
+        }
+    }
 
     private func save() {
         errorText = nil
