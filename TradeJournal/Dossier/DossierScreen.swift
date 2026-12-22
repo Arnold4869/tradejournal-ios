@@ -215,7 +215,7 @@ struct DossierScreen: View {
                 api: store.api,
                 symbol: store.selectedID ?? "",
                 name: store.detailName,
-                market: store.detailMarket,
+                dossierMarket: store.detailMarket,
                 dayTrade: store.detailDayTrade,
                 roundSeq: store.currentRoundSeq,
                 planID: store.current?.planID,
