@@ -6,6 +6,8 @@ struct ThingsDossierDetail: View {
     let symbol: String
     @ObservedObject var store: ThingsStore
 
+    private var api: APIClient { store.api }
+
     @State private var rounds: DossierRoundsResponse?
     @State private var columns: DossierColumnsResponse?
     @State private var loading = true
@@ -257,10 +259,11 @@ struct ThingsDossierDetail: View {
         } catch {
             if lastError == nil { lastError = thingsErrorText(error) }
         }
+        let finalError = lastError
         await MainActor.run {
             loading = false
             if rounds == nil && columns == nil {
-                errorText = lastError ?? "读取档案失败"
+                errorText = finalError ?? "读取档案失败"
             } else {
                 errorText = nil
             }

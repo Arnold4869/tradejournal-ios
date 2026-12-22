@@ -6,6 +6,8 @@ struct ThingsPlanDetail: View {
     let planID: Int
     @ObservedObject var store: ThingsStore
 
+    private var api: APIClient { store.api }
+
     @State private var plan: Plan?
     @State private var columns: DossierColumnsResponse?
     @State private var rounds: DossierRoundsResponse?

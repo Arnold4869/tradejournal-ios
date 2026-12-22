@@ -6,6 +6,8 @@ struct ThingsWatchDetail: View {
     let watchID: Int
     @ObservedObject var store: ThingsStore
 
+    private var api: APIClient { store.api }
+
     @State private var watch: Watch?
     @State private var loading = true
     @State private var errorText: String?

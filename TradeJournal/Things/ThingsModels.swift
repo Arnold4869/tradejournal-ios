@@ -224,14 +224,18 @@ final class ThingsStore: ObservableObject {
             errors.append(thingsErrorText(error))
         }
 
+        let finalWatches = loadedWatches
+        let finalPlans = loadedPlans
+        let finalDossiers = loadedDossiers
+        let finalErrors = errors
         await MainActor.run {
-            watches = loadedWatches
-            plans = loadedPlans
-            dossiers = loadedDossiers
+            watches = finalWatches
+            plans = finalPlans
+            dossiers = finalDossiers
             loading = false
             hasLoaded = true
-            if loadedWatches.isEmpty && loadedPlans.isEmpty && loadedDossiers.isEmpty && !errors.isEmpty {
-                errorMessage = errors.joined(separator: "\n")
+            if finalWatches.isEmpty && finalPlans.isEmpty && finalDossiers.isEmpty && !finalErrors.isEmpty {
+                errorMessage = finalErrors.joined(separator: "\n")
             } else {
                 errorMessage = nil
             }
