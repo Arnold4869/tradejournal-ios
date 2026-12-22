@@ -515,7 +515,16 @@ struct ThingsKLineBlock: View {
         do {
             let updated = try await api.saveChartSlot(slot: slot, on: on, config: config)
             await MainActor.run {
-                prefs = updated
+                // 3.6.0（N-1）：**不许** `prefs = updated`。`savingSlots` 允许
+                // 两个槽同时发 PUT，而 `updated` 是服务端处理这次 PUT 那一刻
+                // 的全量快照：先发的请求后回时，快照里另一个槽还是旧值，
+                // 整份覆盖会把刚打开的 chip 弹回去（服务端其实两个都开）。
+                // 所以成功也只合并本槽，与失败分支同一口径。
+                //
+                // ⚙ 面板路径（rollback == nil）同样走这里：面板没做乐观更新，
+                // 它这一槽的权威值仍然取自服务端（`updated.slot(slot)`），
+                // 只是不再顺手把别的槽一起改掉。
+                prefs = ChartPrefs.afterSave(current: prefs, slot: slot, server: updated)
                 savingSlots.remove(slot)
                 prefsError = nil
             }

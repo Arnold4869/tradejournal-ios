@@ -416,6 +416,23 @@ struct ChartPrefs: Decodable, Equatable {
         return slot(name).on
     }
 
+    /// 保存成功后的合并口径：**只把服务端回的这一个槽写回**，其余槽保持
+    /// `current` 里的当前值。
+    ///
+    /// 3.6.0（N-1）：`savingSlots` 让两个槽可以同时发 PUT，服务端回的却是
+    /// **全量**布局——而那个全量是「它处理那次 PUT 那一刻」的快照。先发的请求
+    /// 后回时，快照里另一个槽还是旧值，整份覆盖会把刚打开的 chip 弹回去。
+    /// 所以成功分支不能 `prefs = updated`，只能取本槽。
+    ///
+    /// `current == nil`（布局还没取到）时才退回服务端那份：那时没有别的槽
+    /// 状态可保，且 chip 在 `prefs == nil` 时本来就是禁用的。
+    static func afterSave(current: ChartPrefs?, slot: String,
+                          server: ChartPrefs) -> ChartPrefs {
+        let base = current ?? server
+        let state = server.slot(slot)
+        return base.replacing(slot, on: state.on, config: state.config ?? IndConfig())
+    }
+
     /// 替换一个槽，其余保持——PUT 之后服务端回的是全量，这里用于乐观更新。
     func replacing(_ name: String, on: Bool, config: IndConfig) -> ChartPrefs {
         var list: [ChartSlotState] = []
