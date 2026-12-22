@@ -6,7 +6,7 @@ import SwiftUI
 //
 // 复用已有的 `KLineChart`（画布、缩放、光标、指标全在里面），不重写一套 K 线。
 // 这一层只做三件 Things 侧的事：
-//   1. **换色**：`KLineChart` 读的是旧 `Theme`（账簿纸本色 0xE7E6E0 / 0xFAF9F5）。
+//   1. **换色**：`KLineChart` 读的是旧 `Theme`（账簿暖灰 0xE7E6E0 / 0xFAF9F5）。
 //      这里用 `.environment(\.theme, ...)` 注入一套「白底 + 蓝线」的 Theme，
 //      组件内部所有 `theme.xxx` 一次全变，不需要给组件加参数、也不动它一行代码。
 //   2. **限高**：卡片态 220pt（任务书给的量级），点右上角放大进全屏。
@@ -83,7 +83,7 @@ struct ThingsKLineBlock: View {
             await loadPrefs()
         }
         .sheet(isPresented: $showSettings) {
-            // 指标设置复用旧组件，同样注白底 Theme，否则它会画出纸本色底。
+            // 指标设置复用旧组件，同样注白底 Theme，否则它会画出旧的暖灰底。
             IndicatorSettingsSheet(prefs: prefs, savingSlot: $savingSlot,
                                    error: $prefsError,
                                    onSave: { slot, on, config in

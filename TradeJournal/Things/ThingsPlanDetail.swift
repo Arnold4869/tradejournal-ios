@@ -185,7 +185,7 @@ struct ThingsPlanDetail: View {
             }
 
             // 3.4.0：详情页带 K 线。用 `ThingsKLineBlock`（内部复用 KLineChart），
-            // 不是旧 `KLineCard`——那个读旧 Theme 的纸本色底，和白底风格冲突。
+            // 不是旧 `KLineCard`——那个读旧 Theme 的暖灰底，和白底风格冲突。
             // 3.5.0：去掉 caption（「T+0 标的，当日可平」那类说明文字）。
             ThingsKLineBlock(api: api,
                              symbol: plan.symbol,

@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - 新根视图（Things 三级结构）
 //
 // 登录页保持原样，登录逻辑沿用 SessionStore；登录后进入 ThingsHome。
-// 整个 App 固定纯白 + 蓝色 accent，不再跟随旧的纸本主题切换。
+// 整个 App 固定纯白 + 蓝色 accent，不再跟随旧的暖灰主题切换。
 
 struct ThingsRoot: View {
     @EnvironmentObject private var session: SessionStore
