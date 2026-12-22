@@ -11,6 +11,8 @@ struct DossierListItem: Decodable, Identifiable {
     var market: String
     var dayTrade: Bool
     var rounds: Int
+    var closedRounds: Int
+    var wins: Int
     var totalPnl: Double?
     var avgR: Double?
     var lastActivityAt: String?
@@ -25,6 +27,8 @@ struct DossierListItem: Decodable, Identifiable {
         self.market = c.tjValue(String.self, .market, "")
         self.dayTrade = c.tjValue(Bool.self, .dayTrade, false)
         self.rounds = c.tjValue(Int.self, .rounds, 0)
+        self.closedRounds = c.tjValue(Int.self, .closedRounds, 0)
+        self.wins = c.tjValue(Int.self, .wins, 0)
         self.totalPnl = c.tjOptional(Double.self, .totalPnl)
         self.avgR = c.tjOptional(Double.self, .avgR)
         self.lastActivityAt = c.tjOptional(String.self, .lastActivityAt)
@@ -32,7 +36,8 @@ struct DossierListItem: Decodable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case symbol, name, market, rounds, active
+        case symbol, name, market, rounds, wins, active
+        case closedRounds = "closed_rounds"
         case dayTrade = "day_trade"
         case totalPnl = "total_pnl"
         case avgR = "avg_r"
@@ -172,7 +177,9 @@ enum ColumnKey: String, CaseIterable, Identifiable {
     }
 }
 
+/// 成交 / 批次明细。recordID 是服务端 trades.id，长按改备注与删除都靠它落库。
 struct DossierTrade: Decodable {
+    var recordID: Int64?
     var seq: Int
     var side: String
     var qty: Double?
@@ -183,6 +190,7 @@ struct DossierTrade: Decodable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.recordID = c.tjOptional(Int64.self, .recordID)
         self.seq = c.tjValue(Int.self, .seq, 0)
         self.side = c.tjValue(String.self, .side, "")
         self.qty = c.tjOptional(Double.self, .qty)
@@ -194,16 +202,22 @@ struct DossierTrade: Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case seq, side, qty, price, notional, at, note
+        case recordID = "id"
     }
 }
 
+/// 观察日志明细。recordID 是 watch_logs.id，watchID 是所属 watchlist.id。
 struct DossierObserveLog: Decodable {
+    var recordID: Int64?
+    var watchID: Int64?
     var at: String?
     var price: Double?
     var note: String?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.recordID = c.tjOptional(Int64.self, .recordID)
+        self.watchID = c.tjOptional(Int64.self, .watchID)
         self.at = c.tjOptional(String.self, .at)
         self.price = c.tjOptional(Double.self, .price)
         self.note = c.tjOptional(String.self, .note)
@@ -211,6 +225,8 @@ struct DossierObserveLog: Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case at, price, note
+        case recordID = "id"
+        case watchID = "watch_id"
     }
 }
 
@@ -274,6 +290,10 @@ struct AddsColumn: Decodable {
         self.batches = c.tjValue([DossierTrade].self, .batches, [])
         self.totalQty = c.tjOptional(Double.self, .totalQty)
         self.avgPrice = c.tjOptional(Double.self, .avgPrice)
+    }
+
+    var totalNotional: Double {
+        return batches.reduce(0) { $0 + ($1.notional ?? (($1.qty ?? 0) * ($1.price ?? 0))) }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -467,8 +487,10 @@ struct DossierColumns: Decodable {
 // MARK: - 栏目分页（GET /api/v1/dossiers/{symbol}/columns/{name}）
 
 /// 成交与观察日志共用的明细行：一个超集 Codable，字段名与契约一致。
-/// 所有成员都是 Decodable-only 或基础类型，不触发「Codable 嵌套 Decodable」的坑。
+/// recordID / watchID 用来把长按菜单的「改备注 / 删除」真正落到服务端记录上。
 struct ColumnItem: Decodable, Identifiable {
+    var recordID: Int64?
+    var watchID: Int64?
     var seq: Int?
     var side: String?
     var qty: Double?
@@ -478,8 +500,11 @@ struct ColumnItem: Decodable, Identifiable {
     var note: String?
     var r: Double?
 
-    init(seq: Int? = nil, side: String? = nil, qty: Double? = nil, price: Double? = nil,
-         notional: Double? = nil, at: String? = nil, note: String? = nil, r: Double? = nil) {
+    init(recordID: Int64? = nil, watchID: Int64? = nil, seq: Int? = nil, side: String? = nil,
+         qty: Double? = nil, price: Double? = nil, notional: Double? = nil, at: String? = nil,
+         note: String? = nil, r: Double? = nil) {
+        self.recordID = recordID
+        self.watchID = watchID
         self.seq = seq
         self.side = side
         self.qty = qty
@@ -491,6 +516,8 @@ struct ColumnItem: Decodable, Identifiable {
     }
 
     init(trade: DossierTrade) {
+        self.recordID = trade.recordID
+        self.watchID = nil
         self.seq = trade.seq
         self.side = trade.side
         self.qty = trade.qty
@@ -502,6 +529,8 @@ struct ColumnItem: Decodable, Identifiable {
     }
 
     init(log: DossierObserveLog) {
+        self.recordID = log.recordID
+        self.watchID = log.watchID
         self.seq = nil
         self.side = nil
         self.qty = nil
@@ -513,11 +542,13 @@ struct ColumnItem: Decodable, Identifiable {
     }
 
     var id: String {
-        return "\(seq.map(String.init) ?? "0")|\(at ?? "")|\(note ?? "")"
+        return "\(recordID.map(String.init) ?? "0")|\(watchID.map(String.init) ?? "0")|\(seq.map(String.init) ?? "0")|\(at ?? "")|\(note ?? "")"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.recordID = c.tjOptional(Int64.self, .recordID)
+        self.watchID = c.tjOptional(Int64.self, .watchID)
         self.seq = c.tjOptional(Int.self, .seq)
         self.side = c.tjOptional(String.self, .side)
         self.qty = c.tjOptional(Double.self, .qty)
@@ -530,6 +561,8 @@ struct ColumnItem: Decodable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case seq, side, qty, price, notional, at, note, r
+        case recordID = "id"
+        case watchID = "watch_id"
     }
 }
 
@@ -552,5 +585,131 @@ struct ColumnItemsResponse: Decodable {
     private enum CodingKeys: String, CodingKey {
         case name, total, page, items
         case pageSize = "page_size"
+    }
+}
+
+// MARK: - 档案柜真实汇总（GET /api/v1/dossiers/summary）
+
+struct DossierDistribution: Decodable {
+    var d1To3: Int
+    var d4To7: Int
+    var d8To14: Int
+    var over14: Int
+
+    init() {
+        self.d1To3 = 0
+        self.d4To7 = 0
+        self.d8To14 = 0
+        self.over14 = 0
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.d1To3 = c.tjValue(Int.self, .d1To3, 0)
+        self.d4To7 = c.tjValue(Int.self, .d4To7, 0)
+        self.d8To14 = c.tjValue(Int.self, .d8To14, 0)
+        self.over14 = c.tjValue(Int.self, .over14, 0)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case d1To3 = "d1_3"
+        case d4To7 = "d4_7"
+        case d8To14 = "d8_14"
+        case over14 = "over_14"
+    }
+}
+
+struct DossierSummaryResponse: Decodable {
+    var total: Int
+    var totalRounds: Int
+    var closedRounds: Int
+    var wins: Int
+    var winRate: Double?
+    var avgR: Double?
+    var distribution: DossierDistribution
+    var longestDays: Int?
+    var medianDays: Int?
+    var maxRoundPnL: Double?
+    var maxRoundR: Double?
+
+    init() {
+        self.total = 0
+        self.totalRounds = 0
+        self.closedRounds = 0
+        self.wins = 0
+        self.winRate = nil
+        self.avgR = nil
+        self.distribution = DossierDistribution()
+        self.longestDays = nil
+        self.medianDays = nil
+        self.maxRoundPnL = nil
+        self.maxRoundR = nil
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.total = c.tjValue(Int.self, .total, 0)
+        self.totalRounds = c.tjValue(Int.self, .totalRounds, 0)
+        self.closedRounds = c.tjValue(Int.self, .closedRounds, 0)
+        self.wins = c.tjValue(Int.self, .wins, 0)
+        self.winRate = c.tjOptional(Double.self, .winRate)
+        self.avgR = c.tjOptional(Double.self, .avgR)
+        self.distribution = c.tjValue(DossierDistribution.self, .distribution, DossierDistribution())
+        self.longestDays = c.tjOptional(Int.self, .longestDays)
+        self.medianDays = c.tjOptional(Int.self, .medianDays)
+        self.maxRoundPnL = c.tjOptional(Double.self, .maxRoundPnL)
+        self.maxRoundR = c.tjOptional(Double.self, .maxRoundR)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case total, wins, distribution
+        case totalRounds = "total_rounds"
+        case closedRounds = "closed_rounds"
+        case winRate = "win_rate"
+        case avgR = "avg_r"
+        case longestDays = "longest_days"
+        case medianDays = "median_days"
+        case maxRoundPnL = "max_round_pnl"
+        case maxRoundR = "max_round_r"
+    }
+}
+
+/// 档案复盘请求：支持真实结果选择与手工 R，不改变旧 ReviewBody 的调用点。
+struct DossierReviewBody: Encodable {
+    var result: String
+    var rMultiple: Double?
+    var deviationTags: [String]
+    var executionNote: String
+    var psychNote: String
+    var lesson: String
+    var followedPlan: Bool?
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(result, forKey: .result)
+        try c.encode(deviationTags, forKey: .deviationTags)
+        try c.encode(executionNote, forKey: .executionNote)
+        try c.encode(psychNote, forKey: .psychNote)
+        try c.encode(lesson, forKey: .lesson)
+        if let rMultiple = rMultiple {
+            try c.encode(rMultiple, forKey: .rMultiple)
+        } else {
+            try c.encodeNil(forKey: .rMultiple)
+        }
+        if let followedPlan = followedPlan {
+            try c.encode(followedPlan, forKey: .followedPlan)
+        } else {
+            try c.encodeNil(forKey: .followedPlan)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case result
+        case rMultiple = "r_multiple"
+        case deviationTags = "deviation_tags"
+        case executionNote = "execution_note"
+        case psychNote = "psych_note"
+        case lesson
+        case followedPlan = "followed_plan"
     }
 }

@@ -136,7 +136,7 @@ final class DossierStore: ObservableObject {
             detailMarket = cols.market
             detailDayTrade = cols.dayTrade
         } catch {
-            // 接口尚未上线时保留空六栏（内容仍是「—」），不把整页打成错误页。
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }
     }
 }
@@ -149,6 +149,7 @@ struct DossierScreen: View {
     @State private var path = NavigationPath()
     @State private var showRecord = false
     @State private var showReview = false
+    @State private var createMode: DossierCreateSheet.Mode?
     @State private var alertItem: DossierAlert?
 
     init(api: APIClient) {
@@ -178,8 +179,8 @@ struct DossierScreen: View {
                 .background(DossierTheme.paper)
             } else if store.items.isEmpty {
                 DossierEmpty(
-                    onWatch: { alertItem = .message("建关注：新档案入口待接入") },
-                    onPlan: { alertItem = .message("建计划：新档案入口待接入") },
+                    onWatch: { createMode = .watch },
+                    onPlan: { createMode = .plan },
                     onTrade: { showRecord = true }
                 )
             } else {
@@ -194,16 +195,18 @@ struct DossierScreen: View {
                     name: store.detailName,
                     dayTrade: store.detailDayTrade,
                     roundSeq: store.currentRoundSeq,
+                    planID: store.current?.planID ?? store.columns.thesis.planID,
                     key: key,
                     columns: store.columns,
-                    api: store.api
+                    api: store.api,
+                    onChanged: { Task { await store.loadList() } }
                 )
                 .environmentObject(session)
             case .cabinet:
                 CabinetScreen(api: store.api)
                     .environmentObject(session)
             case .settings:
-                DossierSettings()
+                DossierSettings(api: store.api)
                     .environmentObject(session)
             }
         }
@@ -214,7 +217,8 @@ struct DossierScreen: View {
                 name: store.detailName,
                 dayTrade: store.detailDayTrade,
                 roundSeq: store.currentRoundSeq,
-                planID: store.current?.planID
+                planID: store.current?.planID,
+                onSaved: { Task { await store.loadList() } }
             )
             .environmentObject(session)
         }
@@ -225,7 +229,16 @@ struct DossierScreen: View {
                 name: store.detailName,
                 dayTrade: store.detailDayTrade,
                 roundSeq: store.currentRoundSeq,
-                planID: store.current?.planID
+                planID: store.current?.planID,
+                onSaved: { Task { await store.loadList() } }
+            )
+            .environmentObject(session)
+        }
+        .sheet(item: $createMode) { mode in
+            DossierCreateSheet(
+                mode: mode,
+                api: store.api,
+                onCreated: { Task { await store.loadList() } }
             )
             .environmentObject(session)
         }
@@ -276,6 +289,8 @@ struct DossierScreen: View {
             }
 
             RoundTable(
+                api: store.api,
+                symbol: store.selectedID ?? "",
                 current: store.current,
                 history: store.history,
                 total: store.roundTotal

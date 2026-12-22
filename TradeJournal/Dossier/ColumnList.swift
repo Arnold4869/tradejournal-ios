@@ -77,7 +77,8 @@ struct ColumnList: View {
         .padding(.vertical, 9)
         .contentShape(Rectangle())
         .onTapGesture {
-            if row.count > 0 { onOpen(row.key) }
+            // 六栏固定，空栏（—）点进去也要能看到栏目页，不能「点下去没反应」。
+            onOpen(row.key)
         }
     }
 

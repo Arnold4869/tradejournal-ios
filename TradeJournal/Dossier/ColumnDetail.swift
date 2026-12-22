@@ -11,9 +11,11 @@ struct ColumnDetail: View {
     let name: String
     let dayTrade: Bool
     let roundSeq: Int
+    let planID: Int?
     let key: ColumnKey
     let columns: DossierColumns
     let api: APIClient
+    let onChanged: () -> Void
 
     @State private var rows: [ColumnItem] = []
     @State private var page = 1
@@ -21,6 +23,10 @@ struct ColumnDetail: View {
     @State private var seeded = false
     @State private var noteTarget: ColumnItem?
     @State private var noteDraft = ""
+    @State private var addingObserve = false
+    @State private var observeNote = ""
+    @State private var observePrice = ""
+    @State private var errorItem: DossierAlert?
 
     var body: some View {
         ScrollView {
@@ -52,12 +58,17 @@ struct ColumnDetail: View {
             emptyColumnsBlock
         }
         .background(DossierTheme.paper)
+        .alert(item: $errorItem) { item in
+            Alert(title: Text("栏目"), message: Text(item.id))
+        }
         .onAppear {
             if !seeded {
                 rows = columns.items(for: key)
                 total = rows.count
                 seeded = true
-                Task { await load(page) }
+                if key == .adds || key == .observe || key == .entry || key == .close {
+                    Task { await load(page) }
+                }
             }
         }
     }
@@ -127,8 +138,9 @@ struct ColumnDetail: View {
     private var sectionNote: String {
         switch key {
         case .adds: return "多条 · 按批次序号"
-        case .observe: return "\(rows.count) 条 · 长按复制"
-        default: return "\(rows.count) 条"
+        case .observe: return "\(total) 条 · 长按改备注 / 删除"
+        case .thesis, .review: return "\(columns.itemCount(key)) 条"
+        default: return "\(rows.count) 条 · 长按改备注 / 删除"
         }
     }
 
@@ -197,8 +209,10 @@ struct ColumnDetail: View {
                 noteTarget = item
                 noteDraft = item.note ?? ""
             }
-            Button("删除批次") {
-                rows.removeAll { $0.id == item.id }
+            Button(role: .destructive) {
+                Task { await delete(item) }
+            } label: {
+                Text("删除批次")
             }
         }
     }
@@ -233,10 +247,7 @@ struct ColumnDetail: View {
                     .font(DossierTheme.bodySmall())
                     .textFieldStyle(.plain)
                 Button("保存") {
-                    if let idx = rows.firstIndex(where: { $0.id == target.id }) {
-                        rows[idx].note = noteDraft
-                    }
-                    noteTarget = nil
+                    Task { await saveNote(target, noteDraft) }
                 }
                 .font(DossierTheme.number(11))
                 .foregroundColor(DossierTheme.accent)
@@ -249,7 +260,7 @@ struct ColumnDetail: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("仓位").font(DossierTheme.number(10)).foregroundColor(DossierTheme.faint)
-                Text("\(TJFormat.qty(sumQty)) 股 · 名义 \(TJFormat.num(sumNotional)) · 风险额 \(DossierTheme.dash) / 上限 \(DossierTheme.dash)")
+                Text("\(TJFormat.qty(sumQty)) 股 · 名义 \(TJFormat.num(sumNotional))")
                     .font(DossierTheme.bodySmall())
                     .foregroundColor(DossierTheme.ink2)
             }
@@ -263,22 +274,76 @@ struct ColumnDetail: View {
 
     private var observeList: some View {
         VStack(spacing: 0) {
+            HStack {
+                Button(addingObserve ? "收起" : "＋ 新增观察") { addingObserve.toggle() }
+                    .font(DossierTheme.number(11))
+                    .foregroundColor(DossierTheme.accent)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 8)
+            .overlay(alignment: .bottom) { DossierTheme.line.frame(height: 1) }
+
+            if addingObserve {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("现价（可留空）", text: $observePrice)
+                        .font(DossierTheme.number(12))
+                        .keyboardType(.decimalPad)
+                    TextField("观察内容", text: $observeNote)
+                        .font(DossierTheme.bodySmall())
+                    Button("保存观察") {
+                        Task { await addObserve() }
+                    }
+                    .font(DossierTheme.number(11))
+                    .foregroundColor(DossierTheme.accent)
+                }
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { DossierTheme.line.frame(height: 1) }
+            }
+
+            if rows.isEmpty {
+                Text(DossierTheme.dash)
+                    .font(DossierTheme.number(12))
+                    .foregroundColor(DossierTheme.faint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .overlay(alignment: .bottom) { DossierTheme.line.frame(height: 1) }
+            }
+
             ForEach(rows) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(ColumnList.shortTime(item.at)) · 现价 \(TJFormat.price(item.price))")
                         .font(DossierTheme.number(9))
                         .foregroundColor(DossierTheme.faint)
-                    Text(item.note ?? DossierTheme.dash)
+                    Text(item.note?.isEmpty == false ? item.note! : DossierTheme.dash)
                         .font(DossierTheme.bodySmall())
                         .foregroundColor(DossierTheme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
                 .overlay(alignment: .bottom) {
                     DossierTheme.line.frame(height: 1)
                 }
+                .contextMenu {
+                    Button("复制价格") {
+                        if let price = item.price {
+                            UIPasteboard.general.string = TJFormat.price(price)
+                        }
+                    }
+                    Button("改备注") {
+                        noteTarget = item
+                        noteDraft = item.note ?? ""
+                    }
+                    Button(role: .destructive) {
+                        Task { await delete(item) }
+                    } label: {
+                        Text("删除观察")
+                    }
+                }
             }
+            noteEditor
         }
     }
 
@@ -368,13 +433,118 @@ struct ColumnDetail: View {
         do {
             let response = try await api.dossierColumnItems(
                 symbol: symbol, name: key.rawValue, page: capped, pageSize: 50)
-            if !response.items.isEmpty {
+            await MainActor.run {
                 rows = response.items
                 total = response.total
                 page = response.page
             }
         } catch {
-            // 接口尚未上线时保留 columns 接口带回来的数据，不把页面打成错误页。
+            await MainActor.run {
+                errorItem = .message((error as? APIError)?.errorDescription ?? error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: 真实落库
+
+    private func resolveWatchID() async throws -> Int {
+        let list = try await api.watches()
+        if let found = list.first(where: { $0.symbol.caseInsensitiveCompare(symbol) == .orderedSame }) {
+            return found.id
+        }
+        let body = WatchBody(
+            symbol: symbol, name: name, market: "stock", direction: "long",
+            thesis: "", watchLow: nil, watchHigh: nil, triggerCondition: "",
+            priority: 1, notes: "", strategyID: nil, dayTrade: false
+        )
+        let created = try await api.createWatch(body)
+        return created.id
+    }
+
+    private func addObserve() async {
+        let text = observeNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            errorItem = .message("请填写观察内容")
+            return
+        }
+        do {
+            let watchID = try await resolveWatchID()
+            let price = TJFormat.parseNumber(observePrice)
+            let body = WatchLogBody(date: TJDate.day(Date()), price: price, note: text)
+            _ = try await api.addWatchLog(id: watchID, body: body)
+            await MainActor.run {
+                observeNote = ""
+                observePrice = ""
+                addingObserve = false
+                Task { await load(page); onChanged() }
+            }
+        } catch {
+            await MainActor.run {
+                errorItem = .message((error as? APIError)?.errorDescription ?? error.localizedDescription)
+            }
+        }
+    }
+
+    private func saveNote(_ item: ColumnItem, _ text: String) async {
+        do {
+            switch key {
+            case .observe:
+                guard let watchID = item.watchID, let recordID = item.recordID else {
+                    errorItem = .message("这条观察缺少记录 ID，请刷新后重试")
+                    return
+                }
+                let date = item.at.map { String($0.prefix(10)) } ?? TJDate.day(Date())
+                let body = WatchLogBody(date: date, price: item.price, note: text)
+                _ = try await api.updateWatchLog(watchID: Int(watchID), logID: Int(recordID), body: body)
+            case .entry, .adds, .close:
+                guard let planID = planID, let recordID = item.recordID else {
+                    errorItem = .message("这笔成交缺少记录 ID，请刷新后重试")
+                    return
+                }
+                let body = TradeBody(
+                    side: item.side ?? "buy", qty: item.qty ?? 0, price: item.price ?? 0,
+                    fee: 0, tradedAt: item.at ?? TJDate.minute(Date()), note: text
+                )
+                _ = try await api.updateTrade(planID: planID, tradeID: Int(recordID), body: body)
+            default:
+                return
+            }
+            await MainActor.run {
+                noteTarget = nil
+                Task { await load(page); onChanged() }
+            }
+        } catch {
+            await MainActor.run {
+                errorItem = .message((error as? APIError)?.errorDescription ?? error.localizedDescription)
+            }
+        }
+    }
+
+    private func delete(_ item: ColumnItem) async {
+        do {
+            switch key {
+            case .observe:
+                guard let watchID = item.watchID, let recordID = item.recordID else {
+                    errorItem = .message("这条观察缺少记录 ID，请刷新后重试")
+                    return
+                }
+                _ = try await api.deleteWatchLog(watchID: Int(watchID), logID: Int(recordID))
+            case .entry, .adds, .close:
+                guard let planID = planID, let recordID = item.recordID else {
+                    errorItem = .message("这笔成交缺少记录 ID，请刷新后重试")
+                    return
+                }
+                _ = try await api.deleteTrade(planID: planID, tradeID: Int(recordID))
+            default:
+                return
+            }
+            await MainActor.run {
+                Task { await load(page); onChanged() }
+            }
+        } catch {
+            await MainActor.run {
+                errorItem = .message((error as? APIError)?.errorDescription ?? error.localizedDescription)
+            }
         }
     }
 }

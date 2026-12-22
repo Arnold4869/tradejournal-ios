@@ -44,6 +44,16 @@ extension APIClient {
         let path = "/api/v1/dossiers/\(DossierAPI.escape(symbol))/columns/\(DossierAPI.escape(name))"
         return try await dossierGet(path, query: query, type: ColumnItemsResponse.self)
     }
+
+    /// GET /api/v1/dossiers/summary —— 档案柜头部与持有天数分布的真实统计。
+    func dossierSummary() async throws -> DossierSummaryResponse {
+        return try await dossierGet("/api/v1/dossiers/summary", query: [], type: DossierSummaryResponse.self)
+    }
+
+    /// PUT /api/v1/plans/{id}/review —— 档案复盘，支持结果选择与 R 倍数。
+    func saveDossierReview(planID: Int, body: DossierReviewBody) async throws -> Plan {
+        return try await send("PUT", "/api/v1/plans/\(planID)/review", body: body, as: Plan.self)
+    }
 }
 
 enum DossierAPI {

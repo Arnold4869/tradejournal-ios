@@ -85,6 +85,11 @@ struct ErrorEnvelope: Decodable {
     }
 }
 
+struct HealthResponse: Decodable {
+    var status: String
+    var version: String?
+}
+
 /// Marker body for endpoints that take no JSON payload but still want a POST.
 struct EmptyBody: Encodable {}
 
@@ -161,6 +166,12 @@ final class APIClient {
 
     func me() async throws -> OkResponse {
         return try await get("/api/v1/me", as: OkResponse.self)
+    }
+
+    /// 服务端版本号（GET /healthz），设置页直接展示真实部署版本。
+    func serverVersion() async throws -> String {
+        let response = try await get("/healthz", as: HealthResponse.self)
+        return response.version ?? "—"
     }
 
     /// Revokes the credential server-side. `token` is passed explicitly because

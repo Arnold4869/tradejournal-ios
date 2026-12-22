@@ -23,6 +23,7 @@ struct CabinetScreen: View {
 
     @State private var items: [DossierListItem] = []
     @State private var total = 0
+    @State private var summary = DossierSummaryResponse()
     @State private var sort: SortMode = .activity
     @State private var search = ""
     @State private var page = 1
@@ -65,7 +66,7 @@ struct CabinetScreen: View {
                 .font(.system(size: 27, weight: .semibold, design: .serif))
                 .foregroundColor(DossierTheme.ink)
                 .padding(.top, 5)
-            Text(summary)
+            Text(summaryText)
                 .font(DossierTheme.bodySmall())
                 .foregroundColor(DossierTheme.ink2)
                 .padding(.top, 7)
@@ -78,11 +79,9 @@ struct CabinetScreen: View {
         }
     }
 
-    private var summary: String {
-        let rounds = items.reduce(0) { $0 + $1.rounds }
-        let rValues = items.compactMap { $0.avgR }
-        let average = rValues.isEmpty ? nil : rValues.reduce(0, +) / Double(rValues.count)
-        return "\(total) 份档案 · \(rounds) 轮 · 平仓 \(DossierTheme.dash) 轮 · 胜率 \(DossierTheme.dash) · 平均 \(TJFormat.r(average))"
+    private var summaryText: String {
+        let winRate = summary.winRate.map { String(format: "%.0f%%", $0 * 100) } ?? DossierTheme.dash
+        return "\(summary.total) 份档案 · \(summary.totalRounds) 轮 · 平仓 \(summary.closedRounds) 轮 · 胜率 \(winRate) · 平均 \(TJFormat.r(summary.avgR))"
     }
 
     private var segmented: some View {
@@ -198,9 +197,9 @@ struct CabinetScreen: View {
             Text(DossierPager.two(item.rounds))
                 .font(DossierTheme.number(10.5))
                 .frame(width: 34, alignment: .trailing)
-            Text(DossierTheme.dash)
+            Text(item.closedRounds > 0 ? "\(item.wins)" : DossierTheme.dash)
                 .font(DossierTheme.number(10.5))
-                .foregroundColor(DossierTheme.faint)
+                .foregroundColor(item.closedRounds > 0 ? DossierTheme.ink : DossierTheme.faint)
                 .frame(width: 34, alignment: .trailing)
             Text(DossierHeader.signedCompact(item.totalPnl))
                 .font(DossierTheme.number(10.5))
@@ -243,8 +242,9 @@ struct CabinetScreen: View {
 
     private var distribution: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("1–3 日 9 轮 · 4–7 日 13 轮 · 8–14 日 5 轮 · >14 日 1 轮")
-            Text("最长 18 日 · 中位 5 日 · 单轮最大 +4,180 / +1.05R")
+            let d = summary.distribution
+            Text("1–3 日 \(d.d1To3) 轮 · 4–7 日 \(d.d4To7) 轮 · 8–14 日 \(d.d8To14) 轮 · >14 日 \(d.over14) 轮")
+            Text("最长 \(summary.longestDays.map(String.init) ?? DossierTheme.dash) 日 · 中位 \(summary.medianDays.map(String.init) ?? DossierTheme.dash) 日 · 单轮最大 \(DossierHeader.signedCompact(summary.maxRoundPnL)) / \(TJFormat.r(summary.maxRoundR))")
         }
         .font(DossierTheme.bodySmall())
         .foregroundColor(DossierTheme.ink2)
@@ -258,9 +258,13 @@ struct CabinetScreen: View {
     private func load() async {
         loading = true
         do {
-            let response = try await api.dossiers(search: search, page: page, pageSize: pageSize)
+            async let listTask = api.dossiers(search: search, page: page, pageSize: pageSize)
+            async let summaryTask = api.dossierSummary()
+            let response = try await listTask
+            let stats = try await summaryTask
             items = response.items
             total = response.total
+            summary = stats
         } catch {
             items = []
         }

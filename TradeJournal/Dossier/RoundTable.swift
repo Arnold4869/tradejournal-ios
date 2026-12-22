@@ -10,16 +10,43 @@ import SwiftUI
 // 轮次序号一律用服务端返回的 seq，客户端不数。
 
 struct RoundTable: View {
+    let api: APIClient
+    let symbol: String
     let current: DossierRound?
     let history: [DossierRound]
     let total: Int
 
     @State private var page = 1
+    @State private var loadedHistory: [DossierRound] = []
+    @State private var loadedTotal = 0
+    @State private var loadedCurrent: DossierRound?
 
     var body: some View {
         VStack(spacing: 0) {
             currentSection
             historySection
+        }
+        .task(id: symbol) {
+            page = 1
+            loadedHistory = history
+            loadedTotal = total
+            loadedCurrent = current
+            await load(1)
+        }
+    }
+
+    private func load(_ targetPage: Int) async {
+        guard !symbol.isEmpty else { return }
+        do {
+            let response = try await api.dossierRounds(symbol: symbol, page: targetPage, pageSize: 10)
+            await MainActor.run {
+                loadedHistory = response.history
+                loadedTotal = response.total
+                loadedCurrent = response.current
+                page = response.page
+            }
+        } catch {
+            // 保留当前页已有数据，不把整页打成错误页。
         }
     }
 
@@ -29,7 +56,7 @@ struct RoundTable: View {
         VStack(spacing: 0) {
             DossierSectionTitle(title: "当前轮次", note: currentNote)
 
-            if let round = current, round.isOpen {
+            if let round = activeCurrent, round.isOpen {
                 Text("\(DossierPager.two(round.seq)) · \(Self.shortDate(round.entryAt)) 起始 · \(TJFormat.qty(round.qty)) 股 · 名义 \(TJFormat.num(round.notional)) · 浮盈 \(TJFormat.signedMoney(round.pnl)) · 止损 \(TJFormat.price(round.stop)) · 风险额 \(TJFormat.num(round.riskAmount))")
                     .font(DossierTheme.bodySmall())
                     .foregroundColor(DossierTheme.ink2)
@@ -47,9 +74,13 @@ struct RoundTable: View {
         }
     }
 
+    private var activeCurrent: DossierRound? { loadedCurrent ?? current }
+
+    private var effectiveTotal: Int { max(loadedTotal, total) }
+
     private var currentNote: String {
-        guard let round = current, round.isOpen else { return DossierTheme.dash }
-        return "轮次 \(DossierPager.two(round.seq)) / \(DossierPager.two(total)) · 进行中"
+        guard let round = activeCurrent, round.isOpen else { return DossierTheme.dash }
+        return "轮次 \(DossierPager.two(round.seq)) / \(DossierPager.two(effectiveTotal)) · 进行中"
     }
 
     // MARK: 历史轮次
@@ -67,33 +98,28 @@ struct RoundTable: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 tableHeader
-                ForEach(visibleRows) { row in
+                ForEach(allRows) { row in
                     roundRow(row)
                 }
                 .padding(.horizontal, 20)
 
-                if allRows.count > 10 {
+                if effectiveTotal > 10 {
                     pager
                 }
             }
         }
     }
 
-    /// history + current 去重，按服务端 seq 升序；当前轮次高亮。
+    /// 当前页的 history（服务端已按 seq 倒序分页），第一页额外并入当前轮次。
     private var allRows: [DossierRound] {
+        let rows = loadedHistory.isEmpty ? history : loadedHistory
         var seen = Set<Int>()
-        var rows = history
-        if let current = current { rows.append(current) }
+        if page == 1, let cur = activeCurrent {
+            return ([cur] + rows).filter { seen.insert($0.seq).inserted }
+                .sorted { $0.seq < $1.seq }
+        }
         return rows.filter { seen.insert($0.seq).inserted }
                    .sorted { $0.seq < $1.seq }
-    }
-
-    private var visibleRows: [DossierRound] {
-        if allRows.count <= 10 { return allRows }
-        let start = (page - 1) * 10
-        if start >= allRows.count { return [] }
-        let end = min(start + 10, allRows.count)
-        return Array(allRows[start..<end])
     }
 
     private var tableHeader: some View {
@@ -114,7 +140,7 @@ struct RoundTable: View {
     }
 
     private func roundRow(_ round: DossierRound) -> some View {
-        let isCurrent = current?.seq == round.seq
+        let isCurrent = activeCurrent?.seq == round.seq
         let hasClose = Self.hasText(round.closeAt)
         return HStack(spacing: 5) {
             Text(DossierPager.two(round.seq))
@@ -150,16 +176,16 @@ struct RoundTable: View {
 
     private var pager: some View {
         HStack {
-            Text("\(DossierPager.label(page: page, pageSize: 10, total: allRows.count)) · 下一页 ›")
+            Text("\(DossierPager.label(page: page, pageSize: 10, total: effectiveTotal)) · 下一页 ›")
                 .font(DossierTheme.number(9))
                 .foregroundColor(DossierTheme.faint)
             Spacer(minLength: 6)
-            Button("‹") { page = max(1, page - 1) }
+            Button("‹") { Task { await load(max(1, page - 1)) } }
                 .disabled(page <= 1)
             Button("下一页 ›") {
-                page = min(DossierPager.pageCount(total: allRows.count, pageSize: 10), page + 1)
+                Task { await load(min(DossierPager.pageCount(total: effectiveTotal, pageSize: 10), page + 1)) }
             }
-            .disabled(page >= DossierPager.pageCount(total: allRows.count, pageSize: 10))
+            .disabled(page >= DossierPager.pageCount(total: effectiveTotal, pageSize: 10))
         }
         .font(DossierTheme.number(10))
         .foregroundColor(DossierTheme.accent)
