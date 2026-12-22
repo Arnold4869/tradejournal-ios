@@ -61,7 +61,9 @@ struct ThingsStrategyDetail: View {
                         .padding(.top, 28)
                     }
                 }
-                .padding(.bottom, 100)
+                // 3.6.0：行高 48→52 之后 100pt 不够，底部动作条（safeAreaInset）
+                // 会压住最后一行。与 ThingsHome / ThingsCategoryScreen 统一到 120。
+                .padding(.bottom, 120)
             }
         }
         .navigationTitle("策略")
