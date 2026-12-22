@@ -36,6 +36,9 @@ struct ThingsOverview: View {
     @State private var serverVersion = ""
     @State private var loading = true
     @State private var errorText: String?
+    /// 撤销密钥的二次确认。`/keys` 能列出密钥就必须能撤销——
+    /// 老板丢了设备时这是唯一的止损手段，只能看不能撤等于没做。
+    @State private var revokeSpec: ThingsConfirmSpec?
 
     private var api: APIClient { return store.api }
 
@@ -71,6 +74,13 @@ struct ThingsOverview: View {
         }
         .refreshable {
             await load()
+        }
+        .sheet(item: $revokeSpec) { spec in
+            ThingsConfirmSheet(title: spec.title,
+                               message: spec.message,
+                               confirmTitle: spec.confirmTitle,
+                               destructive: spec.destructive,
+                               onConfirm: spec.action)
         }
     }
 
@@ -518,8 +528,47 @@ struct ThingsOverview: View {
                 }
                 .frame(minHeight: ThingsMetric.rowHeight)
                 .padding(.horizontal, ThingsMetric.hPad)
+                .contentShape(Rectangle())
+                .contextMenu {
+                    Button {
+                        Haptics.tap()
+                        askRevokeKey(key)
+                    } label: {
+                        Label("撤销这个密钥", systemImage: "xmark.circle")
+                    }
+                }
             }
         }
+    }
+
+    /// 撤销密钥：先确认，再删，删完重拉列表。
+    ///
+    /// 走 `DELETE /api/v1/keys/{id}`。撤销的是**长期凭据**，
+    /// 撤掉之后那台设备下次请求就是 401，必须重新登录。
+    private func askRevokeKey(_ key: APIKeyInfo) {
+        let label = key.label.isEmpty ? "未命名" : key.label
+        revokeSpec = ThingsConfirmSpec(
+            title: "撤销密钥？",
+            message: "「\(label)」（\(key.prefix)…）会立即失效。用它的设备下次请求就要重新登录，撤掉之后找不回来。",
+            confirmTitle: "撤销",
+            destructive: true,
+            action: {
+                Task {
+                    do {
+                        try await api.revokeAPIKey(id: key.id)
+                        let refreshed = try? await api.apiKeys()
+                        await MainActor.run {
+                            if let refreshed = refreshed { keys = refreshed }
+                            Haptics.success()
+                        }
+                    } catch {
+                        await MainActor.run {
+                            errorText = thingsErrorText(error)
+                            Haptics.error()
+                        }
+                    }
+                }
+            })
     }
 
     // MARK: 数据
