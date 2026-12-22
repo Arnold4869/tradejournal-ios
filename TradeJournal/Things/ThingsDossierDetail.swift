@@ -70,6 +70,7 @@ struct ThingsDossierDetail: View {
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.up)
                             Button("重试") {
+                                Haptics.tap()
                                 Task { await load() }
                             }
                             .font(.system(size: 15, weight: .medium))

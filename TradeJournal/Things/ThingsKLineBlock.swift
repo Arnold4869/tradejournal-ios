@@ -119,7 +119,9 @@ struct ThingsKLineBlock: View {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 14, weight: .regular))
                     .foregroundColor(ThingsTheme.accent)
-                    .frame(width: 32, height: 28)
+                    // 3.6.0：命中区 32×28 → 34×32（下限 30×30）。
+                    .frame(width: 34, height: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("指标设置")
@@ -131,7 +133,8 @@ struct ThingsKLineBlock: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 14, weight: .regular))
                     .foregroundColor(ThingsTheme.accent)
-                    .frame(width: 32, height: 28)
+                    .frame(width: 34, height: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("刷新 K 线")
@@ -143,7 +146,8 @@ struct ThingsKLineBlock: View {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
-                    .frame(width: 32, height: 28)
+                    .frame(width: 34, height: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("全屏查看 K 线")
@@ -204,6 +208,7 @@ struct ThingsKLineBlock: View {
                     .foregroundColor(ThingsTheme.secondary)
                     .multilineTextAlignment(.center)
                 Button("重试") {
+                    Haptics.tap()
                     token += 1
                 }
                 .font(.system(size: 15, weight: .medium))

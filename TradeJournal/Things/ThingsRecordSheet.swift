@@ -150,8 +150,11 @@ struct ThingsRecordSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
             .onAppear {

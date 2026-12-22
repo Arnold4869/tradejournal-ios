@@ -209,8 +209,11 @@ struct ThingsNumberPadSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
         }
@@ -290,6 +293,7 @@ struct ThingsNumberPadSheet: View {
             Spacer(minLength: 0)
             if style.allowsNegative {
                 Button("正负") {
+                    Haptics.select()
                     toggleSign()
                 }
                 .font(.system(size: 14, weight: .medium))
@@ -524,7 +528,10 @@ struct ThingsNumberRow: View {
                 .font(ThingsTheme.numberFont(15))
                 .foregroundColor(valueColor)
             if editor != nil {
-                Button("修改") { editing = true }
+                Button("修改") {
+                    Haptics.tap()
+                    editing = true
+                }
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
                     .padding(.leading, 4)

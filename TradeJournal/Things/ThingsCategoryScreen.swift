@@ -187,6 +187,9 @@ struct ThingsCategoryScreen: View {
                 )
         }
         .buttonStyle(.plain)
+        // 3.6.0：点行进详情页要有轻触。长按仍走下面那个 highPriorityGesture，
+        // 长按成功时 TapGesture 不会触发（两者互斥），不会双震。
+        .hapticTap()
         // 长按优先：`highPriorityGesture` 抢在 NavigationLink 的点击之前，
         // 长按成功后不会再触发导航。`simultaneousGesture` 做不到这一点——
         // 那样长按会同时跳进详情页，老板看到的会是「按着按着页面跳走了」。
@@ -533,16 +536,22 @@ struct ThingsCategoryScreen: View {
                 Text("把要跟踪的标的放进关注。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
-                Button("新建关注") { createMode = .watch }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(ThingsTheme.accent)
+                Button("新建关注") {
+                    Haptics.tap()
+                    createMode = .watch
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
             case .plan:
                 Text("计划是还没建仓的想法，写清理由和止损。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
-                Button("新建计划") { createMode = .plan }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(ThingsTheme.accent)
+                Button("新建计划") {
+                    Haptics.tap()
+                    createMode = .plan
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
             case .position:
                 Text("建仓后进入持仓，在计划详情记成交。")
                     .font(ThingsTheme.smallFont())
@@ -555,9 +564,12 @@ struct ThingsCategoryScreen: View {
                 Text("写清入场、离场与止损规则。\n计划可引用策略，复盘后按策略统计胜率。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
-                Button("新建策略") { strategyEdit = ThingsStrategyEditTarget(id: nil) }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(ThingsTheme.accent)
+                Button("新建策略") {
+                    Haptics.tap()
+                    strategyEdit = ThingsStrategyEditTarget(id: nil)
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -35,6 +35,7 @@ struct ThingsPlanDetail: View {
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.up)
                             Button("重试") {
+                                Haptics.tap()
                                 Task { await load() }
                             }
                             .font(.system(size: 15, weight: .medium))
@@ -52,9 +53,12 @@ struct ThingsPlanDetail: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button("编辑") { showEdit = true }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(ThingsTheme.accent)
+                Button("编辑") {
+                    Haptics.tap()
+                    showEdit = true
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
             }
         }
         .tint(ThingsTheme.accent)
@@ -198,9 +202,12 @@ struct ThingsPlanDetail: View {
                 .padding(.top, 8)
 
             HStack(spacing: 18) {
-                Button("改备注") { showEdit = true }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(ThingsTheme.accent)
+                Button("改备注") {
+                    Haptics.tap()
+                    showEdit = true
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
                 Menu(working ? "处理中…" : "改状态") {
                     Button("等信号") { setStatus("planned") }
                     Button("持仓中") { setStatus("entered") }
@@ -346,6 +353,8 @@ struct ThingsPlanDetail: View {
     }
 
     private func setStatus(_ status: String) {
+        // 3.6.0：改状态是提交动作，震一下确认收到了。
+        Haptics.commit()
         working = true
         errorText = nil
         Task {
@@ -458,8 +467,11 @@ struct ThingsPlanEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
             .onAppear {

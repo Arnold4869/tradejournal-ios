@@ -73,6 +73,7 @@ struct ThingsConfirmSheet: View {
                     .buttonStyle(.plain)
 
                     Button("取消") {
+                        Haptics.select()
                         presentationMode.wrappedValue.dismiss()
                     }
                     .font(.system(size: 16, weight: .regular))
@@ -169,6 +170,7 @@ struct ThingsPromptSheet: View {
                     .buttonStyle(.plain)
 
                     Button("取消") {
+                        Haptics.select()
                         presentationMode.wrappedValue.dismiss()
                     }
                     .font(.system(size: 16, weight: .regular))
@@ -208,7 +210,11 @@ struct ThingsFloatingMenu: View {
             Color.black.opacity(0.08)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
-                .onTapGesture { onDismiss() }
+                .onTapGesture {
+                    // 3.6.0：收起悬浮框是改状态，不是纯装饰层。
+                    Haptics.select()
+                    onDismiss()
+                }
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
@@ -358,6 +364,7 @@ struct ThingsActionSheet: View {
                 Spacer(minLength: 0)
 
                 Button("取消") {
+                    Haptics.select()
                     presentationMode.wrappedValue.dismiss()
                 }
                 .font(.system(size: 16, weight: .regular))

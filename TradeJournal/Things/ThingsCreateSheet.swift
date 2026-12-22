@@ -57,6 +57,7 @@ struct ThingsCreateSheet: View {
                             VStack(spacing: 0) {
                                 ForEach(suggestions) { hit in
                                     Button {
+                                        Haptics.picked()
                                         symbol = hit.symbol
                                         if !hit.name.isEmpty { name = hit.name }
                                         market = hit.market
@@ -160,8 +161,11 @@ struct ThingsCreateSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
         }

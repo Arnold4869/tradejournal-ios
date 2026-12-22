@@ -193,6 +193,7 @@ struct ThingsSettingsView: View {
                     infoRow(label: "待同步", value: pendingDrafts > 0 ? "\(pendingDrafts) 条草稿" : "0")
 
                     Button {
+                        Haptics.select()
                         Task { await toggleReminder() }
                     } label: {
                         HStack {
@@ -220,6 +221,7 @@ struct ThingsSettingsView: View {
                     }
 
                     Button("退出登录") {
+                        Haptics.commit()
                         Task { await session.logout() }
                     }
                     .font(.system(size: 15, weight: .medium))

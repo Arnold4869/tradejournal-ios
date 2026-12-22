@@ -51,6 +51,7 @@ struct ThingsStrategyDetail: View {
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.up)
                             Button("重试") {
+                                Haptics.tap()
                                 Task { await load() }
                             }
                             .font(.system(size: 15, weight: .medium))
@@ -314,8 +315,11 @@ struct ThingsStrategyEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
         }
@@ -344,7 +348,7 @@ struct ThingsStrategyEditSheet: View {
                     ThingsTextFieldRow(label: "", placeholder: placeholder,
                                        text: lineBinding(lines, index: pair.offset))
                     Button {
-                        Haptics.tap()
+                        Haptics.commit()
                         lines.wrappedValue.remove(at: pair.offset)
                         if lines.wrappedValue.isEmpty { lines.wrappedValue = [""] }
                     } label: {

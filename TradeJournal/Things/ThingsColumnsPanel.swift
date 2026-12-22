@@ -43,6 +43,8 @@ struct ThingsColumnsPanel: View {
 
     private func columnRow(_ key: ColumnKey) -> some View {
         Button {
+            // 3.6.0：展开/收起是改状态。
+            Haptics.select()
             if expanded == key {
                 expanded = nil
             } else {
@@ -207,6 +209,7 @@ struct ThingsColumnsPanel: View {
     private var observeSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(addingObserve ? "收起" : "＋ 新增观察") {
+                Haptics.select()
                 addingObserve.toggle()
             }
             .font(.system(size: 14, weight: .medium))
@@ -219,6 +222,7 @@ struct ThingsColumnsPanel: View {
                                        text: $observePrice, keyboard: .decimalPad)
                     ThingsTextFieldRow(label: "观察内容", placeholder: "写点什么", text: $observeNote)
                     Button("保存观察") {
+                        Haptics.commit()
                         Task { await addObserve() }
                     }
                     .font(.system(size: 14, weight: .medium))
@@ -268,15 +272,18 @@ struct ThingsColumnsPanel: View {
     private func rowMenu(_ item: ColumnItem, deleteLabel: String) -> some View {
         Menu {
             Button("复制价格") {
+                Haptics.tap()
                 if let price = item.price {
                     UIPasteboard.general.string = TJFormat.price(price)
                 }
             }
             Button("改备注") {
+                Haptics.tap()
                 noteTarget = item
                 noteDraft = item.note ?? ""
             }
             Button(role: .destructive) {
+                Haptics.commit()
                 Task { await delete(item) }
             } label: {
                 Text(deleteLabel)
@@ -285,7 +292,9 @@ struct ThingsColumnsPanel: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(ThingsTheme.secondary)
-                .frame(width: 28, height: 28)
+                // 3.6.0：命中区 28→32（下限 30）。
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
         }
     }
 
@@ -297,11 +306,13 @@ struct ThingsColumnsPanel: View {
                 ThingsTextFieldRow(label: "备注", placeholder: "给这一条写备注", text: $noteDraft)
                 HStack(spacing: 14) {
                     Button("保存") {
+                        Haptics.commit()
                         Task { await saveNote(target, noteDraft) }
                     }
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
                     Button("取消") {
+                        Haptics.select()
                         noteTarget = nil
                     }
                     .font(.system(size: 14, weight: .medium))
@@ -318,6 +329,7 @@ struct ThingsColumnsPanel: View {
             let pageCount = max(1, (total + 49) / 50)
             HStack(spacing: 14) {
                 Button("‹ 上一页") {
+                    Haptics.select()
                     Task { await load(expanded ?? .entry, page: max(1, page - 1)) }
                 }
                 .disabled(page <= 1)
@@ -325,6 +337,7 @@ struct ThingsColumnsPanel: View {
                     .font(ThingsTheme.numberFont(12))
                     .foregroundColor(ThingsTheme.secondary)
                 Button("下一页 ›") {
+                    Haptics.select()
                     Task { await load(expanded ?? .entry, page: min(pageCount, page + 1)) }
                 }
                 .disabled(page >= pageCount)

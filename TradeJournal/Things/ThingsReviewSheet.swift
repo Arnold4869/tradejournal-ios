@@ -96,8 +96,11 @@ struct ThingsReviewSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
             .task {
@@ -140,6 +143,7 @@ struct ThingsReviewSheet: View {
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
                 Button("建计划") {
+                    Haptics.commit()
                     Task { await createPlanForReview() }
                 }
                 .font(.system(size: 15, weight: .medium))
@@ -216,7 +220,10 @@ struct ThingsReviewSheet: View {
                     .foregroundColor(ThingsTheme.secondary)
                 HStack(spacing: 14) {
                     ForEach(results, id: \.self) { item in
-                        Button(resultLabel(item)) { closeResult = item }
+                        Button(resultLabel(item)) {
+                            Haptics.select()
+                            closeResult = item
+                        }
                             .font(ThingsTheme.smallFont())
                             .foregroundColor(closeResult == item ? ThingsTheme.accent : ThingsTheme.secondary)
                     }
@@ -244,7 +251,10 @@ struct ThingsReviewSheet: View {
                     .foregroundColor(ThingsTheme.secondary)
                 HStack(spacing: 14) {
                     ForEach(emotions, id: \.self) { item in
-                        Button(item) { emotion = item }
+                        Button(item) {
+                            Haptics.select()
+                            emotion = item
+                        }
                             .font(ThingsTheme.smallFont())
                             .foregroundColor(emotion == item ? ThingsTheme.accent : ThingsTheme.secondary)
                     }

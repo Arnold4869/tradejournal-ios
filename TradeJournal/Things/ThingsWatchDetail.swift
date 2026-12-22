@@ -38,6 +38,7 @@ struct ThingsWatchDetail: View {
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.up)
                             Button("重试") {
+                                Haptics.tap()
                                 Task { await load() }
                             }
                             .font(.system(size: 15, weight: .medium))
@@ -55,9 +56,12 @@ struct ThingsWatchDetail: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button("编辑") { showEdit = true }
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(ThingsTheme.accent)
+                Button("编辑") {
+                    Haptics.tap()
+                    showEdit = true
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
             }
         }
         .tint(ThingsTheme.accent)
@@ -146,6 +150,7 @@ struct ThingsWatchDetail: View {
 
             HStack(spacing: 16) {
                 Button(showAddLog ? "收起观察" : "＋ 记观察") {
+                    Haptics.select()
                     showAddLog.toggle()
                 }
                 .font(.system(size: 15, weight: .medium))
@@ -153,6 +158,7 @@ struct ThingsWatchDetail: View {
 
                 if watch.status == "watching" {
                     Button(converting ? "处理中…" : "转为计划") {
+                        Haptics.commit()
                         convertToPlan(watch)
                     }
                     .disabled(converting)
@@ -161,6 +167,7 @@ struct ThingsWatchDetail: View {
                 }
                 if watch.status == "dropped" {
                     Button("恢复关注") {
+                        Haptics.commit()
                         restoreWatch()
                     }
                     .font(.system(size: 15, weight: .medium))
@@ -223,8 +230,12 @@ struct ThingsWatchDetail: View {
             }
             Spacer(minLength: 4)
             Menu {
-                Button("改备注") { editLog = log }
+                Button("改备注") {
+                    Haptics.tap()
+                    editLog = log
+                }
                 Button(role: .destructive) {
+                    Haptics.commit()
                     deleteLog(log)
                 } label: {
                     Text("删除观察")
@@ -233,7 +244,9 @@ struct ThingsWatchDetail: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(ThingsTheme.secondary)
-                    .frame(width: 28, height: 28)
+                    // 3.6.0：命中区 28→32（下限 30）。
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
             }
         }
         .padding(.vertical, 8)
@@ -457,8 +470,11 @@ struct ThingsWatchEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
             .onAppear {
@@ -557,8 +573,11 @@ struct ThingsLogEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
-                        .foregroundColor(ThingsTheme.accent)
+                    Button("取消") {
+                        Haptics.select()
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                    .foregroundColor(ThingsTheme.accent)
                 }
             }
             .onAppear {

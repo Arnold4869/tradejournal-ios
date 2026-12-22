@@ -60,6 +60,8 @@ struct ThingsSearchField: View {
                 .disableAutocorrection(true)
             if !text.isEmpty {
                 Button {
+                    // 3.6.0：清空搜索框是「改状态」，用 select 而不是 commit。
+                    Haptics.select()
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -178,7 +180,11 @@ struct ThingsFAB: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        // 3.6.0：FAB 是「新建」入口（会开面板），统一一记轻触。
+        Button(action: {
+            Haptics.tap()
+            action()
+        }) {
             Image(systemName: "plus")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(.white)
@@ -196,7 +202,11 @@ struct ThingsPrimaryButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        // 3.6.0：主按钮全是「保存 / 提交 / 完成」，统一 commit。
+        Button(action: {
+            Haptics.commit()
+            action()
+        }) {
             Text(title)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.white)
@@ -292,7 +302,10 @@ struct ThingsActionBar: View {
         VStack(spacing: 0) {
             ThingsDivider()
             HStack(spacing: 12) {
-                Button(action: onPrimary) {
+                Button(action: {
+                    Haptics.tap()
+                    onPrimary()
+                }) {
                     Text(primary)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundColor(.white)
@@ -300,7 +313,10 @@ struct ThingsActionBar: View {
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ThingsTheme.accent))
                 }
                 .buttonStyle(.plain)
-                Button(action: onSecondary) {
+                Button(action: {
+                    Haptics.tap()
+                    onSecondary()
+                }) {
                     Text(secondary)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundColor(ThingsTheme.accent)

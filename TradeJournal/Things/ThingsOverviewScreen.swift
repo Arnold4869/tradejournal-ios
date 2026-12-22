@@ -299,6 +299,7 @@ struct ThingsOverview: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hapticTap()
             }
         }
     }
@@ -390,6 +391,7 @@ struct ThingsOverview: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .hapticTap()
                 }
             }
         }
@@ -466,6 +468,7 @@ struct ThingsOverview: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hapticTap()
             }
         }
     }
@@ -488,6 +491,7 @@ struct ThingsOverview: View {
                     }
                     Spacer(minLength: 8)
                     Button {
+                        Haptics.commit()
                         deleteFill(fill)
                     } label: {
                         Image(systemName: "trash")
@@ -531,7 +535,7 @@ struct ThingsOverview: View {
                 .contentShape(Rectangle())
                 .contextMenu {
                     Button {
-                        Haptics.tap()
+                        Haptics.commit()
                         askRevokeKey(key)
                     } label: {
                         Label("撤销这个密钥", systemImage: "xmark.circle")

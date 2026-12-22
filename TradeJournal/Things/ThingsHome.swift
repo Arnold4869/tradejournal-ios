@@ -73,6 +73,10 @@ struct ThingsHome: View {
                                       count: store.count(for: category))
                 }
                 .buttonStyle(.plain)
+                // 3.6.0：老板「点击最上面那些关注列、计划这些没有触感反馈」。
+                // `NavigationLink` 没有 action 闭包，用 `.hapticTap()`
+                // （`Haptics.swift` 里那个 simultaneousGesture 扩展）并挂。
+                .hapticTap()
             }
 
             ThingsDivider()
@@ -103,6 +107,7 @@ struct ThingsHome: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .hapticTap()
 
             NavigationLink(value: ThingsRoute.settings) {
                 HStack(spacing: ThingsMetric.gap) {
@@ -120,6 +125,7 @@ struct ThingsHome: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .hapticTap()
 
             if let error = store.errorMessage {
                 Text(error)
@@ -156,6 +162,7 @@ struct ThingsHome: View {
                                      dayTrade: row.dayTrade)
                     }
                     .buttonStyle(.plain)
+                    .hapticTap()
                 }
             }
         }
@@ -180,6 +187,7 @@ struct ThingsHome: View {
                                      dayTrade: item.dayTrade)
                     }
                     .buttonStyle(.plain)
+                    .hapticTap()
                 }
             }
         }
