@@ -13,6 +13,15 @@ struct ThingsHome: View {
     /// 7.1：已展开的分组 key。**不持久化**——每次进 App 都回到折叠态，
     /// 否则主页会越用越长，和「给每组一个上限」的初衷相反。
     @State private var expandedGroups: Set<String> = []
+    /// 7.4：分组顺序与分组开关。两个都是本地偏好，不进服务端。
+    /// 脏数据由 `ThingsHomeGroupConfig.normalizedOrder/normalizedHidden` 兜底，
+    /// 主页和编辑 sheet 读的是同一份 key、同一个解析函数。
+    @AppStorage(ThingsHomeGroupConfig.orderKey)
+    private var groupOrderText: String = ThingsHomeGroupConfig.defaultOrderText
+    @AppStorage(ThingsHomeGroupConfig.hiddenKey)
+    private var groupHiddenText: String = ""
+    /// 7.4：编辑主页 sheet。
+    @State private var showHomeEdit = false
 
     init(api: APIClient) {
         _store = StateObject(wrappedValue: ThingsStore(api: api))
@@ -63,6 +72,9 @@ struct ThingsHome: View {
                 Task { await store.load() }
             }
         }
+        .sheet(isPresented: $showHomeEdit) {
+            ThingsHomeEditSheet()
+        }
         .confirmationDialog("新建", isPresented: $showCreateMenu, titleVisibility: .visible) {
             Button("新建关注") { createMode = .watch }
             Button("新建计划") { createMode = .plan }
@@ -92,10 +104,27 @@ struct ThingsHome: View {
 
             // 3.5.0：原来这里是「档案」直铺，老板看不懂那三个标的是干嘛的。
             // 改成按「已关注 / 已计划 / 已关闭计划」分组，每组标题加粗。
-            mySymbols
+            //
+            // 3.6.0 第 7.2 条：三个分组都关掉时整个区块消失（连标题和两条
+            // 分隔线一起），主页只剩搜索 + 分类 + 概览 + 设置。
+            // 第 7.4 条：这时候入口挪到「设置」行上方（见 `homeEditRow`），
+            // 保证全关状态下仍然进得去。
+            if visibleSymbolGroups.isEmpty {
+                if store.mySymbolGroups.isEmpty {
+                    Text(store.loading ? "加载中" : "还没有标的")
+                        .font(ThingsTheme.smallFont())
+                        .foregroundColor(ThingsTheme.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, ThingsMetric.hPad)
+                        .padding(.vertical, 12)
+                }
+                homeEditRow
+            } else {
+                mySymbols(visibleSymbolGroups)
 
-            ThingsDivider()
-                .padding(.vertical, 8)
+                ThingsDivider()
+                    .padding(.vertical, 8)
+            }
 
             // 3.4.0：概览页承载 3.3.0 界面上没有的那些服务端功能
             // （仪表盘 / 账户 / 净值 / 统计 / 待复盘 / 复盘流 / 成交 / 密钥）。
@@ -148,28 +177,90 @@ struct ThingsHome: View {
 
     // MARK: 我的标的（3.5.0 分组）
 
+    /// 7.2 / 7.3：按 `tj.home.groupOrder` 排序、按 `tj.home.groupHidden` 过滤后的
+    /// 分组。**只影响主页的「我的标的」区块**，搜索结果不受影响（7.6）。
+    private var visibleSymbolGroups: [ThingsSymbolGroup] {
+        let order = ThingsHomeGroupConfig.normalizedOrder(groupOrderText)
+        let hidden = ThingsHomeGroupConfig.normalizedHidden(groupHiddenText)
+        let byKey = Dictionary(uniqueKeysWithValues: store.mySymbolGroups.map { ($0.key, $0) })
+        var result: [ThingsSymbolGroup] = []
+        for group in order {
+            if hidden.contains(group) { continue }
+            if let value = byKey[group.rawValue] {
+                result.append(value)
+            }
+        }
+        return result
+    }
+
     /// 分组标题加粗（老板明确要求「已关闭计划这种标题记得加粗」），
     /// 行右侧是「代码 · 状态」，标的后面跟一个小的 T+0 标记。
     ///
     /// 3.6.0 第 7.1 条：每组折叠时最多 `collapsedLimit` 条，超出时组内最后
     /// 加一行「展开其余 N 个」；点开后变「收起」。展开状态只活在本页的
     /// `@State` 里，**不持久化**；每组独立。条目数不超过上限时不出这一行。
-    @ViewBuilder
-    private var mySymbols: some View {
-        let groups = store.mySymbolGroups
-        if groups.isEmpty {
-            Text(store.loading ? "加载中" : "还没有标的")
-                .font(ThingsTheme.smallFont())
-                .foregroundColor(ThingsTheme.secondary)
+    /// 第 7.4 条：入口挂在**第一个分组标题行右侧**，所以分组全关时它会跟着
+    /// 区块一起消失，改由「设置」行上方的 `homeEditRow` 兜底。
+    private func mySymbols(_ groups: [ThingsSymbolGroup]) -> some View {
+        return ForEach(Array(groups.enumerated()), id: \.element.id) { pair in
+            groupTitleRow(pair.element, showsEdit: pair.offset == 0)
+            symbolGroup(pair.element)
+        }
+    }
+
+    /// 分组标题行：标题 + 右侧「编辑」文字按钮（12pt secondary，命中区 ≥32×32）。
+    private func groupTitleRow(_ group: ThingsSymbolGroup, showsEdit: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(group.title)
+                .font(ThingsTheme.sectionFont(true))
+                .foregroundColor(ThingsTheme.title)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, ThingsMetric.hPad)
-                .padding(.vertical, 12)
-        } else {
-            ForEach(groups) { group in
-                ThingsSectionTitle(title: group.title, bold: true)
-                symbolGroup(group)
+            if showsEdit {
+                Button {
+                    // 打开面板是 tap 语义。
+                    Haptics.tap()
+                    showHomeEdit = true
+                } label: {
+                    Text("编辑")
+                        .font(ThingsTheme.captionFont())
+                        .foregroundColor(ThingsTheme.secondary)
+                        .frame(width: 44, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("编辑主页")
             }
         }
+        .padding(.horizontal, ThingsMetric.hPad)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
+    }
+
+    /// 7.4 兜底入口：三个分组全关时，主页区块连标题一起消失，
+    /// 这个「编辑主页」行顶在「设置」行上方，保证仍然进得去。
+    private var homeEditRow: some View {
+        Button {
+            Haptics.tap()
+            showHomeEdit = true
+        } label: {
+            HStack(spacing: ThingsMetric.gap) {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(ThingsTheme.secondary)
+                    .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
+                Text("编辑主页")
+                    .font(ThingsTheme.itemFont())
+                    .foregroundColor(ThingsTheme.text)
+                Spacer(minLength: 8)
+                Text("分组显示与顺序")
+                    .font(ThingsTheme.captionFont())
+                    .foregroundColor(ThingsTheme.secondary)
+            }
+            .frame(minHeight: ThingsMetric.rowHeight)
+            .padding(.horizontal, ThingsMetric.hPad)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// 一组标的：前 `collapsedLimit` 条 + 可选的「展开其余 / 收起」行。
