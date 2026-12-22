@@ -224,6 +224,9 @@ struct ThingsSectionTitle: View {
     /// 3.5.0：老板「已关闭计划这种标题的话，记得加粗」。
     /// 分组标题（一级/二级页里的「已关注」「已计划」「已关闭计划」）传 true。
     var bold: Bool = false
+    /// 3.6.0：设置页要求「该收缩的收缩」，标题上下留白收窄
+    /// （16/6 → 12/2）。默认 false，列表页的呼吸感不受影响。
+    var compact: Bool = false
 
     var body: some View {
         Text(title)
@@ -231,8 +234,8 @@ struct ThingsSectionTitle: View {
             .foregroundColor(bold ? ThingsTheme.title : ThingsTheme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ThingsMetric.hPad)
-            .padding(.top, 16)
-            .padding(.bottom, 6)
+            .padding(.top, compact ? 12 : 16)
+            .padding(.bottom, compact ? 2 : 6)
     }
 }
 

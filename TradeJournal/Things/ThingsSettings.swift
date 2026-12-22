@@ -140,57 +140,74 @@ struct ThingsSettingsView: View {
                             caption: "单笔可承受的最大亏损。",
                             onSave: { value in saveRiskCap(value) }))
 
-                    // 3.5.0：震动反馈开关 + 强度档位（老板「设置里边多个开关，
-                    // 然后对震动反馈可以调节一下大小」）。
-                    ThingsSectionTitle(title: "反馈")
-                    Toggle(isOn: Binding(
-                        get: { hapticsOn },
-                        set: { on in
-                            hapticsOn = on
-                            Haptics.setEnabled(on)
-                            Haptics.commit()
-                        })) {
-                        Text("震动反馈")
-                            .font(ThingsTheme.smallFont())
-                            .foregroundColor(ThingsTheme.text)
-                    }
-                    .tint(ThingsTheme.accent)
-                    .padding(.horizontal, ThingsMetric.hPad)
-                    .frame(minHeight: ThingsMetric.rowHeight)
-
-                    if hapticsOn {
-                        HStack(spacing: 8) {
-                            Text("强度")
-                                .font(ThingsTheme.smallFont())
-                                .foregroundColor(ThingsTheme.text)
-                            Spacer(minLength: 8)
-                        }
-                        .padding(.horizontal, ThingsMetric.hPad)
-                        .padding(.top, 4)
-
-                        Picker("强度", selection: Binding(
-                            get: { hapticsStrength },
-                            set: { value in
-                                hapticsStrength = value
-                                Haptics.setStrength(value)
-                                // 立刻让用户感觉到这一档有多强。
+                    // 3.6.0：老板「设置里边，该收缩的收缩。光一个震动，它那个
+                    // 占用太大空间了。光开启之后有不同的强弱中这些强度就行了，
+                    // 你现在是太定几行了，有点太占空间了。」
+                    //
+                    // 3.5.0 是「分组标题 + 开关行 + 独立的『强度』文字行 + Picker」
+                    // 三段约 130pt。现在收成两行：开关行，下面紧贴四档 segmented。
+                    // 删掉的是中间那行独立的「强度」文字标签——它能删掉而用户
+                    // 不失去任何能力（四档的「关闭/弱/中/强」本身已经说明是强度）。
+                    // 档位语义不变：仍是 Haptics.Strength 四档，off 与开关关闭等价；
+                    // 开关关闭时档位行不渲染；切换档位立刻 commit 让用户感觉到。
+                    ThingsSectionTitle(title: "反馈", compact: true)
+                    VStack(spacing: 6) {
+                        Toggle(isOn: Binding(
+                            get: { hapticsOn },
+                            set: { on in
+                                hapticsOn = on
+                                Haptics.setEnabled(on)
                                 Haptics.commit()
                             })) {
-                            ForEach(Haptics.Strength.allCases) { level in
-                                Text(level.label).tag(level)
-                            }
+                            Text("震动反馈")
+                                .font(ThingsTheme.smallFont())
+                                .foregroundColor(ThingsTheme.text)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .padding(.horizontal, ThingsMetric.hPad)
-                        .padding(.bottom, 6)
-                    }
+                        .tint(ThingsTheme.accent)
+                        .frame(minHeight: 44)
 
-                    ThingsSectionTitle(title: "数据与缓存")
-                    infoRow(label: "缓存时间", value: cacheText)
-                    infoRow(label: "离线保留",
-                            value: "\(ResponseCache.maxTotalBytes / (1024 * 1024)) MB 容量")
-                    infoRow(label: "待同步", value: pendingDrafts > 0 ? "\(pendingDrafts) 条草稿" : "0")
+                        if hapticsOn {
+                            Picker("强度", selection: Binding(
+                                get: { hapticsStrength },
+                                set: { value in
+                                    hapticsStrength = value
+                                    Haptics.setStrength(value)
+                                    // 立刻让用户感觉到这一档有多强。
+                                    Haptics.commit()
+                                })) {
+                                ForEach(Haptics.Strength.allCases) { level in
+                                    Text(level.label).tag(level)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .accessibilityLabel("震动强度")
+                        }
+                    }
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.bottom, 4)
+
+                    // 3.6.0：「该收缩的收缩」。缓存时间 / 离线保留 / 待同步
+                    // 原来是三个 48pt 行（144pt），全是只读信息，没有任何一项
+                    // 能点。压成一行「标签 + 三段数字」，省掉 96pt。
+                    // 三段之间用「 · 」分隔，和详情页脚注同一套写法；
+                    // 语义没有合并——仍然是三个独立事实，只是并排。
+                    ThingsSectionTitle(title: "数据与缓存", compact: true)
+                    HStack(spacing: 8) {
+                        Text("缓存")
+                            .font(ThingsTheme.smallFont())
+                            .foregroundColor(ThingsTheme.text)
+                        Spacer(minLength: 8)
+                        Text(infoLineText)
+                            .font(ThingsTheme.numberFont(13))
+                            .foregroundColor(ThingsTheme.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .truncationMode(.middle)
+                    }
+                    .frame(minHeight: 40)
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .accessibilityElement(children: .combine)
 
                     Button {
                         Haptics.select()
@@ -202,10 +219,10 @@ struct ThingsSettingsView: View {
                                 .foregroundColor(ThingsTheme.text)
                             Spacer(minLength: 8)
                             Text(reminderOn ? ThingsReminder.times : "未开启")
-                                .font(ThingsTheme.numberFont(12))
+                                .font(ThingsTheme.numberFont(13))
                                 .foregroundColor(reminderOn ? ThingsTheme.accent : ThingsTheme.secondary)
                         }
-                        .frame(minHeight: ThingsMetric.rowHeight)
+                        .frame(minHeight: 44)
                         .padding(.horizontal, ThingsMetric.hPad)
                         .contentShape(Rectangle())
                     }
@@ -220,6 +237,8 @@ struct ThingsSettingsView: View {
                             .padding(.top, 12)
                     }
 
+                    // 3.6.0：退出登录前的 32pt 空隙收到 20pt——它不是分组分隔，
+                    // 只是让误触不会刚好落在上一行上，20pt 足够。
                     Button("退出登录") {
                         Haptics.commit()
                         Task { await session.logout() }
@@ -227,8 +246,8 @@ struct ThingsSettingsView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(ThingsTheme.up)
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 32)
-                    .padding(.bottom, 24)
+                    .padding(.top, 20)
+                    .padding(.bottom, 20)
                 }
             }
         }
@@ -252,20 +271,13 @@ struct ThingsSettingsView: View {
         return "实时"
     }
 
-    private func infoRow(label: String, value: String) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(ThingsTheme.smallFont())
-                .foregroundColor(ThingsTheme.text)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(ThingsTheme.numberFont(13))
-                .foregroundColor(ThingsTheme.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .frame(minHeight: ThingsMetric.rowHeight)
-        .padding(.horizontal, ThingsMetric.hPad)
+    /// 缓存时间 · 离线保留 · 待同步，三段并成一行。
+    /// 拆开写是因为这三个值各自来自不同来源（`OfflineStatus` / 常量 / UserDefaults），
+    /// 拼在 View 里会变成一个没法单独读的长表达式。
+    private var infoLineText: String {
+        let offlineText = "\(ResponseCache.maxTotalBytes / (1024 * 1024)) MB"
+        let syncText = pendingDrafts > 0 ? "\(pendingDrafts) 条草稿" : "0 条草稿"
+        return "\(cacheText) · 离线 \(offlineText) · 待同步 \(syncText)"
     }
 
     private func loadCapital() async {
