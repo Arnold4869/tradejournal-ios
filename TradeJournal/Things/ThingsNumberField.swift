@@ -244,7 +244,7 @@ struct ThingsNumberPadSheet: View {
                     let chars = Array(text)
                     if chars.isEmpty {
                         Text("0")
-                            .font(.system(size: 40, weight: .regular).monospacedDigit())
+                            .font(.system(size: 40, weight: .medium).monospacedDigit())
                             .foregroundColor(ThingsTheme.secondary)
                             .frame(minWidth: 24)
                     }
@@ -253,7 +253,7 @@ struct ThingsNumberPadSheet: View {
                     }
                     if !style.suffix.isEmpty {
                         Text(style.suffix)
-                            .font(.system(size: 22, weight: .regular))
+                            .font(.system(size: 22, weight: .medium))
                             .foregroundColor(ThingsTheme.secondary)
                             .padding(.leading, 2)
                     }
@@ -296,7 +296,7 @@ struct ThingsNumberPadSheet: View {
                     Haptics.select()
                     toggleSign()
                 }
-                .font(.system(size: 14, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
                 .frame(minHeight: 32)
             }
@@ -310,7 +310,7 @@ struct ThingsNumberPadSheet: View {
             action()
         }) {
             Text(glyph)
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
                 .frame(width: 44, height: 32)
                 .background(
@@ -338,7 +338,7 @@ struct ThingsNumberPadSheet: View {
         let active = isActive(index: index)
         let isDigit = "0123456789".contains(char)
         Text(String(char))
-            .font(.system(size: 40, weight: .regular).monospacedDigit())
+            .font(.system(size: 40, weight: .medium).monospacedDigit())
             .foregroundColor(active ? ThingsTheme.accent : (isDigit ? ThingsTheme.title : ThingsTheme.secondary))
             .frame(minWidth: char == "." ? 16 : 26, minHeight: 56)
             .padding(.horizontal, 2)
@@ -384,10 +384,10 @@ struct ThingsNumberPadSheet: View {
             Group {
                 if key == "⌫" {
                     Image(systemName: "delete.left")
-                        .font(.system(size: 22, weight: .regular))
+                        .font(.system(size: 22, weight: .medium))
                 } else {
                     Text(key)
-                        .font(.system(size: 26, weight: .regular).monospacedDigit())
+                        .font(.system(size: 26, weight: .medium).monospacedDigit())
                 }
             }
             .foregroundColor(ThingsTheme.title)
@@ -454,7 +454,7 @@ struct ThingsNumberPadSheet: View {
                     cursor = 0
                     errorText = nil
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.up)
 
                 Spacer(minLength: 8)
@@ -532,7 +532,7 @@ struct ThingsNumberRow: View {
                     Haptics.tap()
                     editing = true
                 }
-                    .font(.system(size: 15, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.accent)
                     .padding(.leading, 4)
             }

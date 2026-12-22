@@ -495,7 +495,7 @@ struct ThingsOverview: View {
                         deleteFill(fill)
                     } label: {
                         Image(systemName: "trash")
-                            .font(.system(size: 14))
+                            .font(.system(size: 15))
                             .foregroundColor(ThingsTheme.secondary)
                             .frame(width: 32, height: 32)
                     }

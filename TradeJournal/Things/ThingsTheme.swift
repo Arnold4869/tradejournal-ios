@@ -18,12 +18,43 @@ enum ThingsTheme {
     static let down = Color(hex: 0x2E8B57)
     static let dash = "—"
 
-    static func titleFont() -> Font { return .system(size: 16, weight: .medium) }
-    static func itemFont() -> Font { return .system(size: 16, weight: .regular) }
-    static func smallFont() -> Font { return .system(size: 13, weight: .regular) }
-    static func tinyFont() -> Font { return .system(size: 12, weight: .regular) }
-    static func numberFont(_ size: CGFloat = 14) -> Font {
-        return .system(size: size, weight: .regular).monospacedDigit()
+    // MARK: 字体（3.6.0 整体加粗一档、放大一档）
+    //
+    // 老板 3.5.0 追加的第 9 条：「那个UI上的字体稍微再粗点、大点。」
+    // 3.5.0 没做完，这一轮把口径落在这一处——全项目跟着变。
+    //
+    // 前后对照（字号 +1、字重升一档）：
+    //   titleFont  16 medium   → 17 semibold
+    //   itemFont   16 regular  → 17 medium
+    //   smallFont  13 regular  → 14 medium
+    //   tinyFont   12 regular  → 13 regular（最小一档保持 regular，不再抢层次）
+    //   numberFont 14 regular  → 15 medium（等宽数字仍用 monospacedDigit）
+    //
+    // 层次没有变：title(17 semibold) > item(17 medium) > small(14 medium)
+    // > tiny(13 regular)，T+0 标记单独一档 11 semibold（见 ThingsDayTradeMark），
+    // 仍明显小于主标题。
+    static func titleFont() -> Font { return .system(size: 17, weight: .semibold) }
+    static func itemFont() -> Font { return .system(size: 17, weight: .medium) }
+    static func smallFont() -> Font { return .system(size: 14, weight: .medium) }
+    static func tinyFont() -> Font { return .system(size: 13, weight: .regular) }
+    static func numberFont(_ size: CGFloat = 15) -> Font {
+        return .system(size: size, weight: .medium).monospacedDigit()
+    }
+
+    /// 行内动作文字（「重试」「编辑」「改备注」「保存」「取消」这类）。
+    /// 3.5.0 之前它们各自写 `.system(size: 15, weight: .medium)` 散在 8 个文件里，
+    /// 3.6.0 统一到这里：16 semibold。
+    static func actionFont() -> Font { return .system(size: 16, weight: .semibold) }
+
+    /// 详情页标的名（关注 / 计划 / 策略 / 档案标题）。22 semibold → 23 bold。
+    static func heroFont() -> Font { return .system(size: 23, weight: .bold) }
+
+    /// 自定义弹层（确认 / 输入 / 长按菜单）的大标题。20 semibold → 21 bold。
+    static func sheetTitleFont() -> Font { return .system(size: 21, weight: .bold) }
+
+    /// 分组标题。13 → 14，bold 时 semibold（老板「已关闭计划这种标题记得加粗」）。
+    static func sectionFont(_ bold: Bool) -> Font {
+        return .system(size: 14, weight: bold ? .semibold : .regular)
     }
 
     static func pnlColor(_ value: Double?) -> Color {
@@ -36,7 +67,9 @@ enum ThingsTheme {
 
 enum ThingsMetric {
     static let hPad: CGFloat = 22
-    static let rowHeight: CGFloat = 48
+    /// 3.6.0：字号涨了一档，48pt 的行会挤，抬到 52。
+    /// 其它边距、图标尺寸不动。
+    static let rowHeight: CGFloat = 52
     static let icon: CGFloat = 17
     static let gap: CGFloat = 14
     static let searchHeight: CGFloat = 35
@@ -120,7 +153,8 @@ struct ThingsDayTradeMark: View {
     var body: some View {
         if dayTrade {
             Text("T+0")
-                .font(.system(size: 10, weight: .semibold))
+                // 3.6.0：跟着放大一档（10 → 11），但仍远小于 titleFont(17)。
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(ThingsTheme.accent)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
@@ -208,7 +242,7 @@ struct ThingsPrimaryButton: View {
             action()
         }) {
             Text(title)
-                .font(.system(size: 16, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -230,7 +264,7 @@ struct ThingsSectionTitle: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 13, weight: bold ? .semibold : .regular))
+            .font(ThingsTheme.sectionFont(bold))
             .foregroundColor(bold ? ThingsTheme.title : ThingsTheme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ThingsMetric.hPad)
@@ -310,7 +344,7 @@ struct ThingsActionBar: View {
                     onPrimary()
                 }) {
                     Text(primary)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(ThingsTheme.actionFont())
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ThingsTheme.accent))
@@ -321,7 +355,7 @@ struct ThingsActionBar: View {
                     onSecondary()
                 }) {
                     Text(secondary)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(ThingsTheme.actionFont())
                         .foregroundColor(ThingsTheme.accent)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ThingsTheme.accent, lineWidth: 1))

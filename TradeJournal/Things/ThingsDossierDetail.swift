@@ -73,7 +73,7 @@ struct ThingsDossierDetail: View {
                                 Haptics.tap()
                                 Task { await load() }
                             }
-                            .font(.system(size: 15, weight: .medium))
+                            .font(ThingsTheme.actionFont())
                             .foregroundColor(ThingsTheme.accent)
                         }
                         .padding(.horizontal, ThingsMetric.hPad)
@@ -132,7 +132,7 @@ struct ThingsDossierDetail: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(displayName)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(ThingsTheme.heroFont())
                         .foregroundColor(ThingsTheme.title)
                     ThingsMarketBadge(dayTrade: dayTrade)
                 }

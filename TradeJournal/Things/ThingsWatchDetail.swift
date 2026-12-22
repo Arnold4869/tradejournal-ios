@@ -41,7 +41,7 @@ struct ThingsWatchDetail: View {
                                 Haptics.tap()
                                 Task { await load() }
                             }
-                            .font(.system(size: 15, weight: .medium))
+                            .font(ThingsTheme.actionFont())
                             .foregroundColor(ThingsTheme.accent)
                         }
                         .padding(.horizontal, ThingsMetric.hPad)
@@ -60,7 +60,7 @@ struct ThingsWatchDetail: View {
                     Haptics.tap()
                     showEdit = true
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
             }
         }
@@ -96,7 +96,7 @@ struct ThingsWatchDetail: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(watch.thingsTitle)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(ThingsTheme.heroFont())
                         .foregroundColor(ThingsTheme.title)
                     ThingsMarketBadge(dayTrade: watch.dayTrade)
                 }
@@ -153,7 +153,7 @@ struct ThingsWatchDetail: View {
                     Haptics.select()
                     showAddLog.toggle()
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
 
                 if watch.status == "watching" {
@@ -162,7 +162,7 @@ struct ThingsWatchDetail: View {
                         convertToPlan(watch)
                     }
                     .disabled(converting)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.accent)
                 }
                 if watch.status == "dropped" {
@@ -170,7 +170,7 @@ struct ThingsWatchDetail: View {
                         Haptics.commit()
                         restoreWatch()
                     }
-                    .font(.system(size: 15, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.accent)
                 }
             }
@@ -242,7 +242,7 @@ struct ThingsWatchDetail: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(ThingsTheme.secondary)
                     // 3.6.0：命中区 28→32（下限 30）。
                     .frame(width: 32, height: 32)

@@ -243,7 +243,7 @@ struct ThingsSettingsView: View {
                         Haptics.commit()
                         Task { await session.logout() }
                     }
-                    .font(.system(size: 15, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.up)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 20)

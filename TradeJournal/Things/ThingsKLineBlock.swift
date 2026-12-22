@@ -121,7 +121,7 @@ struct ThingsKLineBlock: View {
                 showSettings = true
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .regular))
+                    .font(.system(size: 15, weight: .regular))
                     .foregroundColor(ThingsTheme.accent)
                     // 3.6.0：命中区 32×28 → 34×32（下限 30×30）。
                     .frame(width: 34, height: 32)
@@ -135,7 +135,7 @@ struct ThingsKLineBlock: View {
                 token += 1
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 14, weight: .regular))
+                    .font(.system(size: 15, weight: .regular))
                     .foregroundColor(ThingsTheme.accent)
                     .frame(width: 34, height: 32)
                     .contentShape(Rectangle())
@@ -148,7 +148,7 @@ struct ThingsKLineBlock: View {
                 fullscreen = true
             } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
                     .frame(width: 34, height: 32)
                     .contentShape(Rectangle())
@@ -178,7 +178,7 @@ struct ThingsKLineBlock: View {
                         }
                     } label: {
                         Text(option.label)
-                            .font(.system(size: 13, weight: period == option ? .medium : .regular))
+                            .font(.system(size: 14, weight: period == option ? .semibold : .regular))
                             .foregroundColor(period == option ? ThingsTheme.accent : ThingsTheme.secondary)
                             .padding(.horizontal, 10)
                             .frame(height: 28)
@@ -310,7 +310,7 @@ struct ThingsKLineBlock: View {
                     Haptics.tap()
                     token += 1
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
             }
             .frame(maxWidth: .infinity)
@@ -398,7 +398,7 @@ struct ThingsKLineBlock: View {
                         fullscreen = false
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(ThingsTheme.actionFont())
                             .foregroundColor(ThingsTheme.secondary)
                             .frame(width: 40, height: 36)
                     }

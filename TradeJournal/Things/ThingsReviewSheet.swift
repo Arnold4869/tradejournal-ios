@@ -146,7 +146,7 @@ struct ThingsReviewSheet: View {
                     Haptics.commit()
                     Task { await createPlanForReview() }
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
             }
         }

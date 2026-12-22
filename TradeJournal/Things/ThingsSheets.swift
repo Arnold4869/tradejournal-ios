@@ -33,7 +33,7 @@ struct ThingsConfirmSheet: View {
             ThingsTheme.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(ThingsTheme.sheetTitleFont())
                     .foregroundColor(ThingsTheme.title)
                     .padding(.horizontal, ThingsMetric.hPad)
                     .padding(.top, 28)
@@ -58,7 +58,7 @@ struct ThingsConfirmSheet: View {
                         }
                     } label: {
                         Text(confirmTitle)
-                            .font(.system(size: 16, weight: .medium))
+                            .font(ThingsTheme.actionFont())
                             .foregroundColor(destructive ? ThingsTheme.up : .white)
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(
@@ -76,7 +76,7 @@ struct ThingsConfirmSheet: View {
                         Haptics.select()
                         presentationMode.wrappedValue.dismiss()
                     }
-                    .font(.system(size: 16, weight: .regular))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.secondary)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .buttonStyle(.plain)
@@ -111,7 +111,7 @@ struct ThingsPromptSheet: View {
             ThingsTheme.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(ThingsTheme.sheetTitleFont())
                     .foregroundColor(ThingsTheme.title)
                     .padding(.horizontal, ThingsMetric.hPad)
                     .padding(.top, 28)
@@ -155,7 +155,7 @@ struct ThingsPromptSheet: View {
                         }
                     } label: {
                         Text(confirmTitle)
-                            .font(.system(size: 16, weight: .medium))
+                            .font(ThingsTheme.actionFont())
                             .foregroundColor(destructive ? ThingsTheme.up : .white)
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(
@@ -173,7 +173,7 @@ struct ThingsPromptSheet: View {
                         Haptics.select()
                         presentationMode.wrappedValue.dismiss()
                     }
-                    .font(.system(size: 16, weight: .regular))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.secondary)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .buttonStyle(.plain)
@@ -237,16 +237,16 @@ struct ThingsFloatingMenu: View {
                         HStack(spacing: 10) {
                             if !item.icon.isEmpty {
                                 Image(systemName: item.icon)
-                                    .font(.system(size: 14, weight: .regular))
+                                    .font(.system(size: 15, weight: .regular))
                                     .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.accent)
                                     .frame(width: 18)
                             }
                             Text(item.title)
-                                .font(.system(size: 15, weight: .regular))
+                                .font(ThingsTheme.itemFont())
                                 .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.text)
                             Spacer(minLength: 0)
                         }
-                        .frame(height: 40)
+                        .frame(height: 44)
                         .padding(.horizontal, 14)
                         .contentShape(Rectangle())
                     }
@@ -312,7 +312,7 @@ struct ThingsActionSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(ThingsTheme.sheetTitleFont())
                         .foregroundColor(ThingsTheme.title)
                     if !subtitle.isEmpty {
                         Text(subtitle)
@@ -337,7 +337,7 @@ struct ThingsActionSheet: View {
                         HStack(spacing: ThingsMetric.gap) {
                             if !item.icon.isEmpty {
                                 Image(systemName: item.icon)
-                                    .font(.system(size: 15, weight: .regular))
+                                    .font(.system(size: 16, weight: .regular))
                                     .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.accent)
                                     .frame(width: ThingsMetric.icon)
                             }
@@ -367,7 +367,7 @@ struct ThingsActionSheet: View {
                     Haptics.select()
                     presentationMode.wrappedValue.dismiss()
                 }
-                .font(.system(size: 16, weight: .regular))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.secondary)
                 .frame(maxWidth: .infinity, minHeight: 46)
                 .padding(.horizontal, ThingsMetric.hPad)

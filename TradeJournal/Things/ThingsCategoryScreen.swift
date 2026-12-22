@@ -540,7 +540,7 @@ struct ThingsCategoryScreen: View {
                     Haptics.tap()
                     createMode = .watch
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
             case .plan:
                 Text("计划是还没建仓的想法，写清理由和止损。")
@@ -550,7 +550,7 @@ struct ThingsCategoryScreen: View {
                     Haptics.tap()
                     createMode = .plan
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
             case .position:
                 Text("建仓后进入持仓，在计划详情记成交。")
@@ -568,7 +568,7 @@ struct ThingsCategoryScreen: View {
                     Haptics.tap()
                     strategyEdit = ThingsStrategyEditTarget(id: nil)
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
             }
         }

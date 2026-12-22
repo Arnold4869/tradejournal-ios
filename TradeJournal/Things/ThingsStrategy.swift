@@ -54,7 +54,7 @@ struct ThingsStrategyDetail: View {
                                 Haptics.tap()
                                 Task { await load() }
                             }
-                            .font(.system(size: 15, weight: .medium))
+                            .font(ThingsTheme.actionFont())
                             .foregroundColor(ThingsTheme.accent)
                         }
                         .padding(.horizontal, ThingsMetric.hPad)
@@ -100,7 +100,7 @@ struct ThingsStrategyDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(strategy.name)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(ThingsTheme.heroFont())
                     .foregroundColor(ThingsTheme.title)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
@@ -353,7 +353,7 @@ struct ThingsStrategyEditSheet: View {
                         if lines.wrappedValue.isEmpty { lines.wrappedValue = [""] }
                     } label: {
                         Image(systemName: "minus.circle")
-                            .font(.system(size: 15))
+                            .font(.system(size: 16))
                             .foregroundColor(ThingsTheme.secondary)
                     }
                     .buttonStyle(.plain)
@@ -365,7 +365,7 @@ struct ThingsStrategyEditSheet: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                     Text("加一条")
                         .font(ThingsTheme.smallFont())
                 }

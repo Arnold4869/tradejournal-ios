@@ -74,7 +74,7 @@ struct ThingsColumnsPanel: View {
                     .foregroundColor(ThingsTheme.secondary)
                     .lineLimit(1)
                 Image(systemName: expanded == key ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(ThingsTheme.secondary)
             }
             .frame(minHeight: ThingsMetric.rowHeight)
@@ -212,7 +212,7 @@ struct ThingsColumnsPanel: View {
                 Haptics.select()
                 addingObserve.toggle()
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(ThingsTheme.actionFont())
             .foregroundColor(ThingsTheme.accent)
             .padding(.vertical, 6)
 
@@ -225,7 +225,7 @@ struct ThingsColumnsPanel: View {
                         Haptics.commit()
                         Task { await addObserve() }
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.accent)
                 }
                 .padding(.bottom, 10)
@@ -290,7 +290,7 @@ struct ThingsColumnsPanel: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(ThingsTheme.secondary)
                 // 3.6.0：命中区 28→32（下限 30）。
                 .frame(width: 32, height: 32)
@@ -309,13 +309,13 @@ struct ThingsColumnsPanel: View {
                         Haptics.commit()
                         Task { await saveNote(target, noteDraft) }
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.accent)
                     Button("取消") {
                         Haptics.select()
                         noteTarget = nil
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(ThingsTheme.actionFont())
                     .foregroundColor(ThingsTheme.secondary)
                 }
             }
