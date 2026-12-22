@@ -135,7 +135,8 @@ struct ThingsSettingsView: View {
 
                     ThingsSectionTitle(title: "数据与缓存")
                     infoRow(label: "缓存时间", value: cacheText)
-                    infoRow(label: "离线保留", value: "20 MB 容量")
+                    infoRow(label: "离线保留",
+                            value: "\(ResponseCache.maxTotalBytes / (1024 * 1024)) MB 容量")
                     infoRow(label: "待同步", value: pendingDrafts > 0 ? "\(pendingDrafts) 条草稿" : "0")
 
                     Button {
