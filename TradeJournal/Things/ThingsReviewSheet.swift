@@ -223,8 +223,20 @@ struct ThingsReviewSheet: View {
                 }
             }
 
-            ThingsTextFieldRow(label: "R 倍数（可留空）", placeholder: "例如 1.5",
-                               text: $rMultiple, keyboard: .decimalPad)
+            // 3.4.0：R 倍数是会为负的数字，走按位编辑面板（含正负切换）。
+            // 面板只写 `rMultiple` 这个草稿字符串，空串 = 留空，和原来一致。
+            ThingsNumberRow(
+                label: "R 倍数（可留空）",
+                display: rMultiple.isEmpty ? "未填" : (Double(rMultiple).map { TJFormat.r($0) } ?? rMultiple),
+                detail: "系统口径的 R 由服务端算，这里填的是你自己的判断",
+                editor: ThingsNumberRow.Editor(
+                    title: "R 倍数",
+                    style: .rMultiple,
+                    initialText: rMultiple,
+                    caption: "留空表示这次不记 R。可以填负数。",
+                    onSave: { value in
+                        rMultiple = String(format: "%.2f", value)
+                    }))
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("当时情绪")
@@ -257,19 +269,9 @@ struct ThingsReviewSheet: View {
         }
     }
 
+    /// 3.4.0：统一的多行输入，样式只有 `ThingsTextArea` 一份。
     private func reviewField(_ label: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(ThingsTheme.tinyFont())
-                .foregroundColor(ThingsTheme.secondary)
-            TextEditor(text: text)
-                .font(ThingsTheme.smallFont())
-                .foregroundColor(ThingsTheme.text)
-                .frame(minHeight: 60)
-                .padding(6)
-                .scrollContentBackground(.hidden)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ThingsTheme.field))
-        }
+        return ThingsTextArea(label: label, placeholder: "这一项留空也可以", text: text, minHeight: 60)
     }
 
     // MARK: 数据

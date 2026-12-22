@@ -94,6 +94,12 @@ struct ThingsWatchDetail: View {
                 ThingsInfoRow(label: "策略", value: watch.strategyName)
             }
 
+            // 3.4.0：详情页带 K 线（复用 KLineChart，白底蓝线配色）。
+            ThingsKLineBlock(api: api,
+                             symbol: watch.symbol,
+                             name: watch.thingsTitle,
+                             market: watch.market,
+                             caption: watch.isDayTrade ? "T+0 标的，当日可平" : "")
             ThingsSectionTitle(title: "关注理由")
             ThingsFieldBlock(label: "理由", value: watch.thesis)
                 .padding(.horizontal, ThingsMetric.hPad)

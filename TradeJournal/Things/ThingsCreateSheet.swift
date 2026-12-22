@@ -31,6 +31,11 @@ struct ThingsCreateSheet: View {
     @State private var suggestions: [SymbolHit] = []
     @State private var saving = false
     @State private var errorText: String?
+    /// 策略清单（`GET /api/v1/templates`）。加载失败时为空，界面上只剩「不引用」。
+    @State private var strategies: [StrategyTemplate] = []
+    /// 选中的策略 id。nil = 不引用策略（服务端 `plans.strategy_id` 为空）。
+    @State private var strategyID: Int?
+    @State private var strategiesLoaded = false
 
     var body: some View {
         NavigationStack {
@@ -108,18 +113,31 @@ struct ThingsCreateSheet: View {
                             .labelsHidden()
                         }
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(mode == .watch ? "关注理由" : "立项原文")
-                                .font(ThingsTheme.tinyFont())
-                                .foregroundColor(ThingsTheme.secondary)
-                            TextEditor(text: $thesis)
-                                .font(ThingsTheme.itemFont())
-                                .foregroundColor(ThingsTheme.title)
-                                .frame(minHeight: 90)
-                                .padding(6)
-                                .scrollContentBackground(.hidden)
-                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ThingsTheme.field))
+                        // 3.4.0：任务书要求的「创建计划时能选策略」。
+                        // 数据来自 `GET /api/v1/templates`，写进 `plans.strategy_id`
+                        // （关注同理写 `watches.strategy_id`）。
+                        // 清单为空（服务端还没有策略 / 拉取失败）时整块不显示，
+                        // 不给出一个点不动的空选择器。
+                        if !strategies.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("策略")
+                                    .font(ThingsTheme.tinyFont())
+                                    .foregroundColor(ThingsTheme.secondary)
+                                Picker("策略", selection: $strategyID) {
+                                    Text("不引用").tag(Int?.none)
+                                    ForEach(strategies) { template in
+                                        Text(template.pickerLabel).tag(Int?.some(template.id))
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                            }
                         }
+
+                        // 3.4.0：统一的多行输入（白底 + 一条细线）。
+                        ThingsTextArea(label: mode == .watch ? "关注理由" : "立项原文",
+                                       placeholder: mode == .watch ? "为什么现在关注它" : "这笔要做的是什么",
+                                       text: $thesis, minHeight: 90)
 
                         if let errorText = errorText {
                             Text(errorText)
@@ -149,6 +167,18 @@ struct ThingsCreateSheet: View {
         }
         .tint(ThingsTheme.accent)
         .preferredColorScheme(.light)
+        .task {
+            // 只拉一次：这是表单，不是列表页，重进一次就重拉没必要。
+            guard !strategiesLoaded else { return }
+            strategiesLoaded = true
+            do {
+                let response = try await api.templates()
+                await MainActor.run { strategies = response.templates }
+            } catch {
+                // 拉不到策略不该挡住新建：整块选择器隐藏，其它字段照常可填。
+                await MainActor.run { strategies = [] }
+            }
+        }
     }
 
     private func search(_ keyword: String) async {
@@ -181,13 +211,13 @@ struct ThingsCreateSheet: View {
                         symbol: sym, name: name, market: market, direction: direction,
                         thesis: thesis, watchLow: nil, watchHigh: nil,
                         triggerCondition: "", priority: 1, notes: "",
-                        strategyID: nil, riskPct: ThingsRules.riskPct, dayTrade: false
+                        strategyID: strategyID, riskPct: ThingsRules.riskPct, dayTrade: false
                     )
                     _ = try await api.createWatch(body)
                 case .plan:
                     let body = PlanBody(
                         symbol: sym, name: name, market: market, direction: direction,
-                        strategyID: nil, timeframe: "1D", planEntry: "", planStop: nil,
+                        strategyID: strategyID, timeframe: "1D", planEntry: "", planStop: nil,
                         planTargets: [], planSize: "", riskPct: ThingsRules.riskPct, accountSize: nil,
                         planBatches: [], dayTrade: nil,
                         thesis: thesis, invalidation: "", worstCase: "", psychScore: nil,

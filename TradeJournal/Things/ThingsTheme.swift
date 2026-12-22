@@ -211,27 +211,10 @@ struct ThingsFieldBlock: View {
     }
 }
 
-struct ThingsTextFieldRow: View {
-    let label: String
-    let placeholder: String
-    @Binding var text: String
-    var keyboard: UIKeyboardType = .default
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(ThingsTheme.tinyFont())
-                .foregroundColor(ThingsTheme.secondary)
-            TextField(placeholder, text: $text)
-                .font(ThingsTheme.itemFont())
-                .foregroundColor(ThingsTheme.title)
-                .keyboardType(keyboard)
-                .padding(.horizontal, 12)
-                .frame(height: 42)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ThingsTheme.field))
-        }
-    }
-}
+// `ThingsTextFieldRow` 定义在 ThingsNumberField.swift：那里是 3.4.0 统一的
+// 输入组件集合（数字面板 + 单行 + 多行），三者放一处才不会又长出第二种写法。
+// 3.3.0 这里曾经也有一份灰底圆角版，3.4.0 删掉了——同名同签名的两个 struct
+// 是编译错误，而两套视觉是老板说的「风格不统一」的直接来源。
 
 struct ThingsInfoRow: View {
     let label: String

@@ -87,15 +87,9 @@ struct ThingsSettingsView: View {
     let api: APIClient
 
     @State private var capital: Double?
-    @State private var capitalDraft = ""
-    @State private var editingCapital = false
     @State private var savingCapital = false
     @State private var riskPct: Double = ThingsRules.riskPct
-    @State private var riskPctDraft = ""
-    @State private var editingRiskPct = false
     @State private var riskCap: Double = ThingsRules.riskCap
-    @State private var riskCapDraft = ""
-    @State private var editingRiskCap = false
     @State private var reminderOn = ThingsRules.reminderEnabled
     @State private var pendingDrafts = ThingsRules.pendingDrafts
     @State private var errorText: String?
@@ -106,32 +100,41 @@ struct ThingsSettingsView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ThingsSectionTitle(title: "账户")
-                    editableRow(label: "本金",
-                                text: $capitalDraft,
-                                editing: $editingCapital,
-                                saving: savingCapital,
-                                display: capital.map { TJFormat.num($0) } ?? ThingsTheme.dash,
-                                valueColor: ThingsTheme.text,
-                                onStart: { capitalDraft = capital.map { String(format: "%.0f", $0) } ?? "" },
-                                onSave: { Task { await saveCapital() } })
+                    // 3.4.0：三处数字全部走 ThingsNumberRow —— 只读数字 + 「修改」，
+                    // 点开后是 40pt 按位可点的面板，不再原地变 13pt TextField。
+                    ThingsNumberRow(
+                        label: "本金",
+                        display: capital.map { TJFormat.num($0) } ?? ThingsTheme.dash,
+                        detail: "服务端账户口径",
+                        editor: ThingsNumberRow.Editor(
+                            title: "本金",
+                            style: .money,
+                            initialText: capital.map { TJFormat.inputText($0) } ?? "",
+                            caption: "点数字上任意一位可以只改那一位；本金写入服务端账户。",
+                            onSave: { value in Task { await saveCapital(value) } }))
 
-                    editableRow(label: "默认风险比例",
-                                text: $riskPctDraft,
-                                editing: $editingRiskPct,
-                                saving: false,
-                                display: String(format: "%.1f%%", riskPct),
-                                valueColor: ThingsTheme.accent,
-                                onStart: { riskPctDraft = String(format: "%.1f", riskPct) },
-                                onSave: { saveRiskPct() })
+                    ThingsNumberRow(
+                        label: "默认风险比例",
+                        display: String(format: "%.1f%%", riskPct),
+                        valueColor: ThingsTheme.accent,
+                        detail: "1.0 = 1%，按百分比口径",
+                        editor: ThingsNumberRow.Editor(
+                            title: "默认风险比例",
+                            style: .percent,
+                            initialText: TJFormat.inputText(riskPct),
+                            caption: "新建计划时默认带上的单笔风险比例。",
+                            onSave: { value in saveRiskPct(value) }))
 
-                    editableRow(label: "单笔风险额上限",
-                                text: $riskCapDraft,
-                                editing: $editingRiskCap,
-                                saving: false,
-                                display: TJFormat.num(riskCap),
-                                valueColor: ThingsTheme.text,
-                                onStart: { riskCapDraft = String(format: "%.0f", riskCap) },
-                                onSave: { saveRiskCap() })
+                    ThingsNumberRow(
+                        label: "单笔风险额上限",
+                        display: TJFormat.num(riskCap),
+                        detail: "超过它的计划会被标出来",
+                        editor: ThingsNumberRow.Editor(
+                            title: "单笔风险额上限",
+                            style: .money,
+                            initialText: TJFormat.inputText(riskCap),
+                            caption: "单笔最多愿意亏多少钱。",
+                            onSave: { value in saveRiskCap(value) }))
 
                     ThingsSectionTitle(title: "数据与缓存")
                     infoRow(label: "缓存时间", value: cacheText)
@@ -197,45 +200,6 @@ struct ThingsSettingsView: View {
         return "实时"
     }
 
-    private func editableRow(label: String,
-                             text: Binding<String>,
-                             editing: Binding<Bool>,
-                             saving: Bool,
-                             display: String,
-                             valueColor: Color,
-                             onStart: @escaping () -> Void,
-                             onSave: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(ThingsTheme.smallFont())
-                .foregroundColor(ThingsTheme.text)
-            Spacer(minLength: 8)
-            if editing.wrappedValue {
-                TextField("0", text: text)
-                    .font(ThingsTheme.numberFont(13))
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 100)
-                Button("保存") { onSave() }
-                    .font(ThingsTheme.numberFont(13))
-                    .foregroundColor(ThingsTheme.accent)
-                    .disabled(saving)
-            } else {
-                Text(display)
-                    .font(ThingsTheme.numberFont(13))
-                    .foregroundColor(valueColor)
-                Button("修改") {
-                    onStart()
-                    editing.wrappedValue = true
-                }
-                .font(ThingsTheme.numberFont(13))
-                .foregroundColor(ThingsTheme.accent)
-            }
-        }
-        .frame(minHeight: ThingsMetric.rowHeight)
-        .padding(.horizontal, ThingsMetric.hPad)
-    }
-
     private func infoRow(label: String, value: String) -> some View {
         HStack(spacing: 8) {
             Text(label)
@@ -261,8 +225,8 @@ struct ThingsSettingsView: View {
         }
     }
 
-    private func saveCapital() async {
-        guard let value = TJFormat.parseNumber(capitalDraft), value >= 0 else {
+    private func saveCapital(_ value: Double) async {
+        guard value >= 0 else {
             errorText = "请输入不小于 0 的本金"
             return
         }
@@ -271,7 +235,6 @@ struct ThingsSettingsView: View {
             let updated = try await api.setAccountCapital(value)
             await MainActor.run {
                 capital = updated.initialCapital
-                editingCapital = false
                 savingCapital = false
                 errorText = nil
             }
@@ -283,25 +246,23 @@ struct ThingsSettingsView: View {
         }
     }
 
-    private func saveRiskPct() {
-        guard let value = TJFormat.parseNumber(riskPctDraft), value > 0, value <= 100 else {
+    private func saveRiskPct(_ value: Double) {
+        guard value > 0, value <= 100 else {
             errorText = "风险比例请在 0–100 之间（百分比口径，1.0 = 1%）"
             return
         }
         ThingsRules.setRiskPct(value)
         riskPct = value
-        editingRiskPct = false
         errorText = nil
     }
 
-    private func saveRiskCap() {
-        guard let value = TJFormat.parseNumber(riskCapDraft), value > 0 else {
+    private func saveRiskCap(_ value: Double) {
+        guard value > 0 else {
             errorText = "请输入大于 0 的风险额上限"
             return
         }
         ThingsRules.setRiskCap(value)
         riskCap = value
-        editingRiskCap = false
         errorText = nil
     }
 

@@ -93,8 +93,33 @@ struct ThingsRecordSheet: View {
 
                         ThingsInfoRow(label: "方向", value: kind.side == "buy" ? "买入" : "卖出")
 
-                        ThingsTextFieldRow(label: "数量 *", placeholder: "0", text: $qty, keyboard: .decimalPad)
-                        ThingsTextFieldRow(label: "价格 *", placeholder: "0", text: $price, keyboard: .decimalPad)
+                        // 3.4.0：数量和价格是这笔成交最要紧的两个数字，
+                        // 走按位编辑面板（大字号、点哪一位改哪一位），
+                        // 不再用 13pt 的 TextField。
+                        ThingsNumberRow(
+                            label: "数量 *",
+                            display: qty.isEmpty ? "未填" : qty,
+                            detail: TJFormat.qtyUnit(market: market, symbol: inputSymbol),
+                            editor: ThingsNumberRow.Editor(
+                                title: "数量",
+                                style: .quantity,
+                                initialText: qty,
+                                caption: "填多少\(TJFormat.qtyUnit(market: market, symbol: inputSymbol))",
+                                onSave: { value in
+                                    qty = TJFormat.inputText(value)
+                                }))
+
+                        ThingsNumberRow(
+                            label: "价格 *",
+                            display: price.isEmpty ? "未填" : price,
+                            editor: ThingsNumberRow.Editor(
+                                title: "价格",
+                                style: .price,
+                                initialText: price,
+                                caption: "成交价，最多四位小数",
+                                onSave: { value in
+                                    price = TJFormat.inputText(value)
+                                }))
                         ThingsTextFieldRow(label: "时间", placeholder: "2026-12-22T09:42", text: $time)
                         ThingsTextFieldRow(label: "备注", placeholder: "—", text: $note)
 

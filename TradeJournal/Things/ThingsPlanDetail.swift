@@ -166,6 +166,13 @@ struct ThingsPlanDetail: View {
                             ? "\(TJFormat.qty(plan.pnl.openQty)) 股 · 成本 \(TJFormat.price(plan.pnl.avgCost))"
                             : ThingsTheme.dash)
 
+            // 3.4.0：详情页带 K 线。用 `ThingsKLineBlock`（内部复用 KLineChart），
+            // 不是旧 `KLineCard`——那个读旧 Theme 的纸本色底，和白底风格冲突。
+            ThingsKLineBlock(api: api,
+                             symbol: plan.symbol,
+                             name: plan.thingsTitle,
+                             market: plan.market,
+                             caption: plan.isDayTrade ? "T+0 标的，当日可平" : "")
             ThingsSectionTitle(title: "立项")
             ThingsFieldBlock(label: "立项理由", value: plan.thesis)
                 .padding(.horizontal, ThingsMetric.hPad)
@@ -400,19 +407,10 @@ struct ThingsPlanEditSheet: View {
         .preferredColorScheme(.light)
     }
 
+    /// 3.4.0：统一的多行输入。样式只有 `ThingsTextArea` 一份，
+    /// 这里保留同名包装只为不动上面的调用点。
     private func textArea(_ label: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(ThingsTheme.tinyFont())
-                .foregroundColor(ThingsTheme.secondary)
-            TextEditor(text: text)
-                .font(ThingsTheme.smallFont())
-                .foregroundColor(ThingsTheme.text)
-                .frame(minHeight: 76)
-                .padding(6)
-                .scrollContentBackground(.hidden)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ThingsTheme.field))
-        }
+        return ThingsTextArea(label: label, placeholder: "写点什么", text: text, minHeight: 76)
     }
 
     private func save() {

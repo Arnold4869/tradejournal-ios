@@ -293,12 +293,8 @@ struct ThingsColumnsPanel: View {
     private var noteEditor: some View {
         if let target = noteTarget {
             VStack(alignment: .leading, spacing: 8) {
-                TextField("备注", text: $noteDraft)
-                    .font(ThingsTheme.smallFont())
-                    .foregroundColor(ThingsTheme.text)
-                    .padding(.horizontal, 10)
-                    .frame(height: 38)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ThingsTheme.field))
+                // 3.4.0：统一的单行输入（白底 + 一条细线），不再是灰底圆角块。
+                ThingsTextFieldRow(label: "备注", placeholder: "给这一条写备注", text: $noteDraft)
                 HStack(spacing: 14) {
                     Button("保存") {
                         Task { await saveNote(target, noteDraft) }
