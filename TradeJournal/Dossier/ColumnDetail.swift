@@ -476,7 +476,8 @@ struct ColumnDetail: View {
                 observeNote = ""
                 observePrice = ""
                 addingObserve = false
-                Task { await load(page); onChanged() }
+                _ = Task { await load(page); onChanged() }
+                return
             }
         } catch {
             await MainActor.run {
@@ -511,7 +512,8 @@ struct ColumnDetail: View {
             }
             await MainActor.run {
                 noteTarget = nil
-                Task { await load(page); onChanged() }
+                _ = Task { await load(page); onChanged() }
+                return
             }
         } catch {
             await MainActor.run {
@@ -539,7 +541,8 @@ struct ColumnDetail: View {
                 return
             }
             await MainActor.run {
-                Task { await load(page); onChanged() }
+                _ = Task { await load(page); onChanged() }
+                return
             }
         } catch {
             await MainActor.run {

@@ -196,7 +196,7 @@ struct ReviewSheet: View {
                     processNote(
                         date: ColumnList.shortTime(log.at),
                         price: log.price,
-                        text: log.note.isEmpty ? DossierTheme.dash : log.note
+                        text: (log.note ?? "").isEmpty ? DossierTheme.dash : (log.note ?? "")
                     )
                 }
                 .padding(.horizontal, 20)

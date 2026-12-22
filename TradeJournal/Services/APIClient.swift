@@ -560,8 +560,9 @@ final class APIClient {
         return try await get(path, query: query, as: type)
     }
 
-    private func send<B: Encodable, T: Decodable>(_ method: String, _ path: String,
-                                                  body: B, as: T.Type) async throws -> T {
+    /// 写请求的统一通道。非 private 以便 DossierAPI 的扩展复用同一套令牌与错误处理。
+    func send<B: Encodable, T: Decodable>(_ method: String, _ path: String,
+                                          body: B, as: T.Type) async throws -> T {
         var request = try makeRequest(method: method, path: path, query: [])
         request.httpBody = try encode(body)
         return try await perform(request, as: T.self)
