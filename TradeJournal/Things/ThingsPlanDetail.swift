@@ -201,13 +201,12 @@ struct ThingsPlanDetail: View {
                 .padding(.horizontal, ThingsMetric.hPad)
                 .padding(.top, 8)
 
+            // 3.6.0：这里原来有「改备注 + 改状态」两个入口，其中「改备注」和
+            // 导航栏的「编辑」打开的是同一张 `ThingsPlanEditSheet`——
+            // 同一件事两个入口，正是老板说的「让人犹豫」。
+            // 导航栏那个更顺手（在顶上看得到，不用滚到底），保留；
+            // 正文这处删掉「改备注」，只留「改状态」。
             HStack(spacing: 18) {
-                Button("改备注") {
-                    Haptics.tap()
-                    showEdit = true
-                }
-                .font(ThingsTheme.actionFont())
-                .foregroundColor(ThingsTheme.accent)
                 Menu(working ? "处理中…" : "改状态") {
                     Button("等信号") { setStatus("planned") }
                     Button("持仓中") { setStatus("entered") }
@@ -218,6 +217,7 @@ struct ThingsPlanDetail: View {
                 .disabled(working)
                 .font(ThingsTheme.actionFont())
                 .foregroundColor(ThingsTheme.accent)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, ThingsMetric.hPad)
             .padding(.top, 14)

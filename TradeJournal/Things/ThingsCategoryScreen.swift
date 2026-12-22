@@ -62,7 +62,8 @@ struct ThingsCategoryScreen: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 100)
+                // 3.6.0：同主页——行高 52 后 100pt 不够，FAB 会压住最后一行。
+                .padding(.bottom, 120)
             }
 
             if category == .watch || category == .plan || category == .strategy {

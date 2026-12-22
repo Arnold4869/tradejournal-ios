@@ -30,7 +30,10 @@ struct ThingsHome: View {
                             searchResults
                         }
                     }
-                    .padding(.bottom, 100)
+                    // 3.6.0：FAB 40pt + 底边 24pt = 64pt，行高 48→52 之后
+                    // 原来 100pt 的留白不够，最后一行会被 FAB 压住。
+                    // 52 + 64 = 116，取 120 留 4pt 余量。
+                    .padding(.bottom, 120)
                 }
 
                 ThingsFAB {

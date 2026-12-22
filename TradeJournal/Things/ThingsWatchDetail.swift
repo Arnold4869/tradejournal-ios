@@ -65,6 +65,53 @@ struct ThingsWatchDetail: View {
             }
         }
         .tint(ThingsTheme.accent)
+        // 3.6.0：底部固定动作条。三个动作互斥（按 status 只出现一个），
+        // 所以这里不用 `ThingsActionBar` 的双按钮版，单独排一行。
+        // 观察输入区仍然跟着这一行展开，不占正文高度。
+        .safeAreaInset(edge: .bottom) {
+            if let watch = watch {
+                VStack(spacing: 0) {
+                    ThingsDivider()
+                    HStack(spacing: 16) {
+                        Button(showAddLog ? "收起观察" : "＋ 记观察") {
+                            Haptics.select()
+                            showAddLog.toggle()
+                        }
+                        .font(ThingsTheme.actionFont())
+                        .foregroundColor(ThingsTheme.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+
+                        Spacer(minLength: 8)
+
+                        if watch.status == "watching" {
+                            Button(converting ? "处理中…" : "转为计划") {
+                                Haptics.commit()
+                                convertToPlan(watch)
+                            }
+                            .disabled(converting)
+                            .font(ThingsTheme.actionFont())
+                            .foregroundColor(ThingsTheme.accent)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        if watch.status == "dropped" {
+                            Button("恢复关注") {
+                                Haptics.commit()
+                                restoreWatch()
+                            }
+                            .font(ThingsTheme.actionFont())
+                            .foregroundColor(ThingsTheme.accent)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                    }
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.vertical, 6)
+                }
+                .background(ThingsTheme.background)
+            }
+        }
         .task {
             await load()
         }
@@ -148,35 +195,10 @@ struct ThingsWatchDetail: View {
                     .padding(.top, 10)
             }
 
-            HStack(spacing: 16) {
-                Button(showAddLog ? "收起观察" : "＋ 记观察") {
-                    Haptics.select()
-                    showAddLog.toggle()
-                }
-                .font(ThingsTheme.actionFont())
-                .foregroundColor(ThingsTheme.accent)
-
-                if watch.status == "watching" {
-                    Button(converting ? "处理中…" : "转为计划") {
-                        Haptics.commit()
-                        convertToPlan(watch)
-                    }
-                    .disabled(converting)
-                    .font(ThingsTheme.actionFont())
-                    .foregroundColor(ThingsTheme.accent)
-                }
-                if watch.status == "dropped" {
-                    Button("恢复关注") {
-                        Haptics.commit()
-                        restoreWatch()
-                    }
-                    .font(ThingsTheme.actionFont())
-                    .foregroundColor(ThingsTheme.accent)
-                }
-            }
-            .padding(.horizontal, ThingsMetric.hPad)
-            .padding(.top, 14)
-
+            // 3.6.0：「该挪位置的挪」。原来「＋ 记观察 / 转为计划 / 恢复关注」
+            // 这一行在正文里，位置在 K 线 + 关注理由 + 备注之后——关注理由写得越长，
+            // 按钮越往屏幕外跑，正是老板说的「费劲」。现在整行挪到 `.safeAreaInset`
+            // 的底部固定条，和计划详情 / 档案详情同一套写法。
             if showAddLog {
                 VStack(alignment: .leading, spacing: 10) {
                     ThingsTextFieldRow(label: "现价", placeholder: "0",
