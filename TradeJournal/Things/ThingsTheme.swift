@@ -61,6 +61,17 @@ enum ThingsTheme {
     /// 12pt，比 tinyFont(13) 再小一档，只做辅助动作，不参与正文层次。
     static func captionFont() -> Font { return .system(size: 12, weight: .medium) }
 
+    /// 浮层小菜单（`ThingsFloatingMenu`，长按行弹出来的那张小卡片）的行标题。
+    ///
+    /// 3.6.0（N-3）：这一档**故意不跟随**「整体加粗一档、放大一档」。
+    /// P2-1 归并时把它并进了 `itemFont()`（15 regular → 17 medium），
+    /// 但浮层菜单的行高只有 44pt（基线 40pt），标题 +2pt 又加粗一档会明显挤，
+    /// 观感被改坏。这里保留基线的 15pt regular，归并只归并到 Theme、
+    /// 不改观感——这是 P2-1「不要为了归并把观感改坏」的例外口径。
+    ///
+    /// 只给 `ThingsFloatingMenu` 用；正文条目仍走 `itemFont()`。
+    static func menuRowFont() -> Font { return .system(size: 15, weight: .regular) }
+
     /// 图标字号。3.6.0 之前这些 `.system(size: N, weight:)` 散在 9 个文件里
     /// （13/14/15/16 四种），同一个屏幕上的图标粗细不齐。
     /// 默认 15 regular；需要更实的地方（省略号、chevron）传 semibold；

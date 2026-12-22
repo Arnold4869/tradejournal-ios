@@ -237,12 +237,18 @@ struct ThingsFloatingMenu: View {
                         HStack(spacing: 10) {
                             if !item.icon.isEmpty {
                                 Image(systemName: item.icon)
-                                    .font(ThingsTheme.iconFont(15))
+                                    // 3.6.0（N-3）：回到基线 14pt regular。
+                                    // 归并时写成 iconFont(15)，图标 +1pt 后和
+                                    // 只有 44pt 的行高挤在一起，观感被改坏。
+                                    .font(ThingsTheme.iconFont(14))
                                     .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.accent)
                                     .frame(width: 18)
                             }
                             Text(item.title)
-                                .font(ThingsTheme.itemFont())
+                                // 3.6.0（N-3）：回到基线 15pt regular。
+                                // 原来归并成 `itemFont()`（17 medium）——
+                                // 浮层菜单行不是正文条目，见 `menuRowFont()`。
+                                .font(ThingsTheme.menuRowFont())
                                 .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.text)
                             Spacer(minLength: 0)
                         }
