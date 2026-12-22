@@ -20,6 +20,10 @@ struct ThingsCategoryScreen: View {
     @State private var menuActions: [ThingsActionSheet.Item] = []
     /// 被按那一行在列表坐标系里的顶部偏移，用来把悬浮框放到行旁边。
     @State private var rowTops: [String: CGFloat] = [:]
+    /// 3.6.0（P1-3）：本次按压是否已经由长按触发过触感。
+    /// 长按到 0.45s 时 `onChanged` 先把触感发掉并置位，抬起时
+    /// 点击手势读到 `true` 就只复位、不再震——一按只震一次。
+    @State private var longPressFired = false
     @State private var menuTop: CGFloat = 0
     /// 关注编辑 sheet 的目标（3.5.0：老板「没有编辑的选项」）。
     /// 用 `ThingsRecordEditTarget` 而不是裸 `Int?`：`sheet(item:)` 要求
@@ -188,17 +192,49 @@ struct ThingsCategoryScreen: View {
                 )
         }
         .buttonStyle(.plain)
-        // 3.6.0：点行进详情页要有轻触。长按仍走下面那个 highPriorityGesture，
-        // 长按成功时 TapGesture 不会触发（两者互斥），不会双震。
-        .hapticTap()
+        // 3.6.0（P1-3）：点行进详情页要有轻触。
+        //
+        // 原来这里是 `.hapticTap()`（`simultaneousGesture(TapGesture())`），
+        // 和下面那个 `highPriorityGesture(LongPressGesture)` 并存时，
+        // 长按抬起可能让两个手势都 `onEnded` → 一次「咚」+ 一次轻触，双震。
+        //
+        // 修法：仍然用 `simultaneousGesture(TapGesture())` 挂点击（这是
+        // `NavigationLink` 唯一不会抢走导航的挂法），但把「只震一次」交给
+        // `longPressFired` 这个互斥位，而不是交给手势优先级：
+        //   - 长按到 0.45s 时 `onChanged` 先响 `select()` 并置位；
+        //   - 抬起时点击手势读到已置位，就只复位、不再震。
+        // 两个手势的先后不再影响结果：长按路径一定在阈值处先响，
+        // 点击路径一定在抬起时读位，所以同一按最多一记。
+        // 置位另有 0.5s 自愈，防止点击手势某次没被触发时把下一次点击吞掉。
+        // 长按的语义同时从 `commit()` 改成 `select()`：弹出动作面板是
+        // 「选中这一行」，不是提交，和点击的 `tap()` 在手上也分得开。
+        //
+        // 真机判断口径：长按 0.45s 抬起只应有一记「选中」感、不应出现
+        // 「咚」；连续点 5 行应各响一记轻触；长按弹出菜单时不应同时导航。
+        .simultaneousGesture(TapGesture().onEnded {
+            if longPressFired {
+                // 这一次按压已经由长按响过，抬起时只复位。
+                longPressFired = false
+            } else {
+                Haptics.tap()
+            }
+        })
         // 长按优先：`highPriorityGesture` 抢在 NavigationLink 的点击之前，
         // 长按成功后不会再触发导航。`simultaneousGesture` 做不到这一点——
         // 那样长按会同时跳进详情页，老板看到的会是「按着按着页面跳走了」。
         .highPriorityGesture(
             LongPressGesture(minimumDuration: 0.45)
+                .onChanged { _ in
+                    // 到阈值即响，不等抬起——抬起那一刻两个手势都会收尾。
+                    guard !longPressFired else { return }
+                    longPressFired = true
+                    Haptics.select()
+                }
                 .onEnded { _ in
-                    Haptics.commit()
                     openMenu(item)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        longPressFired = false
+                    }
                 }
         )
     }
