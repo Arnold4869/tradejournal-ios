@@ -74,7 +74,10 @@ struct ThingsWatchDetail: View {
                     ThingsDivider()
                     HStack(spacing: 16) {
                         Button(showAddLog ? "收起观察" : "＋ 记观察") {
-                            Haptics.select()
+                            // 3.6.0（P2-5）：这里原来是 select()，语义偏了——
+                            // 展开输入区是「打开面板」，属于 tap；
+                            // select 只用于选项切换（Picker / 分段 / 开关）。
+                            Haptics.tap()
                             showAddLog.toggle()
                         }
                         .font(ThingsTheme.actionFont())
