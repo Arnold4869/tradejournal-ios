@@ -1,0 +1,169 @@
+import SwiftUI
+
+// MARK: - 一级：分类列表
+
+struct ThingsHome: View {
+    @StateObject private var store: ThingsStore
+    @State private var path = NavigationPath()
+    @State private var search = ""
+    @State private var showCreateMenu = false
+    @State private var createMode: ThingsCreateSheet.Mode?
+
+    init(api: APIClient) {
+        _store = StateObject(wrappedValue: ThingsStore(api: api))
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ZStack(alignment: .bottomTrailing) {
+                ThingsTheme.background.ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ThingsSearchField(text: $search)
+                            .padding(.top, 8)
+                            .padding(.bottom, 8)
+
+                        if search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            categories
+                        } else {
+                            searchResults
+                        }
+                    }
+                    .padding(.bottom, 100)
+                }
+
+                ThingsFAB {
+                    showCreateMenu = true
+                }
+                .padding(.trailing, ThingsMetric.hPad)
+                .padding(.bottom, 24)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: ThingsRoute.self) { route in
+                destination(route)
+            }
+        }
+        .environmentObject(store)
+        .tint(ThingsTheme.accent)
+        .preferredColorScheme(.light)
+        .task {
+            await store.load()
+        }
+        .sheet(item: $createMode) { mode in
+            ThingsCreateSheet(mode: mode, api: store.api) {
+                Task { await store.load() }
+            }
+        }
+        .confirmationDialog("新建", isPresented: $showCreateMenu, titleVisibility: .visible) {
+            Button("新建关注") { createMode = .watch }
+            Button("新建计划") { createMode = .plan }
+            Button("取消", role: .cancel) { }
+        }
+    }
+
+    // MARK: 分类
+
+    private var categories: some View {
+        VStack(spacing: 0) {
+            ForEach(ThingsCategory.allCases) { category in
+                NavigationLink(value: ThingsRoute.category(category)) {
+                    ThingsCategoryRow(icon: category.icon,
+                                      title: category.title,
+                                      count: store.count(for: category))
+                }
+                .buttonStyle(.plain)
+            }
+
+            ThingsDivider()
+                .padding(.vertical, 8)
+
+            if store.recentDossiers.isEmpty {
+                Text(store.loading ? "加载中…" : "暂无档案")
+                    .font(ThingsTheme.smallFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.vertical, 12)
+            } else {
+                ForEach(store.recentDossiers) { item in
+                    NavigationLink(value: ThingsRoute.dossierDetail(item.symbol)) {
+                        ThingsDotRow(title: item.thingsTitle,
+                                     detail: "\(item.symbol) · \(item.rounds) 轮")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            ThingsDivider()
+                .padding(.vertical, 8)
+
+            NavigationLink(value: ThingsRoute.settings) {
+                HStack(spacing: ThingsMetric.gap) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(ThingsTheme.secondary)
+                        .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
+                    Text("设置")
+                        .font(ThingsTheme.itemFont())
+                        .foregroundColor(ThingsTheme.text)
+                    Spacer(minLength: 8)
+                }
+                .frame(minHeight: ThingsMetric.rowHeight)
+                .padding(.horizontal, ThingsMetric.hPad)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if let error = store.errorMessage {
+                Text(error)
+                    .font(ThingsTheme.tinyFont())
+                    .foregroundColor(ThingsTheme.up)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.top, 8)
+            }
+        }
+    }
+
+    // MARK: 搜索结果
+
+    private var searchResults: some View {
+        let results = store.search(search)
+        return VStack(spacing: 0) {
+            if results.isEmpty {
+                Text("没有匹配的条目")
+                    .font(ThingsTheme.smallFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.top, 24)
+            } else {
+                ForEach(results) { item in
+                    NavigationLink(value: item.route) {
+                        ThingsDotRow(title: item.title, detail: item.detail)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: 路由
+
+    @ViewBuilder
+    private func destination(_ route: ThingsRoute) -> some View {
+        switch route {
+        case .category(let category):
+            ThingsCategoryScreen(category: category, store: store)
+        case .watchDetail(let id):
+            ThingsWatchDetail(watchID: id, store: store)
+        case .planDetail(let id):
+            ThingsPlanDetail(planID: id, store: store)
+        case .dossierDetail(let symbol):
+            ThingsDossierDetail(symbol: symbol, store: store)
+        case .settings:
+            ThingsSettingsView(api: store.api)
+        }
+    }
+}
