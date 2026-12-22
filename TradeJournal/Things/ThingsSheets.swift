@@ -237,7 +237,7 @@ struct ThingsFloatingMenu: View {
                         HStack(spacing: 10) {
                             if !item.icon.isEmpty {
                                 Image(systemName: item.icon)
-                                    .font(.system(size: 15, weight: .regular))
+                                    .font(ThingsTheme.iconFont(15))
                                     .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.accent)
                                     .frame(width: 18)
                             }
@@ -337,7 +337,7 @@ struct ThingsActionSheet: View {
                         HStack(spacing: ThingsMetric.gap) {
                             if !item.icon.isEmpty {
                                 Image(systemName: item.icon)
-                                    .font(.system(size: 16, weight: .regular))
+                                    .font(ThingsTheme.iconFont(16))
                                     .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.accent)
                                     .frame(width: ThingsMetric.icon)
                             }

@@ -143,7 +143,7 @@ struct ThingsKLineBlock: View {
                 showSettings = true
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 15, weight: .regular))
+                    .font(ThingsTheme.iconFont(15))
                     .foregroundColor(ThingsTheme.accent)
                     // 3.6.0：命中区 32×28 → 34×32（下限 30×30）。
                     .frame(width: 34, height: 32)
@@ -157,7 +157,7 @@ struct ThingsKLineBlock: View {
                 token += 1
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 15, weight: .regular))
+                    .font(ThingsTheme.iconFont(15))
                     .foregroundColor(ThingsTheme.accent)
                     .frame(width: 34, height: 32)
                     .contentShape(Rectangle())
@@ -170,7 +170,7 @@ struct ThingsKLineBlock: View {
                 fullscreen = true
             } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(ThingsTheme.iconFont(14, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
                     .frame(width: 34, height: 32)
                     .contentShape(Rectangle())
@@ -200,7 +200,7 @@ struct ThingsKLineBlock: View {
                         }
                     } label: {
                         Text(option.label)
-                            .font(.system(size: 14, weight: period == option ? .semibold : .regular))
+                            .font(ThingsTheme.chipFont(period == option))
                             .foregroundColor(period == option ? ThingsTheme.accent : ThingsTheme.secondary)
                             .padding(.horizontal, 10)
                             .frame(height: 28)
@@ -265,7 +265,8 @@ struct ThingsKLineBlock: View {
             toggleSlot(slot)
         } label: {
             Text(slotLabel(slot))
-                .font(.system(size: 13, weight: on ? .medium : .regular))
+                // 3.6.0（P2-2）：chip 与同屏 periodBar 统一到 14pt 一档。
+                .font(ThingsTheme.chipFont(on))
                 .foregroundColor(on ? ThingsTheme.accent : ThingsTheme.secondary)
                 .padding(.horizontal, 10)
                 .frame(height: 28)

@@ -61,6 +61,32 @@ enum ThingsTheme {
     /// 12pt，比 tinyFont(13) 再小一档，只做辅助动作，不参与正文层次。
     static func captionFont() -> Font { return .system(size: 12, weight: .medium) }
 
+    /// 图标字号。3.6.0 之前这些 `.system(size: N, weight:)` 散在 9 个文件里
+    /// （13/14/15/16 四种），同一个屏幕上的图标粗细不齐。
+    /// 默认 15 regular；需要更实的地方（省略号、chevron）传 semibold；
+    /// 行首分类图标 16 semibold。
+    static func iconFont(_ size: CGFloat = 15, weight: Font.Weight = .regular) -> Font {
+        return .system(size: size, weight: weight)
+    }
+
+    /// 按位编辑面板的大数字（40pt 主数字 / 26pt 键盘键 / 22pt 后缀与退格图标）。
+    ///
+    /// 3.6.0（P2-1）：这三档**保留独立**，不并入 title/item/small——它们不是
+    /// 文字层次，而是「一位一个可点区域」的尺寸约束：40pt 是手指能准确点中
+    /// 某一位的下限，键盘键 26pt 与面板同宽，后缀 22pt 必须明显小于主数字。
+    /// 归并进 17/14 会让面板从「点哪一位改哪一位」退化成点不准。
+    /// 统一收敛到这里只是为了不再散落硬编码，口径仍由调用点决定。
+    static func digitFont(_ size: CGFloat = 40) -> Font {
+        return .system(size: size, weight: .medium).monospacedDigit()
+    }
+
+    /// K 线周期条与槽位 chip 的同一档字号（14pt，选中态 semibold）。
+    /// 3.6.0（P2-2）：chip 原来 13pt，和同屏 `periodBar` 的 14pt 不一致，
+    /// 两者统一到这一档——它们本来就是同一种「可点的横向标签」。
+    static func chipFont(_ on: Bool) -> Font {
+        return .system(size: 14, weight: on ? .semibold : .regular)
+    }
+
     static func pnlColor(_ value: Double?) -> Color {
         guard let value = value, value.isFinite else { return secondary }
         if value > 0 { return up }
@@ -88,7 +114,7 @@ struct ThingsSearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .regular))
+                .font(ThingsTheme.iconFont(14))
                 .foregroundColor(ThingsTheme.secondary)
             TextField("快速查找", text: $text)
                 .font(ThingsTheme.itemFont())
@@ -102,7 +128,7 @@ struct ThingsSearchField: View {
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
+                        .font(ThingsTheme.iconFont(15))
                         .foregroundColor(ThingsTheme.secondary)
                 }
                 .buttonStyle(.plain)
@@ -124,7 +150,7 @@ struct ThingsCategoryRow: View {
     var body: some View {
         HStack(spacing: ThingsMetric.gap) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
+                .font(ThingsTheme.iconFont(15, weight: .semibold))
                 .foregroundColor(ThingsTheme.accent)
                 .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
             Text(title)
@@ -158,7 +184,7 @@ struct ThingsDayTradeMark: View {
         if dayTrade {
             Text("T+0")
                 // 3.6.0：跟着放大一档（10 → 11），但仍远小于 titleFont(17)。
-                .font(.system(size: 11, weight: .semibold))
+                .font(ThingsTheme.iconFont(11, weight: .semibold))
                 .foregroundColor(ThingsTheme.accent)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
@@ -224,7 +250,7 @@ struct ThingsFAB: View {
             action()
         }) {
             Image(systemName: "plus")
-                .font(.system(size: 18, weight: .semibold))
+                .font(ThingsTheme.iconFont(18, weight: .semibold))
                 .foregroundColor(.white)
                 .frame(width: ThingsMetric.fab, height: ThingsMetric.fab)
                 .background(Circle().fill(ThingsTheme.accent))

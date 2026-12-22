@@ -357,7 +357,7 @@ struct ThingsStrategyEditSheet: View {
                         if lines.wrappedValue.isEmpty { lines.wrappedValue = [""] }
                     } label: {
                         Image(systemName: "minus.circle")
-                            .font(.system(size: 16))
+                            .font(ThingsTheme.iconFont(16))
                             .foregroundColor(ThingsTheme.secondary)
                     }
                     .buttonStyle(.plain)
@@ -369,7 +369,7 @@ struct ThingsStrategyEditSheet: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(ThingsTheme.iconFont(13, weight: .medium))
                     Text("加一条")
                         .font(ThingsTheme.smallFont())
                 }

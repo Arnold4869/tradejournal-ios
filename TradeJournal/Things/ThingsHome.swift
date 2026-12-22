@@ -141,7 +141,7 @@ struct ThingsHome: View {
             NavigationLink(value: ThingsRoute.overview) {
                 HStack(spacing: ThingsMetric.gap) {
                     Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(ThingsTheme.iconFont(16, weight: .semibold))
                         .foregroundColor(ThingsTheme.accent)
                         .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
                     Text("概览")
@@ -159,7 +159,7 @@ struct ThingsHome: View {
             NavigationLink(value: ThingsRoute.settings) {
                 HStack(spacing: ThingsMetric.gap) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(ThingsTheme.iconFont(16, weight: .semibold))
                         .foregroundColor(ThingsTheme.secondary)
                         .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
                     Text("设置")
@@ -255,7 +255,7 @@ struct ThingsHome: View {
         } label: {
             HStack(spacing: ThingsMetric.gap) {
                 Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 15, weight: .regular))
+                    .font(ThingsTheme.iconFont(15))
                     .foregroundColor(ThingsTheme.secondary)
                     .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
                 Text("编辑主页")

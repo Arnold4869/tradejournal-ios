@@ -200,7 +200,7 @@ struct ThingsHomeEditSheet: View {
 
         return HStack(spacing: 10) {
             Image(systemName: group.icon)
-                .font(.system(size: 15, weight: .regular))
+                .font(ThingsTheme.iconFont(15))
                 .foregroundColor(ThingsTheme.accent)
                 .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
             Text(group.title)
@@ -239,7 +239,7 @@ struct ThingsHomeEditSheet: View {
             action()
         } label: {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(ThingsTheme.iconFont(14, weight: .semibold))
                 .foregroundColor(enabled ? ThingsTheme.secondary : ThingsTheme.secondary.opacity(0.3))
                 .frame(width: Self.hit, height: Self.hit)
                 .contentShape(Rectangle())

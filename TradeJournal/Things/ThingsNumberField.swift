@@ -244,7 +244,7 @@ struct ThingsNumberPadSheet: View {
                     let chars = Array(text)
                     if chars.isEmpty {
                         Text("0")
-                            .font(.system(size: 40, weight: .medium).monospacedDigit())
+                            .font(ThingsTheme.digitFont(40))
                             .foregroundColor(ThingsTheme.secondary)
                             .frame(minWidth: 24)
                     }
@@ -253,7 +253,7 @@ struct ThingsNumberPadSheet: View {
                     }
                     if !style.suffix.isEmpty {
                         Text(style.suffix)
-                            .font(.system(size: 22, weight: .medium))
+                            .font(ThingsTheme.digitFont(22))
                             .foregroundColor(ThingsTheme.secondary)
                             .padding(.leading, 2)
                     }
@@ -338,7 +338,7 @@ struct ThingsNumberPadSheet: View {
         let active = isActive(index: index)
         let isDigit = "0123456789".contains(char)
         Text(String(char))
-            .font(.system(size: 40, weight: .medium).monospacedDigit())
+            .font(ThingsTheme.digitFont(40))
             .foregroundColor(active ? ThingsTheme.accent : (isDigit ? ThingsTheme.title : ThingsTheme.secondary))
             .frame(minWidth: char == "." ? 16 : 26, minHeight: 56)
             .padding(.horizontal, 2)
@@ -384,10 +384,10 @@ struct ThingsNumberPadSheet: View {
             Group {
                 if key == "⌫" {
                     Image(systemName: "delete.left")
-                        .font(.system(size: 22, weight: .medium))
+                        .font(ThingsTheme.iconFont(22, weight: .medium))
                 } else {
                     Text(key)
-                        .font(.system(size: 26, weight: .medium).monospacedDigit())
+                        .font(ThingsTheme.digitFont(26))
                 }
             }
             .foregroundColor(ThingsTheme.title)
