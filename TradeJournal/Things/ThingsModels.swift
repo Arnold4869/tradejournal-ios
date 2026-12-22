@@ -7,6 +7,7 @@ enum ThingsCategory: String, CaseIterable, Identifiable, Hashable {
     case plan
     case position
     case review
+    case strategy
 
     var id: String { return rawValue }
 
@@ -16,6 +17,7 @@ enum ThingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .plan: return "计划"
         case .position: return "持仓"
         case .review: return "复盘"
+        case .strategy: return "策略"
         }
     }
 
@@ -25,6 +27,7 @@ enum ThingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .plan: return "calendar"
         case .position: return "chart.line.uptrend.xyaxis"
         case .review: return "checkmark.circle"
+        case .strategy: return "lightbulb"
         }
     }
 }
@@ -35,6 +38,10 @@ enum ThingsRoute: Hashable {
     case planDetail(Int)
     case dossierDetail(String)
     case settings
+    case overview
+    case strategyList
+    case strategyDetail(Int)
+    case strategyEdit(Int?)
 }
 
 struct ThingsListItem: Identifiable {
@@ -77,6 +84,7 @@ final class ThingsStore: ObservableObject {
     @Published var watches: [Watch] = []
     @Published var plans: [Plan] = []
     @Published var dossiers: [DossierListItem] = []
+    @Published var strategies: [StrategyTemplate] = []
     @Published var loading = false
     @Published var errorMessage: String?
     @Published var hasLoaded = false
@@ -111,6 +119,7 @@ final class ThingsStore: ObservableObject {
         case .plan: return plannedPlans.count
         case .position: return positionPlans.count
         case .review: return reviewPlans.count
+        case .strategy: return strategies.count
         }
     }
 
@@ -149,6 +158,12 @@ final class ThingsStore: ObservableObject {
                 }
                 return ThingsListItem(id: "p-\(plan.id)", title: plan.thingsTitle,
                                       detail: detail, route: .planDetail(plan.id))
+            }
+        case .strategy:
+            return strategies.map { strategy in
+                let detail = "\(strategy.kindLabel) · \(strategy.entryCriteria.count) 条条件"
+                return ThingsListItem(id: "s-\(strategy.id)", title: strategy.name,
+                                      detail: detail, route: .strategyDetail(strategy.id))
             }
         }
     }
@@ -192,6 +207,16 @@ final class ThingsStore: ObservableObject {
                     route: .dossierDetail(item.symbol)))
             }
         }
+        for strategy in strategies {
+            let hay = "\(strategy.name) \(strategy.description) \(strategy.kind)".lowercased()
+            if hay.contains(q) {
+                results.append(ThingsListItem(
+                    id: "ss-\(strategy.id)",
+                    title: strategy.name,
+                    detail: "\(strategy.kindLabel) · \(strategy.entryCriteria.count) 条条件",
+                    route: .strategyDetail(strategy.id)))
+            }
+        }
         return Array(results.prefix(30))
     }
 
@@ -206,6 +231,7 @@ final class ThingsStore: ObservableObject {
         var loadedWatches: [Watch] = []
         var loadedPlans: [Plan] = []
         var loadedDossiers: [DossierListItem] = []
+        var loadedStrategies: [StrategyTemplate] = []
 
         do {
             loadedWatches = try await api.watches()
@@ -223,18 +249,26 @@ final class ThingsStore: ObservableObject {
         } catch {
             errors.append(thingsErrorText(error))
         }
+        do {
+            let response = try await api.templates()
+            loadedStrategies = response.templates
+        } catch {
+            errors.append(thingsErrorText(error))
+        }
 
         let finalWatches = loadedWatches
         let finalPlans = loadedPlans
         let finalDossiers = loadedDossiers
+        let finalStrategies = loadedStrategies
         let finalErrors = errors
         await MainActor.run {
             watches = finalWatches
             plans = finalPlans
             dossiers = finalDossiers
+            strategies = finalStrategies
             loading = false
             hasLoaded = true
-            if finalWatches.isEmpty && finalPlans.isEmpty && finalDossiers.isEmpty && !finalErrors.isEmpty {
+            if finalWatches.isEmpty && finalPlans.isEmpty && finalDossiers.isEmpty && finalStrategies.isEmpty && !finalErrors.isEmpty {
                 errorMessage = finalErrors.joined(separator: "\n")
             } else {
                 errorMessage = nil

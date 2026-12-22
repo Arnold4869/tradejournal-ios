@@ -98,6 +98,25 @@ struct ThingsHome: View {
             ThingsDivider()
                 .padding(.vertical, 8)
 
+            // 3.4.0：概览页承载 3.3.0 界面上没有的那些服务端功能
+            // （仪表盘 / 账户 / 净值 / 统计 / 待复盘 / 复盘流 / 成交 / 密钥）。
+            NavigationLink(value: ThingsRoute.overview) {
+                HStack(spacing: ThingsMetric.gap) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(ThingsTheme.accent)
+                        .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
+                    Text("概览")
+                        .font(ThingsTheme.itemFont())
+                        .foregroundColor(ThingsTheme.text)
+                    Spacer(minLength: 8)
+                }
+                .frame(minHeight: ThingsMetric.rowHeight)
+                .padding(.horizontal, ThingsMetric.hPad)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
             NavigationLink(value: ThingsRoute.settings) {
                 HStack(spacing: ThingsMetric.gap) {
                     Image(systemName: "gearshape")
@@ -164,6 +183,18 @@ struct ThingsHome: View {
             ThingsDossierDetail(symbol: symbol, store: store)
         case .settings:
             ThingsSettingsView(api: store.api)
+        case .overview:
+            ThingsOverview(store: store)
+        case .strategyList:
+            ThingsCategoryScreen(category: .strategy, store: store)
+        case .strategyDetail(let id):
+            ThingsStrategyDetail(strategyID: id, store: store)
+        case .strategyEdit(let id):
+            // 路由式编辑：`id` nil = 新建。长按菜单里走的是 sheet，不占路由。
+            ThingsStrategyEditSheet(api: store.api, strategyID: id,
+                                    existing: store.strategies.first(where: { $0.id == id })) {
+                Task { await store.load() }
+            }
         }
     }
 }
