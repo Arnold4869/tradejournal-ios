@@ -129,4 +129,15 @@ enum ThingsHomeGroupConfig {
         }
         return result
     }
+
+    /// 7.4 兜底入口的判据：**有分组，但三个分组全被关掉**。
+    ///
+    /// 3.6.0（N-5 现象 1）：原来 `ThingsHome.swift` 只判 `visible.isEmpty`，
+    /// 于是「还没有标的」「加载中」「加载失败」也会渲染 `homeEditRow`，
+    /// 首页空态凭空多出一条「编辑主页」整行。这里把「有组」也作为前置条件：
+    /// 没有组的时候（空态/加载中/加载失败）用户本来就没有分组可编辑，
+    /// 入口不该出现；有组且全关时入口必须出现（7.4 硬要求）。
+    static func showsFallbackEditEntry(allGroupsEmpty: Bool, visibleEmpty: Bool) -> Bool {
+        return !allGroupsEmpty && visibleEmpty
+    }
 }

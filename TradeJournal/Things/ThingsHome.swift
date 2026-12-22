@@ -119,6 +119,10 @@ struct ThingsHome: View {
             // 分隔线一起），主页只剩搜索 + 分类 + 概览 + 设置。
             // 第 7.4 条：这时候入口挪到「设置」行上方（见 `homeEditRow`），
             // 保证全关状态下仍然进得去。
+            // 3.6.0（N-5 现象 1）：入口只在「**有组但全被关掉**」时出现。
+            // 原来只判 `visibleSymbolGroups.isEmpty`，于是「还没有标的」「加载中」
+            // 「加载失败」也会渲染 `homeEditRow`——首页空态凭空多出一条整行入口，
+            // 而 7.4 的兜底语义只是「三组全关时入口仍可达」。
             if visibleSymbolGroups.isEmpty {
                 if store.mySymbolGroups.isEmpty {
                     Text(store.loading ? "加载中" : "还没有标的")
@@ -128,7 +132,13 @@ struct ThingsHome: View {
                         .padding(.horizontal, ThingsMetric.hPad)
                         .padding(.vertical, 12)
                 }
-                homeEditRow
+                // 判据抽到 `ThingsHomeGroupConfig.showsFallbackEditEntry`：
+                // 有组 + 全关 → 入口出现；空态/加载中/加载失败 → 不出现。
+                if ThingsHomeGroupConfig.showsFallbackEditEntry(
+                    allGroupsEmpty: store.mySymbolGroups.isEmpty,
+                    visibleEmpty: visibleSymbolGroups.isEmpty) {
+                    homeEditRow
+                }
             } else {
                 mySymbols(visibleSymbolGroups)
 

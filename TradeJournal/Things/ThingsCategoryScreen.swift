@@ -241,7 +241,14 @@ struct ThingsCategoryScreen: View {
 
     private func openMenu(_ item: ThingsListItem) {
         let actions = menuItems(for: item)
-        guard !actions.isEmpty else { return }
+        guard !actions.isEmpty else {
+            // 3.6.0（N-5 现象 2）：这一行没有任何动作，菜单不会出现——
+            // 那这次按压就只剩长按的那一记「选中」了。互斥位必须**立刻**复位，
+            // 不能等 `onEnded` 那个 0.5s 自愈：空窗期内用户点同一行/其它行
+            // 会读到 `longPressFired == true`，只复位不震，等于吞一次点击。
+            longPressFired = false
+            return
+        }
         menuTarget = item
         menuActions = actions
         // 行位置：拿不到（第一次布局前）就贴顶部。
