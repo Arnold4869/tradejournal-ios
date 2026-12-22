@@ -207,12 +207,32 @@ struct ThingsPlanDetail: View {
             // 导航栏那个更顺手（在顶上看得到，不用滚到底），保留；
             // 正文这处删掉「改备注」，只留「改状态」。
             HStack(spacing: 18) {
+                // 3.6.0：菜单项自己也要震一次——原来只在 `setStatus()` 里挂了
+                // 一次 `commit()`，那已经是请求发出之后的提交反馈；
+                // 菜单被选中这一刻如果不动，手感就是「点了没反应」。
+                // 这里挂 `select()`（选中一个状态），`setStatus()` 的
+                // `commit()` 保留为提交确认，两者语义不重复。
                 Menu(working ? "处理中…" : "改状态") {
-                    Button("等信号") { setStatus("planned") }
-                    Button("持仓中") { setStatus("entered") }
-                    Button("已平仓") { setStatus("closed") }
-                    Button("已复盘") { setStatus("reviewed") }
-                    Button("已取消") { setStatus("cancelled") }
+                    Button("等信号") {
+                        Haptics.select()
+                        setStatus("planned")
+                    }
+                    Button("持仓中") {
+                        Haptics.select()
+                        setStatus("entered")
+                    }
+                    Button("已平仓") {
+                        Haptics.select()
+                        setStatus("closed")
+                    }
+                    Button("已复盘") {
+                        Haptics.select()
+                        setStatus("reviewed")
+                    }
+                    Button("已取消") {
+                        Haptics.select()
+                        setStatus("cancelled")
+                    }
                 }
                 .disabled(working)
                 .font(ThingsTheme.actionFont())
@@ -431,6 +451,8 @@ struct ThingsPlanEditSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            // 3.6.0：换方向是选项切换，挂 select。
+                            .onChange(of: direction) { _ in Haptics.select() }
                         }
 
                         ThingsTextFieldRow(label: "周期", placeholder: "1D",

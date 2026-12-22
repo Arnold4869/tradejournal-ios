@@ -197,7 +197,7 @@ struct ThingsSettingsView: View {
                     // 连同下面「提醒时间 / 错误 / 退出登录」一共 11 个，
                     // 超过 SwiftUI `ViewBuilder.buildBlock` 的 10 参数上限
                     // （CI 会报 `extra argument in call`）。把「数据与缓存」
-                    // 这三段收进一个 `VStack(spacing: 0)`，子项降到 10。
+                    // 这三段收进一个 `VStack(spacing: 0)`，depth-1 子项 11 → 9。
                     // 间距 / 留白 / 文案一个字没动：内部 spacing 0、
                     // 三段各自的内边距原样保留，所以渲染结果与改前一致。
                     VStack(spacing: 0) {

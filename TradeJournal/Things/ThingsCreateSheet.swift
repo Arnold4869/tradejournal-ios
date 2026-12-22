@@ -100,6 +100,8 @@ struct ThingsCreateSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            // 3.6.0：换市场是选项切换，挂 select。
+                            .onChange(of: market) { _ in Haptics.select() }
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -112,6 +114,7 @@ struct ThingsCreateSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            .onChange(of: direction) { _ in Haptics.select() }
                         }
 
                         // 3.4.0：任务书要求的「创建计划时能选策略」。
@@ -132,6 +135,7 @@ struct ThingsCreateSheet: View {
                                 }
                                 .pickerStyle(.menu)
                                 .labelsHidden()
+                                .onChange(of: strategyID) { _ in Haptics.select() }
                             }
                         }
 

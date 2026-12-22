@@ -280,6 +280,8 @@ struct ThingsStrategyEditSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            // 3.6.0：换类别是选项切换，挂 select。
+                            .onChange(of: kind) { _ in Haptics.select() }
                         }
 
                         ThingsTextArea(label: "说明", placeholder: "这套做法在什么行情里用",

@@ -69,6 +69,8 @@ struct ThingsReviewSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            // 3.6.0：换复盘类型是选项切换，挂 select。
+                            .onChange(of: type) { _ in Haptics.select() }
                         }
 
                         content

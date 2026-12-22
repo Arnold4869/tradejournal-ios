@@ -445,6 +445,8 @@ struct ThingsWatchEditSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            // 3.6.0：换方向 / 关注度都是选项切换，挂 select。
+                            .onChange(of: direction) { _ in Haptics.select() }
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -458,6 +460,7 @@ struct ThingsWatchEditSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            .onChange(of: priority) { _ in Haptics.select() }
                         }
 
                         ThingsTextFieldRow(label: "区间下限", placeholder: "可留空",

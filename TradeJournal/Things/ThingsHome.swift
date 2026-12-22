@@ -76,9 +76,19 @@ struct ThingsHome: View {
             ThingsHomeEditSheet()
         }
         .confirmationDialog("新建", isPresented: $showCreateMenu, titleVisibility: .visible) {
-            Button("新建关注") { createMode = .watch }
-            Button("新建计划") { createMode = .plan }
-            Button("取消", role: .cancel) { }
+            // 3.6.0：确认框里三项都要有反馈——新建两项是「打开面板」，
+            // 用 tap；取消是关闭确认框，也是 tap 语义（不是提交、不是换选项）。
+            Button("新建关注") {
+                Haptics.tap()
+                createMode = .watch
+            }
+            Button("新建计划") {
+                Haptics.tap()
+                createMode = .plan
+            }
+            Button("取消", role: .cancel) {
+                Haptics.tap()
+            }
         }
     }
 

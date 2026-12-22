@@ -71,6 +71,8 @@ struct ThingsRecordSheet: View {
                                 }
                                 .pickerStyle(.segmented)
                                 .labelsHidden()
+                                // 3.6.0：换市场是选项切换，挂 select。
+                                .onChange(of: market) { _ in Haptics.select() }
                             }
                         } else {
                             ThingsInfoRow(label: "档案", value: name.isEmpty ? symbol : name)
@@ -89,6 +91,7 @@ struct ThingsRecordSheet: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            .onChange(of: kind) { _ in Haptics.select() }
                         }
 
                         ThingsInfoRow(label: "方向", value: kind.side == "buy" ? "买入" : "卖出")
