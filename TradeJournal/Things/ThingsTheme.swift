@@ -343,8 +343,11 @@ struct ThingsActionBar: View {
         VStack(spacing: 0) {
             ThingsDivider()
             HStack(spacing: 12) {
+                // 3.6.0：主按钮位是「记成交 / 编辑」这类提交动作，
+                // 和 `ThingsPrimaryButton`（commit）保持一致；
+                // 次按钮位（「复盘 / 删除」里的打开面板）仍用 tap。
                 Button(action: {
-                    Haptics.tap()
+                    Haptics.commit()
                     onPrimary()
                 }) {
                     Text(primary)
