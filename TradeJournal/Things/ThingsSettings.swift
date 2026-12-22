@@ -192,41 +192,51 @@ struct ThingsSettingsView: View {
                     // 能点。压成一行「标签 + 三段数字」，省掉 96pt。
                     // 三段之间用「 · 」分隔，和详情页脚注同一套写法；
                     // 语义没有合并——仍然是三个独立事实，只是并排。
-                    ThingsSectionTitle(title: "数据与缓存", compact: true)
-                    HStack(spacing: 8) {
-                        Text("缓存")
-                            .font(ThingsTheme.smallFont())
-                            .foregroundColor(ThingsTheme.text)
-                        Spacer(minLength: 8)
-                        Text(infoLineText)
-                            .font(ThingsTheme.numberFont(13))
-                            .foregroundColor(ThingsTheme.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                            .truncationMode(.middle)
-                    }
-                    .frame(minHeight: 40)
-                    .padding(.horizontal, ThingsMetric.hPad)
-                    .accessibilityElement(children: .combine)
-
-                    Button {
-                        Haptics.select()
-                        Task { await toggleReminder() }
-                    } label: {
-                        HStack {
-                            Text("提醒时间")
+                    //
+                    // 3.6.0 修复：这里原来是 body 根 VStack 的 depth-1 子项，
+                    // 连同下面「提醒时间 / 错误 / 退出登录」一共 11 个，
+                    // 超过 SwiftUI `ViewBuilder.buildBlock` 的 10 参数上限
+                    // （CI 会报 `extra argument in call`）。把「数据与缓存」
+                    // 这三段收进一个 `VStack(spacing: 0)`，子项降到 10。
+                    // 间距 / 留白 / 文案一个字没动：内部 spacing 0、
+                    // 三段各自的内边距原样保留，所以渲染结果与改前一致。
+                    VStack(spacing: 0) {
+                        ThingsSectionTitle(title: "数据与缓存", compact: true)
+                        HStack(spacing: 8) {
+                            Text("缓存")
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.text)
                             Spacer(minLength: 8)
-                            Text(reminderOn ? ThingsReminder.times : "未开启")
+                            Text(infoLineText)
                                 .font(ThingsTheme.numberFont(13))
-                                .foregroundColor(reminderOn ? ThingsTheme.accent : ThingsTheme.secondary)
+                                .foregroundColor(ThingsTheme.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .truncationMode(.middle)
                         }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: 40)
                         .padding(.horizontal, ThingsMetric.hPad)
-                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .combine)
+
+                        Button {
+                            Haptics.select()
+                            Task { await toggleReminder() }
+                        } label: {
+                            HStack {
+                                Text("提醒时间")
+                                    .font(ThingsTheme.smallFont())
+                                    .foregroundColor(ThingsTheme.text)
+                                Spacer(minLength: 8)
+                                Text(reminderOn ? ThingsReminder.times : "未开启")
+                                    .font(ThingsTheme.numberFont(13))
+                                    .foregroundColor(reminderOn ? ThingsTheme.accent : ThingsTheme.secondary)
+                            }
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, ThingsMetric.hPad)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     if let errorText = errorText {
                         Text(errorText)
