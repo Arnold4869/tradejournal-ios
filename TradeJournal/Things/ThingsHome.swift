@@ -8,6 +8,11 @@ struct ThingsHome: View {
     @State private var search = ""
     @State private var showCreateMenu = false
     @State private var createMode: ThingsCreateSheet.Mode?
+    /// 7.1：每组折叠时最多显示的条数。超过这个数才出现「展开其余 N 个」。
+    private static let collapsedLimit = 5
+    /// 7.1：已展开的分组 key。**不持久化**——每次进 App 都回到折叠态，
+    /// 否则主页会越用越长，和「给每组一个上限」的初衷相反。
+    @State private var expandedGroups: Set<String> = []
 
     init(api: APIClient) {
         _store = StateObject(wrappedValue: ThingsStore(api: api))
@@ -145,6 +150,10 @@ struct ThingsHome: View {
 
     /// 分组标题加粗（老板明确要求「已关闭计划这种标题记得加粗」），
     /// 行右侧是「代码 · 状态」，标的后面跟一个小的 T+0 标记。
+    ///
+    /// 3.6.0 第 7.1 条：每组折叠时最多 `collapsedLimit` 条，超出时组内最后
+    /// 加一行「展开其余 N 个」；点开后变「收起」。展开状态只活在本页的
+    /// `@State` 里，**不持久化**；每组独立。条目数不超过上限时不出这一行。
     @ViewBuilder
     private var mySymbols: some View {
         let groups = store.mySymbolGroups
@@ -158,16 +167,49 @@ struct ThingsHome: View {
         } else {
             ForEach(groups) { group in
                 ThingsSectionTitle(title: group.title, bold: true)
-                ForEach(group.items) { row in
-                    NavigationLink(value: row.route) {
-                        ThingsDotRow(title: row.title,
-                                     detail: "\(row.symbol) · \(row.state)",
-                                     dayTrade: row.dayTrade)
-                    }
-                    .buttonStyle(.plain)
-                    .hapticTap()
-                }
+                symbolGroup(group)
             }
+        }
+    }
+
+    /// 一组标的：前 `collapsedLimit` 条 + 可选的「展开其余 / 收起」行。
+    @ViewBuilder
+    private func symbolGroup(_ group: ThingsSymbolGroup) -> some View {
+        let expanded = expandedGroups.contains(group.key)
+        let total = group.items.count
+        let hidden = total - Self.collapsedLimit
+        let visible = expanded ? group.items : Array(group.items.prefix(Self.collapsedLimit))
+
+        ForEach(visible) { row in
+            NavigationLink(value: row.route) {
+                ThingsDotRow(title: row.title,
+                             detail: "\(row.symbol) · \(row.state)",
+                             dayTrade: row.dayTrade)
+            }
+            .buttonStyle(.plain)
+            .hapticTap()
+        }
+
+        if hidden > 0 {
+            Button {
+                // 展开/收起是「改状态」，用轻触。
+                Haptics.tap()
+                if expanded {
+                    expandedGroups.remove(group.key)
+                } else {
+                    expandedGroups.insert(group.key)
+                }
+            } label: {
+                Text(expanded ? "收起" : "展开其余 \(hidden) 个")
+                    .font(ThingsTheme.captionFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // 缩进对齐行标题：行内左内边距 + 圆点列 + 间距。
+                    .padding(.leading, ThingsMetric.hPad + ThingsMetric.icon + ThingsMetric.gap)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 

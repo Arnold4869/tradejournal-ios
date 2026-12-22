@@ -57,6 +57,10 @@ enum ThingsTheme {
         return .system(size: 14, weight: bold ? .semibold : .regular)
     }
 
+    /// 轻量文字按钮（主页「展开其余 N 个」/ 分组标题行右侧「编辑」）。
+    /// 12pt，比 tinyFont(13) 再小一档，只做辅助动作，不参与正文层次。
+    static func captionFont() -> Font { return .system(size: 12, weight: .medium) }
+
     static func pnlColor(_ value: Double?) -> Color {
         guard let value = value, value.isFinite else { return secondary }
         if value > 0 { return up }
