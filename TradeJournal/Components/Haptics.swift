@@ -160,7 +160,7 @@ enum Haptics {
     ///   - 中档：通知 + 一次中等冲击（0.7）；
     ///   - 强档：通知 + 一次顶满冲击（1.0）+ 一次 rigid 补强。
     /// 这样三档在手上是能分出来的，不是同一个「嗡」。
-    private static func notification(_ type: UINotificationFeedbackType) {
+    private static func notification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard active else { return }
         let level = strength
         notifier.prepare()
