@@ -320,10 +320,10 @@ struct ThingsNumberPadSheet: View {
 
     private var placeText: String {
         let chars = Array(text)
-        if chars.isEmpty { return "点数字位，或用下方键盘开始输入" }
+        if chars.isEmpty { return "点数字位或用键盘输入" }
         let index = min(cursor, chars.count - 1)
         let label = ThingsDigitEdit.placeLabel(for: index, in: text)
-        if label.isEmpty { return "点数字位，或用下方键盘开始输入" }
+        if label.isEmpty { return "点数字位或用键盘输入" }
         return "光标：\(label)（第 \(index + 1) 位）"
     }
 

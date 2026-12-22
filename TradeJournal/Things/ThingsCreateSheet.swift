@@ -43,7 +43,7 @@ struct ThingsCreateSheet: View {
                 ThingsTheme.background.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(mode == .watch ? "把想跟踪的标的放进关注。" : "写下还没建仓的计划。")
+                        Text(mode == .watch ? "把要跟踪的标的放进关注。" : "写下还没建仓的计划。")
                             .font(ThingsTheme.smallFont())
                             .foregroundColor(ThingsTheme.secondary)
 
@@ -136,7 +136,7 @@ struct ThingsCreateSheet: View {
 
                         // 3.4.0：统一的多行输入（白底 + 一条细线）。
                         ThingsTextArea(label: mode == .watch ? "关注理由" : "立项原文",
-                                       placeholder: mode == .watch ? "为什么现在关注它" : "这笔要做的是什么",
+                                       placeholder: mode == .watch ? "为什么关注它" : "这笔交易的目标",
                                        text: $thesis, minHeight: 90)
 
                         if let errorText = errorText {

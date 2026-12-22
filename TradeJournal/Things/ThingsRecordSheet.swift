@@ -116,7 +116,7 @@ struct ThingsRecordSheet: View {
                                 title: "价格",
                                 style: .price,
                                 initialText: price,
-                                caption: "成交价，最多四位小数",
+                                caption: "成交价",
                                 onSave: { value in
                                     price = TJFormat.inputText(value)
                                 }))
@@ -129,7 +129,7 @@ struct ThingsRecordSheet: View {
                                 .foregroundColor(ThingsTheme.up)
                         }
 
-                        Text("时间格式 2026-12-22T09:42、2026-12-22 或留空取当前时间；没有进行中轮次时会自动新建一轮计划。")
+                        Text("留空取当前时间；没有进行中的轮次会自动新建一轮。")
                             .font(ThingsTheme.tinyFont())
                             .foregroundColor(ThingsTheme.secondary)
 

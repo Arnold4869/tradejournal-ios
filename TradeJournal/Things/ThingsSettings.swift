@@ -92,6 +92,10 @@ struct ThingsSettingsView: View {
     @State private var riskCap: Double = ThingsRules.riskCap
     @State private var reminderOn = ThingsRules.reminderEnabled
     @State private var pendingDrafts = ThingsRules.pendingDrafts
+    /// 3.5.0：震动开关与强度。读的是 `Haptics` 的 UserDefaults，
+    /// 和设置页其它本地口径一样只在本地，不落服务端。
+    @State private var hapticsOn = Haptics.isEnabled
+    @State private var hapticsStrength = Haptics.strength
     @State private var errorText: String?
 
     var body: some View {
@@ -105,36 +109,82 @@ struct ThingsSettingsView: View {
                     ThingsNumberRow(
                         label: "本金",
                         display: capital.map { TJFormat.num($0) } ?? ThingsTheme.dash,
-                        detail: "服务端账户口径",
+                        detail: "账户口径",
                         editor: ThingsNumberRow.Editor(
                             title: "本金",
                             style: .money,
                             initialText: capital.map { TJFormat.inputText($0) } ?? "",
-                            caption: "点数字上任意一位可以只改那一位；本金写入服务端账户。",
+                            caption: "点任意一位只改那一位。",
                             onSave: { value in Task { await saveCapital(value) } }))
 
                     ThingsNumberRow(
                         label: "默认风险比例",
                         display: String(format: "%.1f%%", riskPct),
                         valueColor: ThingsTheme.accent,
-                        detail: "1.0 = 1%，按百分比口径",
+                        detail: "1.0 = 1%",
                         editor: ThingsNumberRow.Editor(
                             title: "默认风险比例",
                             style: .percent,
                             initialText: TJFormat.inputText(riskPct),
-                            caption: "新建计划时默认带上的单笔风险比例。",
+                            caption: "新建计划默认带上的单笔风险比例。",
                             onSave: { value in saveRiskPct(value) }))
 
                     ThingsNumberRow(
                         label: "单笔风险额上限",
                         display: TJFormat.num(riskCap),
-                        detail: "超过它的计划会被标出来",
+                        detail: "超出会标出",
                         editor: ThingsNumberRow.Editor(
                             title: "单笔风险额上限",
                             style: .money,
                             initialText: TJFormat.inputText(riskCap),
-                            caption: "单笔最多愿意亏多少钱。",
+                            caption: "单笔可承受的最大亏损。",
                             onSave: { value in saveRiskCap(value) }))
+
+                    // 3.5.0：震动反馈开关 + 强度档位（老板「设置里边多个开关，
+                    // 然后对震动反馈可以调节一下大小」）。
+                    ThingsSectionTitle(title: "反馈")
+                    Toggle(isOn: Binding(
+                        get: { hapticsOn },
+                        set: { on in
+                            hapticsOn = on
+                            Haptics.setEnabled(on)
+                            Haptics.commit()
+                        })) {
+                        Text("震动反馈")
+                            .font(ThingsTheme.smallFont())
+                            .foregroundColor(ThingsTheme.text)
+                    }
+                    .tint(ThingsTheme.accent)
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .frame(minHeight: ThingsMetric.rowHeight)
+
+                    if hapticsOn {
+                        HStack(spacing: 8) {
+                            Text("强度")
+                                .font(ThingsTheme.smallFont())
+                                .foregroundColor(ThingsTheme.text)
+                            Spacer(minLength: 8)
+                        }
+                        .padding(.horizontal, ThingsMetric.hPad)
+                        .padding(.top, 4)
+
+                        Picker("强度", selection: Binding(
+                            get: { hapticsStrength },
+                            set: { value in
+                                hapticsStrength = value
+                                Haptics.setStrength(value)
+                                // 立刻让用户感觉到这一档有多强。
+                                Haptics.commit()
+                            })) {
+                            ForEach(Haptics.Strength.allCases) { level in
+                                Text(level.label).tag(level)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .padding(.horizontal, ThingsMetric.hPad)
+                        .padding(.bottom, 6)
+                    }
 
                     ThingsSectionTitle(title: "数据与缓存")
                     infoRow(label: "缓存时间", value: cacheText)
@@ -150,7 +200,7 @@ struct ThingsSettingsView: View {
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.text)
                             Spacer(minLength: 8)
-                            Text(reminderOn ? ThingsReminder.times : "未开启 · 点此开启")
+                            Text(reminderOn ? ThingsReminder.times : "未开启")
                                 .font(ThingsTheme.numberFont(12))
                                 .foregroundColor(reminderOn ? ThingsTheme.accent : ThingsTheme.secondary)
                         }
@@ -248,7 +298,7 @@ struct ThingsSettingsView: View {
 
     private func saveRiskPct(_ value: Double) {
         guard value > 0, value <= 100 else {
-            errorText = "风险比例请在 0–100 之间（百分比口径，1.0 = 1%）"
+            errorText = "风险比例需在 0–100 之间（1.0 = 1%）"
             return
         }
         ThingsRules.setRiskPct(value)

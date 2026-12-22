@@ -126,17 +126,17 @@ struct ThingsReviewSheet: View {
     private var noRoundBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             if symbol.isEmpty {
-                Text("当前没有选中档案")
+                Text("未选择档案")
                     .font(ThingsTheme.titleFont())
                     .foregroundColor(ThingsTheme.title)
-                Text("复盘写在某一轮轮次上，请先从列表里选一份档案。")
+                Text("请先从列表选择档案。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
             } else {
-                Text("当前没有进行中的轮次")
+                Text("没有进行中的轮次")
                     .font(ThingsTheme.titleFont())
                     .foregroundColor(ThingsTheme.title)
-                Text("还没有可复盘的轮次，点下方按钮为 \(symbol) 新建一轮计划。")
+                Text("暂无轮次，可为 \(symbol) 新建一轮计划。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
                 Button("建计划") {
@@ -178,7 +178,7 @@ struct ThingsReviewSheet: View {
                 }
             }
 
-            Text("持仓期间只记过程，不结案；观察记录来自该标的真实观察日志。")
+            Text("持仓期间只记过程，不结案。")
                 .font(ThingsTheme.tinyFont())
                 .foregroundColor(ThingsTheme.secondary)
 
@@ -228,12 +228,12 @@ struct ThingsReviewSheet: View {
             ThingsNumberRow(
                 label: "R 倍数（可留空）",
                 display: rMultiple.isEmpty ? "未填" : (Double(rMultiple).map { TJFormat.r($0) } ?? rMultiple),
-                detail: "系统口径的 R 由服务端算，这里填的是你自己的判断",
+                detail: "系统口径的 R 由服务端计算，此处填你的判断",
                 editor: ThingsNumberRow.Editor(
                     title: "R 倍数",
                     style: .rMultiple,
                     initialText: rMultiple,
-                    caption: "留空表示这次不记 R。可以填负数。",
+                    caption: "留空不记 R，可填负数。",
                     onSave: { value in
                         rMultiple = String(format: "%.2f", value)
                     }))
@@ -271,7 +271,7 @@ struct ThingsReviewSheet: View {
 
     /// 3.4.0：统一的多行输入，样式只有 `ThingsTextArea` 一份。
     private func reviewField(_ label: String, text: Binding<String>) -> some View {
-        return ThingsTextArea(label: label, placeholder: "这一项留空也可以", text: text, minHeight: 60)
+        return ThingsTextArea(label: label, placeholder: "可留空", text: text, minHeight: 60)
     }
 
     // MARK: 数据

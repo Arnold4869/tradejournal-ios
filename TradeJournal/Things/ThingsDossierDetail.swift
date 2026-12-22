@@ -143,41 +143,55 @@ struct ThingsDossierDetail: View {
             .padding(.top, 12)
             .padding(.bottom, 8)
 
-            ThingsInfoRow(label: "市场", value: TJLabel.market(market))
-            // 任务书 §5.6：T+0 只在标的旁边标一个标记，不在界面上解释。
-            // 所以这里不显示服务端的 `reason`（那是一整句说明文），只在服务端
-            // 口径与档案里的值不一致时把标记纠正过来。`meta` 仍然拉：它是
-            // T+0 属性的服务端唯一口径，失败就沿用档案里的值。
-            if let meta = meta, meta.dayTrade != dayTrade {
-                ThingsInfoRow(label: "T+0", value: meta.dayTrade ? "是" : "否")
+            // 3.5.0：信息区精简。老板：「状态有点多余，方向有点多余，
+            // 关注度这个有点多余，区间多余……没有设置或空的话你就不要显示。」
+            // 所以这里只留：轮次、累计盈亏、平均 R，以及当前轮次的核心数字
+            // （数量 / 建仓价 / 浮盈 / 止损）。每一条都判空。
+            //
+            // T+0 不再单独一行：它已经在标题旁边那个小标记里（`ThingsMarketBadge`
+            // 在标题行，`ThingsDayTradeMark` 在列表行）。服务端 `meta` 与档案值
+            // 不一致时仍以 meta 为准纠正标记——这一层逻辑保留在 `dayTrade`
+            // 计算属性里，只是不再渲染一行「T+0 是/否」。
+            let roundCount = dossierItem?.rounds ?? rounds?.total ?? 0
+            if roundCount > 0 {
+                ThingsInfoRow(label: "轮次", value: "\(roundCount) 轮")
             }
-            ThingsInfoRow(label: "档案轮次", value: "\(dossierItem?.rounds ?? rounds?.total ?? 0) 轮")
-            ThingsInfoRow(label: "累计盈亏",
-                          value: TJFormat.signedMoney(dossierItem?.totalPnl),
-                          valueColor: ThingsTheme.pnlColor(dossierItem?.totalPnl))
-            ThingsInfoRow(label: "平均 R",
-                          value: TJFormat.r(dossierItem?.avgR),
-                          valueColor: ThingsTheme.pnlColor(dossierItem?.avgR))
+            if let pnl = dossierItem?.totalPnl, pnl.isFinite {
+                ThingsInfoRow(label: "累计盈亏",
+                              value: TJFormat.signedMoney(pnl),
+                              valueColor: ThingsTheme.pnlColor(pnl))
+            }
+            if let avgR = dossierItem?.avgR, avgR.isFinite {
+                ThingsInfoRow(label: "平均 R",
+                              value: TJFormat.r(avgR),
+                              valueColor: ThingsTheme.pnlColor(avgR))
+            }
 
             if let round = currentRound {
-                ThingsInfoRow(label: "当前轮次",
-                              value: "\(ThingsRoundFormat.two(round.seq)) · \(round.isOpen ? "持仓" : "已平仓")")
-                ThingsInfoRow(label: "建仓", value: ThingsRoundFormat.shortDate(round.entryAt))
-                ThingsInfoRow(label: "数量", value: "\(TJFormat.qty(round.qty)) 股")
-                ThingsInfoRow(label: "名义", value: TJFormat.num(round.notional))
-                ThingsInfoRow(label: "浮盈",
-                              value: TJFormat.signedMoney(round.pnl),
-                              valueColor: ThingsTheme.pnlColor(round.pnl))
-                ThingsInfoRow(label: "止损", value: TJFormat.price(round.stop))
-                ThingsInfoRow(label: "风险额", value: TJFormat.num(round.riskAmount))
+                // `qty` / `notional` / `pnl` / `stop` 在服务端都可能是 null
+                // （未平仓且无行情时）。nil 一律不显示——老板要的就是这个。
+                if let qty = round.qty, qty > 0 {
+                    ThingsInfoRow(label: "数量", value: "\(TJFormat.qty(qty)) 股")
+                }
+                if let qty = round.qty, let notional = round.notional, qty > 0, notional > 0 {
+                    ThingsInfoRow(label: "建仓价", value: TJFormat.price(notional / qty))
+                }
+                if let pnl = round.pnl, pnl.isFinite {
+                    ThingsInfoRow(label: "浮盈",
+                                  value: TJFormat.signedMoney(pnl),
+                                  valueColor: ThingsTheme.pnlColor(pnl))
+                }
+                if let stop = round.stop, stop > 0 {
+                    ThingsInfoRow(label: "止损", value: TJFormat.price(stop))
+                }
             }
 
             // 3.4.0：详情页带 K 线（复用 KLineChart，白底蓝线配色）。
+            // 3.5.0：去掉 caption（「T+0 标的，当日可平」那类说明文字）。
             ThingsKLineBlock(api: api,
                              symbol: symbol,
                              name: displayName,
-                             market: market,
-                             caption: dayTrade ? "T+0 标的，当日可平" : "")
+                             market: market)
 
             if let errorText = errorText {
                 Text(errorText)

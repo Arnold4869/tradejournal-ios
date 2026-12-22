@@ -192,7 +192,7 @@ struct ThingsStrategyDetail: View {
     private func askDelete() {
         confirmSpec = ThingsConfirmSpec(
             title: "删除策略？",
-            message: "这个策略会从服务端删除。已经引用它的计划不会丢，但会显示不出策略名。",
+            message: "引用它的计划会失去策略名。",
             confirmTitle: "删除",
             destructive: true,
             action: {
@@ -260,8 +260,8 @@ struct ThingsStrategyEditSheet: View {
                 ThingsTheme.background.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(isNew ? "新策略先写清这四块，之后立项时可以直接引用。"
-                                   : "改完保存会写回服务端，引用它的计划下次打开就是新内容。")
+                        Text(isNew ? "写清入场、离场、止损与自查。"
+                                   : "保存后引用它的计划同步生效。")
                             .font(ThingsTheme.smallFont())
                             .foregroundColor(ThingsTheme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
