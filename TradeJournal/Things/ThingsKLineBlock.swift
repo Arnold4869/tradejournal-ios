@@ -49,6 +49,18 @@ struct ThingsKLineBlock: View {
 
     /// 参数面板要的是「当前正在保存的槽名」，这里按槽位顺序折算成第一个
     /// 仍在保存的槽——面板只关心「有没有槽在保存」，签名保持不变。
+    ///
+    /// 3.6.0（N-4）：`set(nil)` **只折算移除一个槽**，不许再写 `removeAll()`。
+    ///
+    /// 为什么这样写：这个 Binding 的签名是 `Binding<String?>`，是给旧面板
+    /// `IndicatorSettingsSheet` 用的，它只读不写（面板的保存只经 `onSave`）。
+    /// 但 `KLineCard` / `KLinePanel` 的旧实现里确实写过 `savingSlot = nil`——
+    /// 一旦有人在 Things 这边照着旧写法补一句，`removeAll()` 会**一次清空
+    /// 所有在飞槽位**：其它槽的转圈消失、并发保护失效，而它们的 PUT 还在路上。
+    /// 所以 nil 只折算成「移除 getter 会返回的那一个槽」，与 getter 严格对称：
+    /// 写 nil = 把当前显示的那个槽标记为结束，其余槽的保存态原样保留。
+    /// 如果哪天面板需要真正表达「全部结束」，请改成显式的 `clearAll()` 调用点，
+    /// **不要**把这里退回 `removeAll()`。
     private var savingSlotBinding: Binding<String?> {
         Binding(
             get: {
@@ -57,8 +69,9 @@ struct ThingsKLineBlock: View {
             set: { newValue in
                 if let slot = newValue {
                     savingSlots.insert(slot)
-                } else {
-                    savingSlots.removeAll()
+                } else if let slot = ChartPrefs.slotOrder.first(where: { savingSlots.contains($0) }) {
+                    // 只移除折算出的那一个，见上面的说明。
+                    savingSlots.remove(slot)
                 }
             })
     }
