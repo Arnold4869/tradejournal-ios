@@ -94,7 +94,7 @@ struct ThingsWatchDetail: View {
                     Text(watch.thingsTitle)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(ThingsTheme.title)
-                    ThingsMarketBadge(dayTrade: watch.isDayTrade)
+                    ThingsMarketBadge(dayTrade: watch.dayTrade)
                 }
                 Text(watch.symbol)
                     .font(ThingsTheme.smallFont())

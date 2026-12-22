@@ -73,7 +73,7 @@ struct ThingsPlanDetail: View {
                 if let plan = plan {
                     ThingsRecordSheet(
                         api: store.api, symbol: plan.symbol, name: plan.name,
-                        dossierMarket: plan.market, dayTrade: plan.isDayTrade,
+                        dossierMarket: plan.market, dayTrade: plan.dayTrade,
                         roundSeq: currentRoundSeq, planID: plan.id,
                         onSaved: {
                             Task {
@@ -90,7 +90,7 @@ struct ThingsPlanDetail: View {
                 if let plan = plan {
                     ThingsReviewSheet(
                         api: store.api, symbol: plan.symbol, name: plan.name,
-                        dayTrade: plan.isDayTrade, roundSeq: currentRoundSeq,
+                        dayTrade: plan.dayTrade, roundSeq: currentRoundSeq,
                         planID: plan.id,
                         onSaved: {
                             Task {
@@ -130,7 +130,7 @@ struct ThingsPlanDetail: View {
                     Text(plan.thingsTitle)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(ThingsTheme.title)
-                    ThingsMarketBadge(dayTrade: plan.isDayTrade)
+                    ThingsMarketBadge(dayTrade: plan.dayTrade)
                 }
                 HStack(spacing: 8) {
                     Text(plan.symbol)
@@ -227,7 +227,7 @@ struct ThingsPlanDetail: View {
             if let columns = columns {
                 ThingsColumnsPanel(
                     symbol: plan.symbol, name: plan.name, market: plan.market,
-                    dayTrade: plan.isDayTrade, roundSeq: currentRoundSeq,
+                    dayTrade: plan.dayTrade, roundSeq: currentRoundSeq,
                     planID: plan.id, columns: columns.columns, api: store.api,
                     onChanged: {
                         Task {
