@@ -47,9 +47,16 @@ struct ThingsPlanDetail: View {
                 .padding(.bottom, 24)
             }
         }
-        .navigationTitle("详情")
+        .navigationTitle("计划")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("编辑") { showEdit = true }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(ThingsTheme.accent)
+            }
+        }
         .tint(ThingsTheme.accent)
         .safeAreaInset(edge: .bottom) {
             if plan != nil {
@@ -138,41 +145,48 @@ struct ThingsPlanDetail: View {
             .padding(.top, 12)
             .padding(.bottom, 8)
 
-            ThingsInfoRow(label: "状态", value: plan.statusLabel)
-            ThingsInfoRow(label: "方向", value: plan.directionLabel)
-            ThingsInfoRow(label: "市场", value: plan.marketLabel)
+            // 3.5.0：信息区大幅精简。老板：「状态有点多余，方向有点多余，
+            // 关注度这个有点多余，区间多余……没有设置或空的话你就不要显示。」
+            // 状态已经在标题下面那行小字里（symbol 旁边），这里不再重复；
+            // 方向/周期/风险比例属于「设置项」，没填就不出现。
+            // 每条都用 `if` 兜住空值：`ThingsInfoRow` 自己不判空。
             if !plan.strategyName.isEmpty {
                 ThingsInfoRow(label: "策略", value: plan.strategyName)
             }
-            if !plan.timeframe.isEmpty {
-                ThingsInfoRow(label: "周期", value: plan.timeframe)
+            if !plan.planEntry.isEmpty {
+                ThingsInfoRow(label: "建仓区间", value: plan.planEntry)
             }
-            ThingsInfoRow(label: "建仓区间", value: plan.planEntry.isEmpty ? ThingsTheme.dash : plan.planEntry)
-            ThingsInfoRow(label: "止损", value: TJFormat.price(plan.planStop))
-            ThingsInfoRow(label: "目标", value: targetsText(plan))
-            ThingsInfoRow(label: "仓位", value: sizeText(plan))
-            ThingsInfoRow(label: "风险比例", value: plan.riskPct == nil ? ThingsTheme.dash : String(format: "%.1f%%", plan.riskPct ?? 0))
-            ThingsInfoRow(label: "当前价", value: TJFormat.price(plan.currentPrice))
-            let pnlValue: Double? = plan.pnl.hasTrades ? plan.pnl.totalPnl : nil
-            let rValue: Double? = plan.pnl.hasR ? plan.pnl.rMultiple : nil
-            ThingsInfoRow(label: "盈亏",
-                          value: plan.pnl.hasTrades ? TJFormat.signedMoney(plan.pnl.totalPnl) : ThingsTheme.dash,
-                          valueColor: ThingsTheme.pnlColor(pnlValue))
-            ThingsInfoRow(label: "R",
-                          value: plan.pnl.hasR ? TJFormat.r(plan.pnl.rMultiple) : ThingsTheme.dash,
-                          valueColor: ThingsTheme.pnlColor(rValue))
-            ThingsInfoRow(label: "持仓",
-                          value: plan.pnl.hasTrades
-                            ? "\(TJFormat.qty(plan.pnl.openQty)) 股 · 成本 \(TJFormat.price(plan.pnl.avgCost))"
-                            : ThingsTheme.dash)
+            if let stop = plan.planStop, stop > 0 {
+                ThingsInfoRow(label: "止损", value: TJFormat.price(stop))
+            }
+            if !plan.planTargets.isEmpty {
+                ThingsInfoRow(label: "目标", value: targetsText(plan))
+            }
+            if plan.size.ok {
+                ThingsInfoRow(label: "仓位", value: sizeText(plan))
+            }
+            if plan.pnl.hasTrades {
+                ThingsInfoRow(label: "累计盈亏",
+                              value: TJFormat.signedMoney(plan.pnl.totalPnl),
+                              valueColor: ThingsTheme.pnlColor(plan.pnl.totalPnl))
+            }
+            if plan.pnl.hasR {
+                ThingsInfoRow(label: "平均 R",
+                              value: TJFormat.r(plan.pnl.rMultiple),
+                              valueColor: ThingsTheme.pnlColor(plan.pnl.rMultiple))
+            }
+            if plan.pnl.hasTrades && plan.pnl.openQty > 0 {
+                ThingsInfoRow(label: "持仓",
+                              value: "\(TJFormat.qty(plan.pnl.openQty)) 股 · 成本 \(TJFormat.price(plan.pnl.avgCost))")
+            }
 
             // 3.4.0：详情页带 K 线。用 `ThingsKLineBlock`（内部复用 KLineChart），
             // 不是旧 `KLineCard`——那个读旧 Theme 的纸本色底，和白底风格冲突。
+            // 3.5.0：去掉 caption（「T+0 标的，当日可平」那类说明文字）。
             ThingsKLineBlock(api: api,
                              symbol: plan.symbol,
                              name: plan.thingsTitle,
-                             market: plan.market,
-                             caption: plan.isDayTrade ? "T+0 标的，当日可平" : "")
+                             market: plan.market)
             ThingsSectionTitle(title: "立项")
             ThingsFieldBlock(label: "立项理由", value: plan.thesis)
                 .padding(.horizontal, ThingsMetric.hPad)
@@ -350,7 +364,16 @@ struct ThingsPlanDetail: View {
     }
 }
 
-// MARK: - 改备注（立项 / 失效 / 最坏情况）
+// MARK: - 编辑计划（3.5.0）
+//
+// 3.4.0 这里叫「改备注」，只改立项/失效/最坏情况三段文字。老板 3.5.0：
+// 「现在已经有的这些关注的或者说计划的，你进去之后没有编辑的选项，没法编辑。」
+// 所以扩成一张真正的编辑表：名称、方向、周期、建仓区间、止损、理由、
+// 失效条件、最坏情况。提交 `PATCH /plans/{id}`（`APIClient.updatePlan`）。
+//
+// 刻意**不**在编辑表里放：symbol / market（换了就等于另一笔计划，服务端
+// 也不支持改）、成交与复盘（各有自己的入口）、T+0（标的固有属性，只读）。
+// 这些字段在 `PlanPatchBody` 里传 nil，服务端按「别动这一列」处理。
 
 struct ThingsPlanEditSheet: View {
     @Environment(\.presentationMode) private var presentationMode
@@ -359,6 +382,11 @@ struct ThingsPlanEditSheet: View {
     let plan: Plan
     let onSaved: () -> Void
 
+    @State private var name = ""
+    @State private var direction = "long"
+    @State private var timeframe = ""
+    @State private var entryText = ""
+    @State private var stopText = ""
     @State private var thesis = ""
     @State private var invalidation = ""
     @State private var worstCase = ""
@@ -371,14 +399,51 @@ struct ThingsPlanEditSheet: View {
                 ThingsTheme.background.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        textArea("立项理由", text: $thesis)
-                        textArea("失效条件", text: $invalidation)
-                        textArea("最坏情况", text: $worstCase)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(plan.thingsTitle)
+                                .font(ThingsTheme.titleFont())
+                                .foregroundColor(ThingsTheme.title)
+                            ThingsDayTradeMark(dayTrade: plan.dayTrade)
+                            Text(plan.symbol)
+                                .font(ThingsTheme.smallFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                        }
+
+                        ThingsTextFieldRow(label: "名称", placeholder: "标的名称（可留空）",
+                                           text: $name)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("方向")
+                                .font(ThingsTheme.tinyFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                            Picker("方向", selection: $direction) {
+                                Text("做多").tag("long")
+                                Text("做空").tag("short")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+
+                        ThingsTextFieldRow(label: "周期", placeholder: "1D",
+                                           text: $timeframe, keyboard: .asciiCapable)
+                        ThingsTextFieldRow(label: "建仓区间", placeholder: "如 3.80 – 3.95",
+                                           text: $entryText)
+                        ThingsTextFieldRow(label: "止损", placeholder: "可留空",
+                                           text: $stopText, keyboard: .decimalPad)
+
+                        ThingsTextArea(label: "立项理由", placeholder: "这笔要做的是什么",
+                                       text: $thesis, minHeight: 90)
+                        ThingsTextArea(label: "失效条件", placeholder: "什么情况下不做了",
+                                       text: $invalidation, minHeight: 70)
+                        ThingsTextArea(label: "最坏情况", placeholder: "最多亏多少",
+                                       text: $worstCase, minHeight: 70)
+
                         if let errorText = errorText {
                             Text(errorText)
                                 .font(ThingsTheme.smallFont())
                                 .foregroundColor(ThingsTheme.up)
                         }
+
                         ThingsPrimaryButton(title: saving ? "保存中…" : "保存",
                                             disabled: saving) {
                             save()
@@ -389,7 +454,7 @@ struct ThingsPlanEditSheet: View {
                     .padding(.bottom, 24)
                 }
             }
-            .navigationTitle("改备注")
+            .navigationTitle("编辑计划")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -398,6 +463,11 @@ struct ThingsPlanEditSheet: View {
                 }
             }
             .onAppear {
+                name = plan.name
+                direction = plan.direction
+                timeframe = plan.timeframe
+                entryText = plan.planEntry
+                stopText = plan.planStop.map { TJFormat.inputText($0) } ?? ""
                 thesis = plan.thesis
                 invalidation = plan.invalidation
                 worstCase = plan.worstCase
@@ -407,22 +477,32 @@ struct ThingsPlanEditSheet: View {
         .preferredColorScheme(.light)
     }
 
-    /// 3.4.0：统一的多行输入。样式只有 `ThingsTextArea` 一份，
-    /// 这里保留同名包装只为不动上面的调用点。
-    private func textArea(_ label: String, text: Binding<String>) -> some View {
-        return ThingsTextArea(label: label, placeholder: "写点什么", text: text, minHeight: 76)
-    }
-
     private func save() {
         saving = true
         errorText = nil
         let body = PlanPatchBody(
-            symbol: nil, name: nil, market: nil, direction: nil, strategyID: nil,
-            timeframe: nil, planEntry: nil, planStop: nil, planTargets: nil,
-            planSize: nil, riskPct: nil, accountSize: nil, planBatches: nil,
-            dayTrade: nil, thesis: thesis, invalidation: invalidation,
-            worstCase: worstCase, psychScore: nil, mood: plan.mood,
-            psychAnswers: plan.psychAnswers, checklistAnswers: plan.checklistAnswers
+            symbol: nil,
+            name: name,
+            market: nil,
+            direction: direction,
+            strategyID: nil,
+            timeframe: timeframe,
+            planEntry: entryText,
+            // 留空 = 不改（PATCH 里 nil 表示别动；服务端也无法通过 PATCH 清空列）。
+            planStop: TJFormat.parseOptional(stopText),
+            planTargets: nil,
+            planSize: nil,
+            riskPct: nil,
+            accountSize: nil,
+            planBatches: nil,
+            dayTrade: nil,
+            thesis: thesis,
+            invalidation: invalidation,
+            worstCase: worstCase,
+            psychScore: nil,
+            mood: plan.mood,
+            psychAnswers: plan.psychAnswers,
+            checklistAnswers: plan.checklistAnswers
         )
         Task {
             do {

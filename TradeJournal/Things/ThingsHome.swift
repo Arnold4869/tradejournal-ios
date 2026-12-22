@@ -78,22 +78,9 @@ struct ThingsHome: View {
             ThingsDivider()
                 .padding(.vertical, 8)
 
-            if store.recentDossiers.isEmpty {
-                Text(store.loading ? "加载中…" : "暂无档案")
-                    .font(ThingsTheme.smallFont())
-                    .foregroundColor(ThingsTheme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, ThingsMetric.hPad)
-                    .padding(.vertical, 12)
-            } else {
-                ForEach(store.recentDossiers) { item in
-                    NavigationLink(value: ThingsRoute.dossierDetail(item.symbol)) {
-                        ThingsDotRow(title: item.thingsTitle,
-                                     detail: "\(item.symbol) · \(item.rounds) 轮")
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            // 3.5.0：原来这里是「档案」直铺，老板看不懂那三个标的是干嘛的。
+            // 改成按「已关注 / 已计划 / 已关闭计划」分组，每组标题加粗。
+            mySymbols
 
             ThingsDivider()
                 .padding(.vertical, 8)
@@ -145,6 +132,35 @@ struct ThingsHome: View {
         }
     }
 
+    // MARK: 我的标的（3.5.0 分组）
+
+    /// 分组标题加粗（老板明确要求「已关闭计划这种标题记得加粗」），
+    /// 行右侧是「代码 · 状态」，标的后面跟一个小的 T+0 标记。
+    @ViewBuilder
+    private var mySymbols: some View {
+        let groups = store.mySymbolGroups
+        if groups.isEmpty {
+            Text(store.loading ? "加载中" : "还没有标的")
+                .font(ThingsTheme.smallFont())
+                .foregroundColor(ThingsTheme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, ThingsMetric.hPad)
+                .padding(.vertical, 12)
+        } else {
+            ForEach(groups) { group in
+                ThingsSectionTitle(title: group.title, bold: true)
+                ForEach(group.items) { row in
+                    NavigationLink(value: row.route) {
+                        ThingsDotRow(title: row.title,
+                                     detail: "\(row.symbol) · \(row.state)",
+                                     dayTrade: row.dayTrade)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     // MARK: 搜索结果
 
     private var searchResults: some View {
@@ -160,7 +176,8 @@ struct ThingsHome: View {
             } else {
                 ForEach(results) { item in
                     NavigationLink(value: item.route) {
-                        ThingsDotRow(title: item.title, detail: item.detail)
+                        ThingsDotRow(title: item.title, detail: item.detail,
+                                     dayTrade: item.dayTrade)
                     }
                     .buttonStyle(.plain)
                 }

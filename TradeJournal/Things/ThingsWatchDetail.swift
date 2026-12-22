@@ -18,6 +18,8 @@ struct ThingsWatchDetail: View {
     @State private var savingLog = false
     @State private var converting = false
     @State private var editLog: WatchLog?
+    /// 3.5.0：详情页顶部的编辑入口（老板「进去之后没有编辑的选项」）。
+    @State private var showEdit = false
 
     var body: some View {
         ZStack {
@@ -51,6 +53,13 @@ struct ThingsWatchDetail: View {
         .navigationTitle("关注")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("编辑") { showEdit = true }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(ThingsTheme.accent)
+            }
+        }
         .tint(ThingsTheme.accent)
         .task {
             await load()
@@ -60,6 +69,18 @@ struct ThingsWatchDetail: View {
                 Task {
                     await load()
                     await store.load()
+                }
+            }
+        }
+        .sheet(isPresented: $showEdit) {
+            Group {
+                if let watch = watch {
+                    ThingsWatchEditSheet(api: store.api, watch: watch) {
+                        Task {
+                            await load()
+                            await store.load()
+                        }
+                    }
                 }
             }
         }
@@ -83,29 +104,37 @@ struct ThingsWatchDetail: View {
             .padding(.top, 12)
             .padding(.bottom, 8)
 
-            ThingsInfoRow(label: "状态", value: watch.statusLabel)
-            ThingsInfoRow(label: "方向", value: watch.directionLabel)
-            ThingsInfoRow(label: "市场", value: watch.marketLabel)
-            ThingsInfoRow(label: "关注度", value: watch.priorityLabel)
-            ThingsInfoRow(label: "区间", value: watch.rangeText)
-            ThingsInfoRow(label: "触发条件", value: watch.triggerCondition.isEmpty ? ThingsTheme.dash : watch.triggerCondition)
-            ThingsInfoRow(label: "已关注", value: "\(watch.watchingDays) 天")
+            // 3.5.0：状态/方向/市场/关注度/区间/触发条件这一批「设置项」
+            // 老板说多余，且没填时会显示一列「—」。这里只留有信息量的三条，
+            // 且都判空。状态已经在标题下面那行小字里。
+            if watch.triggerCondition.isEmpty == false {
+                ThingsInfoRow(label: "触发条件", value: watch.triggerCondition)
+            }
+            if watch.watchingDays > 0 {
+                ThingsInfoRow(label: "已关注", value: "\(watch.watchingDays) 天")
+            }
             if !watch.strategyName.isEmpty {
                 ThingsInfoRow(label: "策略", value: watch.strategyName)
             }
 
             // 3.4.0：详情页带 K 线（复用 KLineChart，白底蓝线配色）。
+            // 3.5.0：去掉 caption（「T+0 标的，当日可平」）。
             ThingsKLineBlock(api: api,
                              symbol: watch.symbol,
                              name: watch.thingsTitle,
-                             market: watch.market,
-                             caption: watch.isDayTrade ? "T+0 标的，当日可平" : "")
-            ThingsSectionTitle(title: "关注理由")
-            ThingsFieldBlock(label: "理由", value: watch.thesis)
-                .padding(.horizontal, ThingsMetric.hPad)
-            ThingsFieldBlock(label: "备注", value: watch.notes)
-                .padding(.horizontal, ThingsMetric.hPad)
-                .padding(.top, 8)
+                             market: watch.market)
+            if !watch.thesis.isEmpty || !watch.notes.isEmpty {
+                ThingsSectionTitle(title: "关注理由")
+                if !watch.thesis.isEmpty {
+                    ThingsFieldBlock(label: "理由", value: watch.thesis)
+                        .padding(.horizontal, ThingsMetric.hPad)
+                }
+                if !watch.notes.isEmpty {
+                    ThingsFieldBlock(label: "备注", value: watch.notes)
+                        .padding(.horizontal, ThingsMetric.hPad)
+                        .padding(.top, 8)
+                }
+            }
 
             if let message = message {
                 Text(message)
@@ -143,7 +172,7 @@ struct ThingsWatchDetail: View {
 
             if showAddLog {
                 VStack(alignment: .leading, spacing: 10) {
-                    ThingsTextFieldRow(label: "现价（可留空）", placeholder: "0",
+                    ThingsTextFieldRow(label: "现价", placeholder: "0",
                                        text: $logPrice, keyboard: .decimalPad)
                     ThingsTextFieldRow(label: "观察内容", placeholder: "写点什么", text: $logNote)
                     ThingsPrimaryButton(title: savingLog ? "保存中…" : "保存观察",
@@ -297,7 +326,7 @@ struct ThingsWatchDetail: View {
                 _ = try await api.convertWatch(id: watch.id, body: body)
                 await MainActor.run {
                     converting = false
-                    message = "已转为计划，可在「计划」里查看"
+                    message = "已转为计划"
                 }
                 await load()
                 await store.load()
@@ -318,6 +347,167 @@ struct ThingsWatchDetail: View {
                 await store.load()
             } catch {
                 await MainActor.run {
+                    errorText = thingsErrorText(error)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 编辑关注（3.5.0）
+
+/// 关注编辑。老板：「现在已经有的这些关注的或者说计划的，你进去之后没有
+/// 编辑的选项，没法编辑。」入口有两处：列表长按悬浮框、详情页导航栏。
+///
+/// 写的是 `PATCH /watches/{id}`（`APIClient.updateWatch`），提交 `WatchBody`。
+/// 服务端把「缺字段」当「别动这一列」，所以 T+0 传 nil（不在界面上改它：
+/// 那是标的固有属性，不是用户偏好）。策略用 `strategyID` 原样带回，
+/// 不清空也不新建。
+struct ThingsWatchEditSheet: View {
+    @Environment(\.presentationMode) private var presentationMode
+
+    let api: APIClient
+    let watch: Watch
+    let onSaved: () -> Void
+
+    @State private var name = ""
+    @State private var thesis = ""
+    @State private var notes = ""
+    @State private var triggerCondition = ""
+    @State private var lowText = ""
+    @State private var highText = ""
+    @State private var direction = "long"
+    @State private var priority = 2
+    @State private var saving = false
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                ThingsTheme.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(watch.thingsTitle)
+                                .font(ThingsTheme.titleFont())
+                                .foregroundColor(ThingsTheme.title)
+                            ThingsDayTradeMark(dayTrade: watch.dayTrade)
+                            Text(watch.symbol)
+                                .font(ThingsTheme.smallFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                        }
+
+                        ThingsTextFieldRow(label: "名称", placeholder: "标的名称（可留空）",
+                                           text: $name)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("方向")
+                                .font(ThingsTheme.tinyFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                            Picker("方向", selection: $direction) {
+                                Text("做多").tag("long")
+                                Text("做空").tag("short")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("关注度")
+                                .font(ThingsTheme.tinyFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                            Picker("关注度", selection: $priority) {
+                                ForEach(PriorityLevel.allCases) { level in
+                                    Text(level.label).tag(level.value)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        }
+
+                        ThingsTextFieldRow(label: "区间下限", placeholder: "可留空",
+                                           text: $lowText, keyboard: .decimalPad)
+                        ThingsTextFieldRow(label: "区间上限", placeholder: "可留空",
+                                           text: $highText, keyboard: .decimalPad)
+                        ThingsTextFieldRow(label: "触发条件", placeholder: "可留空",
+                                           text: $triggerCondition)
+
+                        ThingsTextArea(label: "关注理由", placeholder: "为什么关注它",
+                                       text: $thesis, minHeight: 90)
+                        ThingsTextArea(label: "备注", placeholder: "可留空",
+                                       text: $notes, minHeight: 70)
+
+                        if let errorText = errorText {
+                            Text(errorText)
+                                .font(ThingsTheme.smallFont())
+                                .foregroundColor(ThingsTheme.up)
+                        }
+
+                        ThingsPrimaryButton(title: saving ? "保存中…" : "保存",
+                                            disabled: saving) {
+                            save()
+                        }
+                    }
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.top, 12)
+                    .padding(.bottom, 24)
+                }
+            }
+            .navigationTitle("编辑关注")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                        .foregroundColor(ThingsTheme.accent)
+                }
+            }
+            .onAppear {
+                name = watch.name
+                thesis = watch.thesis
+                notes = watch.notes
+                triggerCondition = watch.triggerCondition
+                lowText = watch.watchLow.map { TJFormat.inputText($0) } ?? ""
+                highText = watch.watchHigh.map { TJFormat.inputText($0) } ?? ""
+                direction = watch.direction
+                priority = watch.priority >= 1 && watch.priority <= 3 ? watch.priority : 2
+            }
+        }
+        .tint(ThingsTheme.accent)
+        .preferredColorScheme(.light)
+    }
+
+    private func save() {
+        saving = true
+        errorText = nil
+        let body = WatchBody(
+            symbol: watch.symbol,
+            name: name,
+            market: watch.market,
+            direction: direction,
+            thesis: thesis,
+            watchLow: TJFormat.parseOptional(lowText),
+            watchHigh: TJFormat.parseOptional(highText),
+            triggerCondition: triggerCondition,
+            priority: priority,
+            notes: notes,
+            strategyID: watch.strategyID,
+            watchStop: watch.watchStop,
+            accountSize: watch.accountSize,
+            riskPct: watch.riskPct,
+            watchBatches: watch.watchBatches,
+            // nil = 不改这一列（PATCH 语义）。T+0 是标的属性，不在这里改。
+            dayTrade: nil)
+        Task {
+            do {
+                _ = try await api.updateWatch(id: watch.id, body: body)
+                await MainActor.run {
+                    saving = false
+                    onSaved()
+                    presentationMode.wrappedValue.dismiss()
+                }
+            } catch {
+                await MainActor.run {
+                    saving = false
                     errorText = thingsErrorText(error)
                 }
             }

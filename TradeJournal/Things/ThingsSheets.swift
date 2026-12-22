@@ -185,7 +185,99 @@ struct ThingsPromptSheet: View {
     }
 }
 
-// MARK: - 长按菜单
+// MARK: - 长按悬浮菜单（3.5.0）
+//
+// 老板：「长按，现在是先出来一个更多操作，然后才有其他的一些操作选项……
+// 中间这个更多操作没必要。直接长按就出来一个小的悬浮框，就对应的你转为计划
+// 也好，删除或者编辑也好，这些都有。」
+//
+// 所以 3.5.0 不再走「contextMenu → 更多操作 → ThingsActionSheet」三步，
+// 而是长按直接在行旁边浮出一张**小卡片**：白底、细圆角、细分隔线、
+// 蓝字常规动作 / 红字危险动作。点卡片外面任意处收起。
+//
+// 为什么不用 `ThingsActionSheet`：那是整页 sheet，从底部升起、铺满屏幕，
+// 正是老板说的「中间这个更多操作」那一层。这里要的是「就地一个小框」。
+struct ThingsFloatingMenu: View {
+    let title: String
+    let items: [ThingsActionSheet.Item]
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // 点空白收起。透明度很低：不要抢掉列表本身的可见度。
+            Color.black.opacity(0.08)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { onDismiss() }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(ThingsTheme.smallFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
+
+                ForEach(items) { item in
+                    Button {
+                        Haptics.tap()
+                        // 先收起，再执行：删除会弹确认层，两层同时呈现会互相抢。
+                        onDismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            item.action()
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if !item.icon.isEmpty {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 14, weight: .regular))
+                                    .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.accent)
+                                    .frame(width: 18)
+                            }
+                            Text(item.title)
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(item.destructive ? ThingsTheme.up : ThingsTheme.text)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: 40)
+                        .padding(.horizontal, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if item.id != items.last?.id {
+                        Rectangle()
+                            .fill(ThingsTheme.divider)
+                            .frame(height: 1)
+                            .padding(.leading, 14)
+                    }
+                }
+            }
+            .frame(width: 208)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(ThingsTheme.background)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(ThingsTheme.divider, lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+            .padding(.leading, ThingsMetric.hPad + 8)
+        }
+    }
+}
+
+/// 长按行的位置。`ThingsCategoryScreen` 用它把悬浮框放到被按的那一行旁边。
+struct ThingsRowAnchorKey: PreferenceKey {
+    static var defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+// MARK: - 长按菜单（整页 sheet 版，保留给策略编辑等仍然需要的入口）
 //
 // `contextMenu` 只能放系统样式的按钮（它没有「自定义外观」的入口）。
 // 所以长按先弹出这个 Things 风格的选择面板：一行一个动作，蓝字常规动作、

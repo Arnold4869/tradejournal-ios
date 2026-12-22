@@ -16,6 +16,17 @@ struct ThingsCategoryScreen: View {
     @State private var createMode: ThingsCreateSheet.Mode?
     /// 正在长按的那一行。nil = 没有菜单。
     @State private var menuTarget: ThingsListItem?
+    /// 悬浮菜单里的动作。和 `menuTarget` 一起设置，一起清空。
+    @State private var menuActions: [ThingsActionSheet.Item] = []
+    /// 被按那一行在列表坐标系里的顶部偏移，用来把悬浮框放到行旁边。
+    @State private var rowTops: [String: CGFloat] = [:]
+    @State private var menuTop: CGFloat = 0
+    /// 关注编辑 sheet 的目标（3.5.0：老板「没有编辑的选项」）。
+    /// 用 `ThingsRecordEditTarget` 而不是裸 `Int?`：`sheet(item:)` 要求
+    /// `Identifiable`，`Int` 不满足。
+    @State private var watchEdit: ThingsRecordEditTarget?
+    /// 计划编辑 sheet 的目标。
+    @State private var planEdit: ThingsRecordEditTarget?
     /// 菜单之后要呈现的第二层。用「规格 + 动作」而不是存 View 实例，
     /// 这样每次呈现都是新的一份，不会把上一次的输入带过来。
     @State private var confirmSpec: ThingsConfirmSpec?
@@ -65,6 +76,18 @@ struct ThingsCategoryScreen: View {
                 .padding(.trailing, ThingsMetric.hPad)
                 .padding(.bottom, 24)
             }
+
+            // 3.5.0：长按直接浮出的动作面板（不再经过「更多操作」）。
+            if let item = menuTarget, !menuActions.isEmpty {
+                ThingsFloatingMenu(title: item.title, items: menuActions) {
+                    closeMenu()
+                }
+                .padding(.top, menuTop)
+            }
+        }
+        .coordinateSpace(name: "thingsList")
+        .onPreferenceChange(ThingsRowAnchorKey.self) { value in
+            rowTops = value
         }
         .navigationTitle(category.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -75,14 +98,23 @@ struct ThingsCategoryScreen: View {
                 Task { await store.load() }
             }
         }
-        .sheet(item: $menuTarget) { item in
-            // 菜单项自己的 `action` 会在面板收起后再跑（`ThingsActionSheet`
-            // 里那 0.3s 延迟就是为此）。所以这里不需要把第二层再往上抛：
-            // 直接改本页的 `confirmSpec` / `promptSpec` 即可，UIKit 会先收
-            // 起菜单、再呈现确认层。
-            ThingsActionSheet(title: item.title,
-                              subtitle: item.detail,
-                              items: menuItems(for: item))
+        .sheet(item: $watchEdit) { target in
+            Group {
+                if let watch = store.watches.first(where: { $0.id == target.id }) {
+                    ThingsWatchEditSheet(api: store.api, watch: watch) {
+                        Task { await store.load() }
+                    }
+                }
+            }
+        }
+        .sheet(item: $planEdit) { target in
+            Group {
+                if let plan = store.plans.first(where: { $0.id == target.id }) {
+                    ThingsPlanEditSheet(api: store.api, plan: plan) {
+                        Task { await store.load() }
+                    }
+                }
+            }
         }
         .sheet(item: $confirmSpec) { spec in
             ThingsConfirmSheet(title: spec.title,
@@ -114,6 +146,11 @@ struct ThingsCategoryScreen: View {
         }
     }
 
+    private func closeMenu() {
+        menuTarget = nil
+        menuActions = []
+    }
+
     private func openCreate() {
         switch category {
         case .watch: createMode = .watch
@@ -130,21 +167,45 @@ struct ThingsCategoryScreen: View {
 
     // MARK: 行
 
-    /// 一行 = 导航 + 长按菜单。`contextMenu` 里只放一个「更多操作」：
-    /// 系统菜单画不出 Things 样式，真正的动作面板由 `ThingsActionSheet` 呈现。
+    /// 一行 = 导航 + 长按浮出小面板。
+    ///
+    /// 3.5.0：去掉了「更多操作」这一跳（老板：中间这个更多操作没必要）。
+    /// 长按直接弹 `ThingsFloatingMenu`——一张贴着行的小卡片，动作都在里面。
+    ///
+    /// 为什么不用 `contextMenu`：系统菜单画不出 Things 样式，而且它只能装
+    /// 系统按钮；老板要的是「小的悬浮框」。所以用 `LongPressGesture` 自己接，
+    /// 悬浮框按被按那一行的位置定位（`rowTops`）。
     private func row(_ item: ThingsListItem) -> some View {
         NavigationLink(value: item.route) {
-            ThingsDotRow(title: item.title, detail: item.detail)
+            ThingsDotRow(title: item.title, detail: item.detail, dayTrade: item.dayTrade)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(
+                            key: ThingsRowAnchorKey.self,
+                            value: [item.id: geo.frame(in: .named("thingsList")).minY])
+                    }
+                )
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                Haptics.tap()
-                menuTarget = item
-            } label: {
-                Label("更多操作", systemImage: "ellipsis.circle")
-            }
-        }
+        // 长按优先：`highPriorityGesture` 抢在 NavigationLink 的点击之前，
+        // 长按成功后不会再触发导航。`simultaneousGesture` 做不到这一点——
+        // 那样长按会同时跳进详情页，老板看到的会是「按着按着页面跳走了」。
+        .highPriorityGesture(
+            LongPressGesture(minimumDuration: 0.45)
+                .onEnded { _ in
+                    Haptics.commit()
+                    openMenu(item)
+                }
+        )
+    }
+
+    private func openMenu(_ item: ThingsListItem) {
+        let actions = menuItems(for: item)
+        guard !actions.isEmpty else { return }
+        menuTarget = item
+        menuActions = actions
+        // 行位置：拿不到（第一次布局前）就贴顶部。
+        menuTop = rowTops[item.id] ?? 0
     }
 
     // MARK: 长按菜单内容
@@ -162,30 +223,37 @@ struct ThingsCategoryScreen: View {
         }
     }
 
+    /// 关注：编辑 / 转成计划 / 归档 / 删除。
+    ///
+    /// 3.5.0：加了「编辑」——老板「进去之后没有编辑的选项，没法编辑」。
+    /// 悬浮框里不放说明文字（老板嫌啰嗦），危险动作靠红字区分。
     private func watchMenu(id: Int) -> [ThingsActionSheet.Item] {
         let watch = store.watches.first(where: { $0.id == id })
         var items: [ThingsActionSheet.Item] = []
 
         items.append(ThingsActionSheet.Item(
-            id: "drop",
-            title: "归档关注",
-            detail: "记录放弃原因，之后仍可在服务端查到",
-            icon: "archivebox",
-            action: { dropWatch(id: id) }))
+            id: "edit",
+            title: "编辑",
+            icon: "square.and.pencil",
+            action: { watchEdit = ThingsRecordEditTarget(id: id) }))
 
         if let watch = watch {
             items.append(ThingsActionSheet.Item(
                 id: "convert",
-                title: "转成计划",
-                detail: "按这条关注立项，进入「计划」",
+                title: "转为计划",
                 icon: "arrow.turn.down.right",
                 action: { convert(watch) }))
         }
 
         items.append(ThingsActionSheet.Item(
+            id: "drop",
+            title: "归档关注",
+            icon: "archivebox",
+            action: { dropWatch(id: id) }))
+
+        items.append(ThingsActionSheet.Item(
             id: "delete",
             title: "删除关注",
-            detail: "连同它的观察记录一起删除，不可恢复",
             icon: "trash",
             destructive: true,
             action: { askDeleteWatch(id: id) }))
@@ -199,26 +267,31 @@ struct ThingsCategoryScreen: View {
     private func planMenu(id: Int) -> [ThingsActionSheet.Item] {
         var items: [ThingsActionSheet.Item] = []
 
+        // 3.5.0：编辑排在第一位。计划/持仓/复盘都走同一个 `ThingsPlanEditSheet`
+        // （改立项理由、失效条件、最坏情况），底层是 `PATCH /plans/{id}`。
+        items.append(ThingsActionSheet.Item(
+            id: "edit",
+            title: "编辑",
+            icon: "square.and.pencil",
+            action: { planEdit = ThingsRecordEditTarget(id: id) }))
+
         switch category {
         case .position:
             items.append(ThingsActionSheet.Item(
                 id: "close",
                 title: "平仓",
-                detail: "把这一轮标成已平仓，进入「复盘」",
                 icon: "checkmark.circle",
                 action: { askClose(id: id) }))
         case .review:
             items.append(ThingsActionSheet.Item(
                 id: "reopen",
                 title: "改回持仓",
-                detail: "这一轮还没走完，放回「持仓」继续记",
                 icon: "arrow.uturn.left",
                 action: { setStatus(id: id, status: "entered") }))
         case .plan:
             items.append(ThingsActionSheet.Item(
                 id: "drop",
                 title: "作废计划",
-                detail: "不再执行这个计划",
                 icon: "xmark.circle",
                 action: { setStatus(id: id, status: "closed") }))
         case .watch, .strategy:
@@ -228,7 +301,6 @@ struct ThingsCategoryScreen: View {
         items.append(ThingsActionSheet.Item(
             id: "delete",
             title: "删除计划",
-            detail: "连同成交与复盘一起删除，不可恢复",
             icon: "trash",
             destructive: true,
             action: { askDeletePlan(id: id) }))
@@ -277,7 +349,7 @@ struct ThingsCategoryScreen: View {
     private func askDeleteWatch(id: Int) {
         confirmSpec = ThingsConfirmSpec(
             title: "删除关注？",
-            message: "这条关注和它的观察记录会一起从服务端删除，删掉之后找不回来。",
+            message: "删除后不可恢复。",
             confirmTitle: "删除",
             destructive: true,
             action: {
@@ -297,8 +369,8 @@ struct ThingsCategoryScreen: View {
     private func dropWatch(id: Int) {
         promptSpec = ThingsPromptSpec(
             title: "归档关注",
-            message: "写一句为什么放弃。服务端会保留这条记录和原因，之后仍能查到。",
-            placeholder: "例如：逻辑已经不成立 / 已有更好的标的",
+            message: "写下放弃原因，记录会保留。",
+            placeholder: "例如：逻辑不再成立",
             confirmTitle: "归档",
             destructive: false,
             required: true,
@@ -319,7 +391,7 @@ struct ThingsCategoryScreen: View {
     private func askDeletePlan(id: Int) {
         confirmSpec = ThingsConfirmSpec(
             title: "删除计划？",
-            message: "这个计划、它下面的成交和复盘会一起从服务端删除，删掉之后找不回来。",
+            message: "删除后不可恢复。",
             confirmTitle: "删除",
             destructive: true,
             action: {
@@ -339,7 +411,7 @@ struct ThingsCategoryScreen: View {
     private func askDeleteStrategy(id: Int) {
         confirmSpec = ThingsConfirmSpec(
             title: "删除策略？",
-            message: "这个策略会从服务端删除。已经引用它的计划不会丢，但会显示不出策略名。",
+            message: "引用它的计划会失去策略名。",
             confirmTitle: "删除",
             destructive: true,
             action: {
@@ -359,7 +431,7 @@ struct ThingsCategoryScreen: View {
     private func askClose(id: Int) {
         confirmSpec = ThingsConfirmSpec(
             title: "平仓？",
-            message: "把这一轮标成已平仓，之后它会出现在「复盘」里等你写结案。",
+            message: "标记为已平仓，转入「复盘」。",
             confirmTitle: "平仓",
             destructive: false,
             action: { setStatus(id: id, status: "closed") })
@@ -368,7 +440,7 @@ struct ThingsCategoryScreen: View {
     private func askReset(id: Int) {
         confirmSpec = ThingsConfirmSpec(
             title: "恢复默认？",
-            message: "这份策略会变回服务端内置的原始内容，你自己加的条件和规则会被覆盖。",
+            message: "恢复为内置内容，自定义条件会被覆盖。",
             confirmTitle: "恢复默认",
             destructive: true,
             action: {
@@ -388,7 +460,7 @@ struct ThingsCategoryScreen: View {
     private func askDuplicate(id: Int, name: String) {
         promptSpec = ThingsPromptSpec(
             title: "复制策略",
-            message: "给新的一份起个名字，内容按当前这份抄过去。",
+            message: "为副本命名，内容照抄当前这份。",
             placeholder: name + " 副本",
             confirmTitle: "复制",
             destructive: false,
@@ -452,35 +524,35 @@ struct ThingsCategoryScreen: View {
     @ViewBuilder
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("还没有\(category.title)")
+            Text("暂无\(category.title)")
                 .font(ThingsTheme.titleFont())
                 .foregroundColor(ThingsTheme.title)
 
             switch category {
             case .watch:
-                Text("把想跟踪的标的放进关注，之后可以持续记观察。")
+                Text("把要跟踪的标的放进关注。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
                 Button("新建关注") { createMode = .watch }
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
             case .plan:
-                Text("计划是还没建仓的想法，写清立项理由和止损。")
+                Text("计划是还没建仓的想法，写清理由和止损。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
                 Button("新建计划") { createMode = .plan }
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(ThingsTheme.accent)
             case .position:
-                Text("计划建仓后会进入持仓；在计划详情里点「记成交」即可开始。")
+                Text("建仓后进入持仓，在计划详情记成交。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
             case .review:
-                Text("计划平仓后进入复盘；在计划详情里点「复盘」写结案。")
+                Text("平仓后进入复盘，在计划详情写结案。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
             case .strategy:
-                Text("策略是你反复用的那套做法：什么条件下进、什么时候走、错了怎么处理。\n计划可以引用策略，复盘之后就能按策略看胜率。")
+                Text("写清入场、离场与止损规则。\n计划可引用策略，复盘后按策略统计胜率。")
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.secondary)
                 Button("新建策略") { strategyEdit = ThingsStrategyEditTarget(id: nil) }
@@ -518,6 +590,12 @@ struct ThingsPromptSpec: Identifiable {
     var destructive: Bool
     var required: Bool
     var action: (String) -> Void
+}
+
+/// 按 id 打开编辑 sheet 的最小目标类型。
+/// `sheet(item:)` 要求 `Identifiable`，`Int?` 不满足。
+struct ThingsRecordEditTarget: Identifiable {
+    let id: Int
 }
 
 /// 策略编辑目标：`id == nil` 表示新建。

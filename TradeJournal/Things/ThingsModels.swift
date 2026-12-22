@@ -49,6 +49,33 @@ struct ThingsListItem: Identifiable {
     let title: String
     let detail: String
     let route: ThingsRoute
+    /// 3.5.0：列表行上的 T+0 小标记。**只读服务端下发的 `day_trade`**，
+    /// 不走 `DayTrade.fallback` 本地猜测——老板实测服务端三个标的中只有
+    /// 豆粕ETF是 T+0，而本地兜底会把场内基金全判成 T+0，那正是「全是 T+0」
+    /// 的观感来源。
+    var dayTrade: Bool = false
+}
+
+// MARK: - 主页「我的标的」分组（3.5.0）
+
+/// 主页上的一组标的（已关注 / 已计划 / 已关闭计划）。
+/// 只是展示用的扁平结构，不参与任何写操作——点行进详情页，和列表页同一路由。
+struct ThingsSymbolGroup: Identifiable {
+    struct Row: Identifiable {
+        let id: String
+        let symbol: String
+        let title: String
+        /// 状态小字（如「观察中」「等信号」「已平仓」），来自服务端 status。
+        let state: String
+        let dayTrade: Bool
+        let route: ThingsRoute
+    }
+
+    let key: String
+    let title: String
+    let items: [Row]
+
+    var id: String { return key }
 }
 
 // MARK: - 数据映射与加载
@@ -127,15 +154,19 @@ final class ThingsStore: ObservableObject {
         switch category {
         case .watch:
             return activeWatches.map { watch in
-                let detail = "\(watch.symbol) · \(watch.logs.count) 条观察"
+                // 3.5.0：右侧只留「代码 · 状态」，观察条数移到详情页。
+                // 列表行的重点是「这是哪个标的、现在什么状态」。
+                let detail = "\(watch.symbol) · \(watch.statusLabel)"
                 return ThingsListItem(id: "w-\(watch.id)", title: watch.thingsTitle,
-                                      detail: detail, route: .watchDetail(watch.id))
+                                      detail: detail, route: .watchDetail(watch.id),
+                                      dayTrade: watch.dayTrade)
             }
         case .plan:
             return plannedPlans.map { plan in
                 let detail = "\(plan.symbol) · \(plan.statusLabel)"
                 return ThingsListItem(id: "p-\(plan.id)", title: plan.thingsTitle,
-                                      detail: detail, route: .planDetail(plan.id))
+                                      detail: detail, route: .planDetail(plan.id),
+                                      dayTrade: plan.dayTrade)
             }
         case .position:
             return positionPlans.map { plan in
@@ -143,10 +174,11 @@ final class ThingsStore: ObservableObject {
                 if plan.pnl.hasTrades {
                     detail = "\(plan.symbol) · \(TJFormat.signedMoney(plan.pnl.totalPnl))"
                 } else {
-                    detail = plan.symbol
+                    detail = "\(plan.symbol) · \(plan.statusLabel)"
                 }
                 return ThingsListItem(id: "p-\(plan.id)", title: plan.thingsTitle,
-                                      detail: detail, route: .planDetail(plan.id))
+                                      detail: detail, route: .planDetail(plan.id),
+                                      dayTrade: plan.dayTrade)
             }
         case .review:
             return reviewPlans.map { plan in
@@ -154,10 +186,11 @@ final class ThingsStore: ObservableObject {
                 if let review = plan.review {
                     detail = "\(review.resultLabel) · \(TJFormat.r(review.rMultiple))"
                 } else {
-                    detail = plan.statusLabel
+                    detail = "\(plan.symbol) · \(plan.statusLabel)"
                 }
                 return ThingsListItem(id: "p-\(plan.id)", title: plan.thingsTitle,
-                                      detail: detail, route: .planDetail(plan.id))
+                                      detail: detail, route: .planDetail(plan.id),
+                                      dayTrade: plan.dayTrade)
             }
         case .strategy:
             return strategies.map { strategy in
@@ -168,8 +201,70 @@ final class ThingsStore: ObservableObject {
         }
     }
 
-    var recentDossiers: [DossierListItem] {
-        return Array(dossiers.prefix(8))
+    /// 主页分组用的「已关闭计划」：closed / cancelled。
+    /// 3.5.0：老板要求主页把标的分组显示，且「已关闭计划」这类标题加粗。
+    var closedPlans: [Plan] {
+        return plans.filter { $0.status == "closed" || $0.status == "cancelled" }
+    }
+
+    /// 主页「我的标的」分组（3.5.0）。
+    ///
+    /// 老板原话：「这三个标的直接在主页显示的有点不知道干嘛的。或者可以就是
+    /// 分类，是已关注的还是已计划的。然后这种已关闭计划这种标题的话，记得加粗。」
+    ///
+    /// 数据来源分别是 watches / plans 的真实字段，不新造接口：
+    ///   - 已关注：`status == "watching"` 的关注（与「关注」分类同一口径）；
+    ///   - 已计划：`planned` / `watching` 的计划（与「计划」分类同一口径）；
+    ///   - 已关闭计划：`closed` / `cancelled`。
+    /// 每组只在**非空**时出现——空分组不占位置，也不显示「暂无」。
+    var mySymbolGroups: [ThingsSymbolGroup] {
+        var groups: [ThingsSymbolGroup] = []
+        let watching = activeWatches
+        if !watching.isEmpty {
+            groups.append(ThingsSymbolGroup(
+                key: "watch",
+                title: "已关注",
+                items: watching.map { watch in
+                    ThingsSymbolGroup.Row(
+                        id: "gw-\(watch.id)",
+                        symbol: watch.symbol,
+                        title: watch.thingsTitle,
+                        state: watch.statusLabel,
+                        dayTrade: watch.dayTrade,
+                        route: .watchDetail(watch.id))
+                }))
+        }
+        let planned = plannedPlans
+        if !planned.isEmpty {
+            groups.append(ThingsSymbolGroup(
+                key: "plan",
+                title: "已计划",
+                items: planned.map { plan in
+                    ThingsSymbolGroup.Row(
+                        id: "gp-\(plan.id)",
+                        symbol: plan.symbol,
+                        title: plan.thingsTitle,
+                        state: plan.statusLabel,
+                        dayTrade: plan.dayTrade,
+                        route: .planDetail(plan.id))
+                }))
+        }
+        let closed = closedPlans
+        if !closed.isEmpty {
+            groups.append(ThingsSymbolGroup(
+                key: "closed",
+                title: "已关闭计划",
+                items: closed.map { plan in
+                    ThingsSymbolGroup.Row(
+                        id: "gc-\(plan.id)",
+                        symbol: plan.symbol,
+                        title: plan.thingsTitle,
+                        state: plan.statusLabel,
+                        dayTrade: plan.dayTrade,
+                        route: .planDetail(plan.id))
+                }))
+        }
+        return groups
     }
 
     func search(_ keyword: String) -> [ThingsListItem] {
@@ -183,8 +278,9 @@ final class ThingsStore: ObservableObject {
                 results.append(ThingsListItem(
                     id: "sw-\(watch.id)",
                     title: watch.thingsTitle,
-                    detail: watch.symbol,
-                    route: .watchDetail(watch.id)))
+                    detail: "\(watch.symbol) · \(watch.statusLabel)",
+                    route: .watchDetail(watch.id),
+                    dayTrade: watch.dayTrade))
             }
         }
         for plan in plans {
@@ -194,7 +290,8 @@ final class ThingsStore: ObservableObject {
                     id: "sp-\(plan.id)",
                     title: plan.thingsTitle,
                     detail: "\(plan.symbol) · \(plan.statusLabel)",
-                    route: .planDetail(plan.id)))
+                    route: .planDetail(plan.id),
+                    dayTrade: plan.dayTrade))
             }
         }
         for item in dossiers {
@@ -204,7 +301,8 @@ final class ThingsStore: ObservableObject {
                     id: "sd-\(item.symbol)",
                     title: item.thingsTitle,
                     detail: item.symbol,
-                    route: .dossierDetail(item.symbol)))
+                    route: .dossierDetail(item.symbol),
+                    dayTrade: item.dayTrade))
             }
         }
         for strategy in strategies {

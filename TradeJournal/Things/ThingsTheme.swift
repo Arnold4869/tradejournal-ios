@@ -104,11 +104,40 @@ struct ThingsCategoryRow: View {
     }
 }
 
-/// 二级条目行：[彩色小圆点] 标题 [右侧辅助信息]
+/// 二级条目行：[彩色小圆点] 标题 [T+0] [右侧辅助信息]
+///
+/// 3.5.0：老板「T 加 0 的话，有明显的颜色，小写，更小一些，在后边标注一下，
+/// 在标的后边」。所以 T+0 标记紧贴标题后面，字号 10pt（比 tinyFont 12 更小），
+/// 用 accent 蓝——不用涨红 `up`：红在这套界面里是「亏损/危险」的语义，
+/// 拿来标一个中性属性会读错。`ThingsMarketBadge`（详情页那个灰字）不参与，
+/// 列表行只用 `ThingsDayTradeMark`，避免同一行出现两个 T+0。
+struct ThingsDayTradeMark: View {
+    /// 只在 true 时显示。T+1 不标，避免满屏都是标签。
+    let dayTrade: Bool
+
+    var body: some View {
+        if dayTrade {
+            Text("T+0")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(ThingsTheme.accent)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(ThingsTheme.accent.opacity(0.10))
+                )
+                .fixedSize()
+        }
+    }
+}
+
+/// 二级条目行：[彩色小圆点] 标题 [T+0] … [右侧辅助信息]
 struct ThingsDotRow: View {
     let title: String
     var detail: String = ""
     var dotColor: Color = ThingsTheme.accent
+    /// 3.5.0：标的后面那个小 T+0 标记。数据来自服务端 `day_trade`。
+    var dayTrade: Bool = false
 
     var body: some View {
         HStack(spacing: ThingsMetric.gap) {
@@ -121,6 +150,7 @@ struct ThingsDotRow: View {
                 .foregroundColor(ThingsTheme.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            ThingsDayTradeMark(dayTrade: dayTrade)
             Spacer(minLength: 8)
             if !detail.isEmpty {
                 Text(detail)
@@ -181,11 +211,14 @@ struct ThingsPrimaryButton: View {
 
 struct ThingsSectionTitle: View {
     let title: String
+    /// 3.5.0：老板「已关闭计划这种标题的话，记得加粗」。
+    /// 分组标题（一级/二级页里的「已关注」「已计划」「已关闭计划」）传 true。
+    var bold: Bool = false
 
     var body: some View {
         Text(title)
-            .font(ThingsTheme.smallFont())
-            .foregroundColor(ThingsTheme.secondary)
+            .font(.system(size: 13, weight: bold ? .semibold : .regular))
+            .foregroundColor(bold ? ThingsTheme.title : ThingsTheme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ThingsMetric.hPad)
             .padding(.top, 16)
