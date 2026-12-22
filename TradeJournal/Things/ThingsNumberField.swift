@@ -55,8 +55,8 @@ struct ThingsNumberStyle {
 // MARK: - 按位编辑的纯逻辑
 //
 // 单独抽出来是因为它有真正的边界条件（前导零、小数点、负号、空串）。
-// `_out/tc340/numberpad_check.swift` 用真实 swiftc 跑过这一段的断言，
-// 见报告第 4 节。
+// `_out/tc340/numberpad_check.sh` 把它原样抽出来，配 23 条断言用真实
+// swiftc 编译运行（当前 23/23 通过）。
 
 enum ThingsDigitEdit {
     /// 输入一个数字字符。光标在末尾时追加，在中间时**替换**该位并右移一格
