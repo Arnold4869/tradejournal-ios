@@ -65,6 +65,7 @@ struct ThingsKLineBlock: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             periodBar
+            slotBar
             chartArea
             if let prefsError = prefsError {
                 Text(prefsError)
@@ -86,6 +87,9 @@ struct ThingsKLineBlock: View {
             IndicatorSettingsSheet(prefs: prefs, savingSlot: $savingSlot,
                                    error: $prefsError,
                                    onSave: { slot, on, config in
+                                       // 参数面板保存期间也占住 savingSlot：
+                                       // 面板据此禁用其它块的保存按钮，避免并发 PUT。
+                                       savingSlot = slot
                                        Task { await saveSlot(slot, on: on, config: config) }
                                    })
                 .environment(\.theme, Self.whiteTheme)
@@ -187,6 +191,101 @@ struct ThingsKLineBlock: View {
                 }
             }
         }
+    }
+
+    // MARK: 槽位开关条（3.6.0）
+    //
+    // 老板：「K线上边没有那个布林还有均线，这两个可以加上，可以显示一个，
+    // 也可以显示两个，加个开关，就像原来最初的版本，2 点多的版本时候那样。」
+    //
+    // 2.1.0 的 `KLinePanel.kindBar` 就是三个 chip 横排，点一下切换 on/off；
+    // 这里按 Things 的视觉重画，交互和口径保持一致：
+    //   - 状态**只读服务端 `ChartPrefs`**，不新建本地 @AppStorage
+    //     （多端一致是这套设计的核心）；
+    //   - 点 chip 先改本地 `prefs` 让图立刻变（乐观更新），请求失败再回滚；
+    //   - 三个槽任意组合：只开均线 / 只开布林 / 两个都开 / 都不开；
+    //   - 保存中转圈用 `.overlay` 叠在右侧，**不占布局宽度**，否则整行会横向抖；
+    //   - `prefs == nil`（还没取到）时三个 chip 全部按关闭态渲染且禁用，
+    //     不闪一片空白。
+    //
+    // ⚙ 按钮保留：它进的是参数（均线周期勾选、布林 N/倍数、副图指标），
+    // 和这里的开关是两个入口，分工不同。
+    private var slotBar: some View {
+        HStack(spacing: 6) {
+            slotChip("ma")
+            slotChip("boll")
+            slotChip("sub")
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 槽位名 → chip 文案。`sub` 取当前副图种类（MACD / RSI / 均线 / 布林），
+    /// 这样老板一眼知道副图里现在是哪一个。
+    private func slotLabel(_ slot: String) -> String {
+        guard let prefs = prefs else {
+            // 布局还没取到时给默认名字，别闪一片空白。
+            switch slot {
+            case "ma": return "均线"
+            case "boll": return "布林带"
+            default: return "MACD"
+            }
+        }
+        return prefs.kind(of: slot).label
+    }
+
+    private func slotChip(_ slot: String) -> some View {
+        let on = prefs?.isOn(slot) ?? false
+        let busy = savingSlot == slot
+        // 视觉对齐 Things：圆角 7 和 periodBar 的周期按钮同一套，
+        // 高度 28、命中区补到 30。
+        return Button {
+            Haptics.select()
+            toggleSlot(slot)
+        } label: {
+            Text(slotLabel(slot))
+                .font(.system(size: 13, weight: on ? .medium : .regular))
+                .foregroundColor(on ? ThingsTheme.accent : ThingsTheme.secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(on ? ThingsTheme.accent.opacity(0.12) : ThingsTheme.field)
+                )
+                // 转圈叠在 chip 右侧的内边距里：不改 chip 宽度，
+                // 三个 chip 不会因为「保存中」横向抖。
+                .overlay(alignment: .trailing) {
+                    if busy {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .frame(width: 8, height: 8)
+                            .padding(.trailing, 2)
+                    }
+                }
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // 还没取到 prefs、或别的槽正在保存时，不许点：
+        // 一次只发一个 PUT，否则服务端回的全量会互相覆盖。
+        .disabled(prefs == nil || savingSlot != nil)
+        .accessibilityLabel("\(slotLabel(slot))开关")
+        .accessibilityValue(on ? "开" : "关")
+    }
+
+    /// 点 chip：乐观更新 → 发 PUT → 成功用服务端回的全量替换，
+    /// 失败回滚到点击前那份并显示 `prefsError`。
+    private func toggleSlot(_ slot: String) {
+        guard let current = prefs, savingSlot == nil else { return }
+        let target = !current.isOn(slot)
+        // 参数原样带回：开关不动配置，关掉的指标参数还在服务端。
+        let config = current.config(of: slot)
+        // 快照只活在这个函数 + 那个 Task 里：不落 @State，
+        // 免得又长出第二份「本地开关状态」。
+        let snapshot = current
+        prefs = current.replacing(slot, on: target, config: config)
+        savingSlot = slot
+        prefsError = nil
+        Task { await saveSlot(slot, on: target, config: config, rollback: snapshot) }
     }
 
     // MARK: 图
@@ -307,6 +406,7 @@ struct ThingsKLineBlock: View {
                     .accessibilityLabel("退出全屏")
                 }
                 periodBar
+                slotBar
                 if let series = series, !series.bars.isEmpty {
                     let layout = ChartLayout.resolve(prefs, bars: series.bars)
                     KLineChart(bars: series.bars,
@@ -382,12 +482,27 @@ struct ThingsKLineBlock: View {
         }
     }
 
-    private func saveSlot(_ slot: String, on: Bool, config: IndConfig) async {
+    /// 写一个槽。3.6.0 起 `rollback` 是「点击前那份布局」：
+    /// 参数面板（⚙）调用时传 nil，失败就保持原样（它本来就没做乐观更新）；
+    /// 开关 chip 调用时传快照，失败回滚并显示错误。
+    private func saveSlot(_ slot: String, on: Bool, config: IndConfig,
+                          rollback: ChartPrefs? = nil) async {
         do {
             let updated = try await api.saveChartSlot(slot: slot, on: on, config: config)
-            await MainActor.run { prefs = updated }
+            await MainActor.run {
+                prefs = updated
+                savingSlot = nil
+                prefsError = nil
+            }
         } catch {
-            await MainActor.run { prefs = prefs }
+            let message = thingsErrorText(error)
+            await MainActor.run {
+                if let rollback = rollback {
+                    prefs = rollback
+                }
+                savingSlot = nil
+                prefsError = message
+            }
         }
     }
 }
