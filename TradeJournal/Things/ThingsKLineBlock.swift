@@ -20,8 +20,9 @@ struct ThingsKLineBlock: View {
     let symbol: String
     let name: String
     let market: String
-    /// 服务端 `day_trade` 口径的说明行，可为空。
-    var caption: String = ""
+    // 3.5.0：删掉了 `caption`。老板：「K 线下方也是，我记观察就行了……
+    // 不要在后边显示说记端上什么的。」原来它只放「T+0 标的，当日可平」
+    // 这类解释文字，图上方的 T+0 小标记已经表达过，这里纯属重复。
 
     /// 卡片高度。220 是任务书给的量级：详情页的一个区块，不是全屏图表。
     static let cardHeight: CGFloat = 220
@@ -65,12 +66,6 @@ struct ThingsKLineBlock: View {
             header
             periodBar
             chartArea
-            if !caption.isEmpty {
-                Text(caption)
-                    .font(ThingsTheme.tinyFont())
-                    .foregroundColor(ThingsTheme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let prefsError = prefsError {
                 Text(prefsError)
                     .font(ThingsTheme.tinyFont())
@@ -96,6 +91,8 @@ struct ThingsKLineBlock: View {
                 .environment(\.theme, Self.whiteTheme)
         }
         .fullScreenCover(isPresented: $fullscreen, onDismiss: {
+            // 退出全屏一定回竖屏。放在 onDismiss 而不是按钮回调里：
+            // 手势下滑、系统打断等任何退出路径都会走到这里。
             OrientationLock.shared.exitLandscape()
         }) {
             fullscreenBody
@@ -330,13 +327,16 @@ struct ThingsKLineBlock: View {
             .padding(.top, 12)
             .padding(.bottom, 8)
         }
+        // 3.5.0：方向改由 `OrientationLock` 全权负责重试，这里**不再**自己
+        // 等 0.35s 再补一发。原来那层的两个毛病：
+        //   1. 闭包捕获的是 `onAppear` 当时那个 View 结构体副本，`guard fullscreen`
+        //      读到的永远是 `true` 的旧值——用户 0.35s 内退出全屏也照样转；
+        //   2. 它只在呈现**之后**发请求，而 UIKit 在这之前就因为
+        //      `supportedInterfaceOrientations` 还是旧的而拒绝了。
+        // 现在：`onAppear` 里立刻抬闸门（同步改 mask + 通知控制器），
+        // 真正的几何请求由 `OrientationLock` 在下一轮 runloop 发出并自动重试。
         .onAppear {
-            // 和 KLineCard 同一个理由：呈现动画没结束时 requestGeometryUpdate
-            // 会被静默丢弃，所以延后 0.35s 再请求。
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                guard fullscreen else { return }
-                OrientationLock.shared.enterLandscape()
-            }
+            OrientationLock.shared.enterLandscape()
         }
         .statusBarHidden(true)
     }
