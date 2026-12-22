@@ -1,0 +1,394 @@
+import SwiftUI
+
+// MARK: - 详情页里的 K 线区块（3.4.0）
+//
+// 老板：「点进去之后，详情可以带上K线的，简单的K线……风格要符合现在的版本。」
+//
+// 复用已有的 `KLineChart`（画布、缩放、光标、指标全在里面），不重写一套 K 线。
+// 这一层只做三件 Things 侧的事：
+//   1. **换色**：`KLineChart` 读的是旧 `Theme`（账簿纸本色 0xE7E6E0 / 0xFAF9F5）。
+//      这里用 `.environment(\.theme, ...)` 注入一套「白底 + 蓝线」的 Theme，
+//      组件内部所有 `theme.xxx` 一次全变，不需要给组件加参数、也不动它一行代码。
+//   2. **限高**：卡片态 220pt（任务书给的量级），点右上角放大进全屏。
+//   3. **取数**：周期切换 + 指标偏好都在这里，`KLineChart` 只管画。
+
+/// 详情页的 K 线区块：周期切换条 + 图 + 指标图例 + 全屏。
+struct ThingsKLineBlock: View {
+    /// 由详情页传入（`store.api`），和 Things 其余页面一样走显式依赖，
+    /// 不引入任何全局单例——上一版那 11 处 `cannot find 'api'` 就是隐式依赖的代价。
+    let api: APIClient
+    let symbol: String
+    let name: String
+    let market: String
+    /// 服务端 `day_trade` 口径的说明行，可为空。
+    var caption: String = ""
+
+    /// 卡片高度。220 是任务书给的量级：详情页的一个区块，不是全屏图表。
+    static let cardHeight: CGFloat = 220
+
+    @State private var period: KPeriod = .day
+    @State private var series: BarsSeries?
+    @State private var state: ThingsKLineState = .loading
+    @State private var prefs: ChartPrefs?
+    @State private var slotWidth: CGFloat = KLineChart.defaultSlot
+    @State private var cursor: Int?
+    @State private var fullscreen = false
+    @State private var showSettings = false
+    /// 指标面板的保存态与错误：面板自己会写这两个 Binding。
+    @State private var savingSlot: String?
+    @State private var prefsError: String?
+    /// 换周期时自增，让 `.task(id:)` 重新取数并丢弃迟到的旧响应。
+    @State private var token = 0
+
+    /// Things 版配色。`KLineChart` 只认 `Theme` 的这七个字段，
+    /// 其余（band/snapshot/snapInk）填成同一族中性色即可，图里用不到。
+    private static let whiteTheme = Theme(
+        id: "things",
+        name: "Things",
+        ground: ThingsTheme.background,
+        card: ThingsTheme.background,
+        band: ThingsTheme.field,
+        ink: ThingsTheme.title,
+        ink2: ThingsTheme.text,
+        ink3: ThingsTheme.secondary,
+        accent: ThingsTheme.accent,
+        up: ThingsTheme.up,
+        down: ThingsTheme.down,
+        snapshot: ThingsTheme.field,
+        snapInk: ThingsTheme.title,
+        snapInk2: ThingsTheme.text,
+        divider: ThingsTheme.divider,
+        isDark: false)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            periodBar
+            chartArea
+            if !caption.isEmpty {
+                Text(caption)
+                    .font(ThingsTheme.tinyFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let prefsError = prefsError {
+                Text(prefsError)
+                    .font(ThingsTheme.tinyFont())
+                    .foregroundColor(ThingsTheme.up)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, ThingsMetric.hPad)
+        .padding(.top, 12)
+        .task(id: token) {
+            await load()
+        }
+        .task {
+            await loadPrefs()
+        }
+        .sheet(isPresented: $showSettings) {
+            // 指标设置复用旧组件，同样注白底 Theme，否则它会画出纸本色底。
+            IndicatorSettingsSheet(prefs: prefs, savingSlot: $savingSlot,
+                                   error: $prefsError,
+                                   onSave: { slot, on, config in
+                                       Task { await saveSlot(slot, on: on, config: config) }
+                                   })
+                .environment(\.theme, Self.whiteTheme)
+        }
+        .fullScreenCover(isPresented: $fullscreen, onDismiss: {
+            OrientationLock.shared.exitLandscape()
+        }) {
+            fullscreenBody
+        }
+    }
+
+    // MARK: 头部
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("K 线")
+                .font(ThingsTheme.smallFont())
+                .foregroundColor(ThingsTheme.secondary)
+            if let series = series, series.stale {
+                Text("旧数据")
+                    .font(ThingsTheme.tinyFont())
+                    .foregroundColor(ThingsTheme.secondary)
+            }
+            Spacer(minLength: 8)
+            Button {
+                Haptics.tap()
+                showSettings = true
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(ThingsTheme.accent)
+                    .frame(width: 32, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("指标设置")
+
+            Button {
+                Haptics.tap()
+                token += 1
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(ThingsTheme.accent)
+                    .frame(width: 32, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("刷新 K 线")
+
+            Button {
+                Haptics.tap()
+                fullscreen = true
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(ThingsTheme.accent)
+                    .frame(width: 32, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("全屏查看 K 线")
+        }
+    }
+
+    /// 周期切换：八个周期一行横滑。分钟组和日线组之间留一道竖线，
+    /// 和服务端选择器同一套分组（`KPeriod.group`）。
+    private var periodBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(KPeriod.allCases) { option in
+                    if option == .day {
+                        Rectangle()
+                            .fill(ThingsTheme.divider)
+                            .frame(width: 1, height: 18)
+                            .padding(.horizontal, 2)
+                    }
+                    Button {
+                        Haptics.select()
+                        if period != option {
+                            period = option
+                            token += 1
+                        }
+                    } label: {
+                        Text(option.label)
+                            .font(.system(size: 13, weight: period == option ? .medium : .regular))
+                            .foregroundColor(period == option ? ThingsTheme.accent : ThingsTheme.secondary)
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(period == option ? ThingsTheme.accent.opacity(0.10) : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: 图
+
+    @ViewBuilder
+    private var chartArea: some View {
+        switch state {
+        case .loading:
+            HStack {
+                Spacer()
+                ProgressView()
+                Spacer()
+            }
+            .frame(height: Self.cardHeight)
+        case .failed(let message):
+            VStack(spacing: 8) {
+                Text(message)
+                    .font(ThingsTheme.smallFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .multilineTextAlignment(.center)
+                Button("重试") {
+                    token += 1
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(ThingsTheme.accent)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.cardHeight)
+        case .loaded:
+            if let series = series, !series.bars.isEmpty {
+                let layout = ChartLayout.resolve(prefs, bars: series.bars)
+                KLineChart(bars: series.bars,
+                           period: period,
+                           overlays: KOverlays(),
+                           layout: layout,
+                           compact: false,
+                           showVolume: true,
+                           slotWidth: $slotWidth,
+                           cursor: $cursor)
+                    .environment(\.theme, Self.whiteTheme)
+                    .frame(height: Self.cardHeight)
+                if !layout.legendGroups.isEmpty {
+                    legend(layout)
+                }
+                footnote(series)
+            } else {
+                Text("该周期暂无数据")
+                    .font(ThingsTheme.smallFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.cardHeight)
+            }
+        }
+    }
+
+    /// 图例：每个指标一组，组名后面跟最新值。没算出来的线不出现。
+    private func legend(_ layout: ChartLayout) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(layout.legendGroups) { group in
+                HStack(spacing: 10) {
+                    ForEach(group.chips) { chip in
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(Color(hex: UInt32(truncatingIfNeeded: chip.color)))
+                                .frame(width: 6, height: 6)
+                            Text(chip.text)
+                                .font(ThingsTheme.tinyFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func footnote(_ series: BarsSeries) -> some View {
+        let source = KLinePanel.sourceText(series.source)
+        var parts: [String] = []
+        if !source.isEmpty { parts.append(source) }
+        if !series.fetchedText.isEmpty { parts.append(series.fetchedText) }
+        if !series.note.isEmpty { parts.append(series.note) }
+        let text = parts.joined(separator: " · ")
+        return Group {
+            if !text.isEmpty {
+                Text(text)
+                    .font(ThingsTheme.tinyFont())
+                    .foregroundColor(ThingsTheme.secondary)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    // MARK: 全屏
+
+    private var fullscreenBody: some View {
+        ZStack {
+            ThingsTheme.background.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(name.isEmpty ? symbol : name)
+                        .font(ThingsTheme.titleFont())
+                        .foregroundColor(ThingsTheme.title)
+                    Text(symbol)
+                        .font(ThingsTheme.tinyFont())
+                        .foregroundColor(ThingsTheme.secondary)
+                    Spacer(minLength: 8)
+                    Button {
+                        Haptics.tap()
+                        fullscreen = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(ThingsTheme.secondary)
+                            .frame(width: 40, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("退出全屏")
+                }
+                periodBar
+                if let series = series, !series.bars.isEmpty {
+                    let layout = ChartLayout.resolve(prefs, bars: series.bars)
+                    KLineChart(bars: series.bars,
+                               period: period,
+                               overlays: KOverlays(),
+                               layout: layout,
+                               compact: false,
+                               showVolume: true,
+                               slotWidth: $slotWidth,
+                               cursor: $cursor)
+                        .environment(\.theme, Self.whiteTheme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    legend(layout)
+                    footnote(series)
+                } else {
+                    Text("该周期暂无数据")
+                        .font(ThingsTheme.smallFont())
+                        .foregroundColor(ThingsTheme.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .padding(.horizontal, ThingsMetric.hPad)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+        }
+        .onAppear {
+            // 和 KLineCard 同一个理由：呈现动画没结束时 requestGeometryUpdate
+            // 会被静默丢弃，所以延后 0.35s 再请求。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                guard fullscreen else { return }
+                OrientationLock.shared.enterLandscape()
+            }
+        }
+        .statusBarHidden(true)
+    }
+
+    // MARK: 数据
+
+    private func load() async {
+        await MainActor.run { state = .loading }
+        let wanted = period
+        do {
+            let loaded = try await api.bars(symbol: symbol,
+                                            market: ThingsMarket.normal(market),
+                                            period: wanted,
+                                            limit: wanted.detailLimit,
+                                            refresh: false)
+            await MainActor.run {
+                guard wanted == period else { return }
+                series = loaded
+                state = loaded.bars.isEmpty ? .failed("该周期暂无数据") : .loaded
+            }
+        } catch {
+            let message = thingsErrorText(error)
+            await MainActor.run {
+                guard wanted == period else { return }
+                series = nil
+                state = .failed(message)
+            }
+        }
+    }
+
+    private func loadPrefs() async {
+        do {
+            let loaded = try await api.chartPrefs()
+            await MainActor.run { prefs = loaded }
+        } catch {
+            // 指标偏好取不到就只画蜡烛，不把整块打成错误态。
+            await MainActor.run { prefs = nil }
+        }
+    }
+
+    private func saveSlot(_ slot: String, on: Bool, config: IndConfig) async {
+        do {
+            let updated = try await api.saveChartSlot(slot: slot, on: on, config: config)
+            await MainActor.run { prefs = updated }
+        } catch {
+            await MainActor.run { prefs = prefs }
+        }
+    }
+}
+
+enum ThingsKLineState: Equatable {
+    case loading
+    case loaded
+    case failed(String)
+}

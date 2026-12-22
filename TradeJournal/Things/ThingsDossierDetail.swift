@@ -14,6 +14,10 @@ struct ThingsDossierDetail: View {
     @State private var errorText: String?
     @State private var showRecord = false
     @State private var showReview = false
+    /// 3.4.0：`/symbols/{code}/meta`（T+0 属性）与 `/timeline`（这只票的时间线）
+    /// 3.3.0 界面上完全没有，这里接进来。
+    @State private var meta: SymbolMeta?
+    @State private var timeline: SymbolTimeline?
 
     private var dossierItem: DossierListItem? {
         return store.dossiers.first(where: { $0.symbol == symbol })
@@ -140,6 +144,13 @@ struct ThingsDossierDetail: View {
             .padding(.bottom, 8)
 
             ThingsInfoRow(label: "市场", value: TJLabel.market(market))
+            // 任务书 §5.6：T+0 只在标的旁边标一个标记，不在界面上解释。
+            // 所以这里不显示服务端的 `reason`（那是一整句说明文），只在服务端
+            // 口径与档案里的值不一致时把标记纠正过来。`meta` 仍然拉：它是
+            // T+0 属性的服务端唯一口径，失败就沿用档案里的值。
+            if let meta = meta, meta.dayTrade != dayTrade {
+                ThingsInfoRow(label: "T+0", value: meta.dayTrade ? "是" : "否")
+            }
             ThingsInfoRow(label: "档案轮次", value: "\(dossierItem?.rounds ?? rounds?.total ?? 0) 轮")
             ThingsInfoRow(label: "累计盈亏",
                           value: TJFormat.signedMoney(dossierItem?.totalPnl),
@@ -161,12 +172,45 @@ struct ThingsDossierDetail: View {
                 ThingsInfoRow(label: "风险额", value: TJFormat.num(round.riskAmount))
             }
 
+            // 3.4.0：详情页带 K 线（复用 KLineChart，白底蓝线配色）。
+            ThingsKLineBlock(api: api,
+                             symbol: symbol,
+                             name: displayName,
+                             market: market,
+                             caption: dayTrade ? "T+0 标的，当日可平" : "")
+
             if let errorText = errorText {
                 Text(errorText)
                     .font(ThingsTheme.smallFont())
                     .foregroundColor(ThingsTheme.up)
                     .padding(.horizontal, ThingsMetric.hPad)
                     .padding(.top, 10)
+            }
+
+            if let timeline = timeline, !timeline.events.isEmpty {
+                ThingsSectionTitle(title: "时间线")
+                ForEach(timeline.events.prefix(12)) { event in
+                    HStack(alignment: .top, spacing: ThingsMetric.gap) {
+                        Circle()
+                            .fill(ThingsTheme.accent)
+                            .frame(width: 6, height: 6)
+                            .frame(width: ThingsMetric.icon, height: ThingsMetric.icon)
+                            .padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(event.title)
+                                .font(ThingsTheme.smallFont())
+                                .foregroundColor(ThingsTheme.text)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("\(event.kindLabel) · \(ThingsRoundFormat.shortDate(event.at))")
+                                .font(ThingsTheme.tinyFont())
+                                .foregroundColor(ThingsTheme.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, ThingsMetric.hPad)
+                    .padding(.vertical, 4)
+                }
             }
 
             ThingsSectionTitle(title: "档案栏目")
@@ -259,6 +303,20 @@ struct ThingsDossierDetail: View {
         } catch {
             if lastError == nil { lastError = thingsErrorText(error) }
         }
+        // 标的信息与时间线是「有就显示」的附加块：失败不改变页面主状态。
+        do {
+            let m = try await api.symbolMeta(symbol: symbol, market: ThingsMarket.normal(market))
+            await MainActor.run { meta = m }
+        } catch {
+            await MainActor.run { meta = nil }
+        }
+        do {
+            let t = try await api.symbolTimeline(symbol: symbol, market: ThingsMarket.normal(market))
+            await MainActor.run { timeline = t }
+        } catch {
+            await MainActor.run { timeline = nil }
+        }
+
         let finalError = lastError
         await MainActor.run {
             loading = false
