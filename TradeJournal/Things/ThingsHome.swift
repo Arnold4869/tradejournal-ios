@@ -189,18 +189,16 @@ struct ThingsHome: View {
 
     /// 7.2 / 7.3：按 `tj.home.groupOrder` 排序、按 `tj.home.groupHidden` 过滤后的
     /// 分组。**只影响主页的「我的标的」区块**，搜索结果不受影响（7.6）。
+    ///
+    /// 3.6.0（N-2）：过滤/排序逻辑抽到
+    /// `ThingsHomeGroupConfig.visible(groups:order:hidden:)`——它是纯函数，
+    /// 用真实 Swift 单测覆盖「全 hidden → 空」「未知 key 回落」「重复 key 去重」，
+    /// 不再是「grep 到 `hidden.contains(` 就判绿」。
     private var visibleSymbolGroups: [ThingsSymbolGroup] {
-        let order = ThingsHomeGroupConfig.normalizedOrder(groupOrderText)
-        let hidden = ThingsHomeGroupConfig.normalizedHidden(groupHiddenText)
-        let byKey = Dictionary(uniqueKeysWithValues: store.mySymbolGroups.map { ($0.key, $0) })
-        var result: [ThingsSymbolGroup] = []
-        for group in order {
-            if hidden.contains(group) { continue }
-            if let value = byKey[group.rawValue] {
-                result.append(value)
-            }
-        }
-        return result
+        return ThingsHomeGroupConfig.visible(
+            groups: store.mySymbolGroups,
+            order: ThingsHomeGroupConfig.normalizedOrder(groupOrderText),
+            hidden: ThingsHomeGroupConfig.normalizedHidden(groupHiddenText))
     }
 
     /// 分组标题加粗（老板明确要求「已关闭计划这种标题记得加粗」），
