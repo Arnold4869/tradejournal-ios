@@ -36,10 +36,32 @@ struct ThingsKLineBlock: View {
     @State private var fullscreen = false
     @State private var showSettings = false
     /// 指标面板的保存态与错误：面板自己会写这两个 Binding。
-    @State private var savingSlot: String?
+    ///
+    /// 3.6.0（P1-5）：从 `String?` 换成按槽位分别记录的集合。
+    /// 原来「任一槽在保存」会写成 `savingSlot != nil`，三个 chip 全被禁用，
+    /// 用户点完 ma 想接着点 boll 要等 1~2 秒 PUT 回来。现在每个 chip 只禁
+    /// 自己（`savingSlots.contains(slot)`），参数面板仍按「有没有槽在保存」
+    /// 统一禁用它的保存按钮（避免同一个槽被并发覆盖）。
+    @State private var savingSlots: Set<String> = []
     @State private var prefsError: String?
     /// 换周期时自增，让 `.task(id:)` 重新取数并丢弃迟到的旧响应。
     @State private var token = 0
+
+    /// 参数面板要的是「当前正在保存的槽名」，这里按槽位顺序折算成第一个
+    /// 仍在保存的槽——面板只关心「有没有槽在保存」，签名保持不变。
+    private var savingSlotBinding: Binding<String?> {
+        Binding(
+            get: {
+                ChartPrefs.slotOrder.first(where: { savingSlots.contains($0) })
+            },
+            set: { newValue in
+                if let slot = newValue {
+                    savingSlots.insert(slot)
+                } else {
+                    savingSlots.removeAll()
+                }
+            })
+    }
 
     /// Things 版配色。`KLineChart` 只认 `Theme` 的这七个字段，
     /// 其余（band/snapshot/snapInk）填成同一族中性色即可，图里用不到。
@@ -84,12 +106,12 @@ struct ThingsKLineBlock: View {
         }
         .sheet(isPresented: $showSettings) {
             // 指标设置复用旧组件，同样注白底 Theme，否则它会画出旧的暖灰底。
-            IndicatorSettingsSheet(prefs: prefs, savingSlot: $savingSlot,
+            IndicatorSettingsSheet(prefs: prefs, savingSlot: savingSlotBinding,
                                    error: $prefsError,
                                    onSave: { slot, on, config in
-                                       // 参数面板保存期间也占住 savingSlot：
+                                       // 参数面板保存期间也占住该槽：
                                        // 面板据此禁用其它块的保存按钮，避免并发 PUT。
-                                       savingSlot = slot
+                                       savingSlots.insert(slot)
                                        Task { await saveSlot(slot, on: on, config: config) }
                                    })
                 .environment(\.theme, Self.whiteTheme)
@@ -235,7 +257,7 @@ struct ThingsKLineBlock: View {
 
     private func slotChip(_ slot: String) -> some View {
         let on = prefs?.isOn(slot) ?? false
-        let busy = savingSlot == slot
+        let busy = savingSlots.contains(slot)
         // 视觉对齐 Things：圆角 7 和 periodBar 的周期按钮同一套，
         // 高度 28、命中区补到 30。
         return Button {
@@ -265,9 +287,11 @@ struct ThingsKLineBlock: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // 还没取到 prefs、或别的槽正在保存时，不许点：
-        // 一次只发一个 PUT，否则服务端回的全量会互相覆盖。
-        .disabled(prefs == nil || savingSlot != nil)
+        // 3.6.0（P1-5）：只禁**自己**这一个槽——原来 `savingSlot != nil`
+        // 会把三个 chip 一起灰掉，用户连着点第二个 chip 没反应。
+        // 并发保护仍然保留：同一个槽在保存中时它的 chip 是禁用的，
+        // 另外 `toggleSlot()` 里对同一槽还有一道 `savingSlots.contains` 兜底。
+        .disabled(prefs == nil || busy)
         .accessibilityLabel("\(slotLabel(slot))开关")
         .accessibilityValue(on ? "开" : "关")
     }
@@ -275,7 +299,7 @@ struct ThingsKLineBlock: View {
     /// 点 chip：乐观更新 → 发 PUT → 成功用服务端回的全量替换，
     /// 失败回滚到点击前那份并显示 `prefsError`。
     private func toggleSlot(_ slot: String) {
-        guard let current = prefs, savingSlot == nil else { return }
+        guard let current = prefs, !savingSlots.contains(slot) else { return }
         let target = !current.isOn(slot)
         // 参数原样带回：开关不动配置，关掉的指标参数还在服务端。
         let config = current.config(of: slot)
@@ -283,7 +307,7 @@ struct ThingsKLineBlock: View {
         // 免得又长出第二份「本地开关状态」。
         let snapshot = current
         prefs = current.replacing(slot, on: target, config: config)
-        savingSlot = slot
+        savingSlots.insert(slot)
         prefsError = nil
         Task { await saveSlot(slot, on: target, config: config, rollback: snapshot) }
     }
@@ -491,16 +515,25 @@ struct ThingsKLineBlock: View {
             let updated = try await api.saveChartSlot(slot: slot, on: on, config: config)
             await MainActor.run {
                 prefs = updated
-                savingSlot = nil
+                savingSlots.remove(slot)
                 prefsError = nil
             }
         } catch {
             let message = thingsErrorText(error)
             await MainActor.run {
+                // 3.6.0（P1-5）：回滚只回滚**自己这一槽**。
+                // 快照是点击前那份全量布局；如果期间别的槽也在保存，
+                // 整份覆盖会把那个槽的乐观更新一起打回去。所以只从快照里
+                // 取本槽的 on/config，其余槽沿用当前 `prefs`。
                 if let rollback = rollback {
-                    prefs = rollback
+                    let state = rollback.slot(slot)
+                    // 本槽的 config 原样取自快照（`kind` 也在里面），
+                    // 不在这里重新推导，免得把副图的种类写坏。
+                    let merged = (prefs ?? rollback).replacing(
+                        slot, on: state.on, config: state.config ?? IndConfig())
+                    prefs = merged
                 }
-                savingSlot = nil
+                savingSlots.remove(slot)
                 prefsError = message
             }
         }
