@@ -1,0 +1,64 @@
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            BuildKit is currently disabled; enable it by removing the DOCKER_BUILDKIT=0
+            environment-variable.
+
+Sending build context to Docker daemon  5.806MB
+Step 1/18 : FROM golang:1.23-alpine AS build
+ ---> 72fd06a5dd05
+Step 2/18 : ENV CGO_ENABLED=0     GOOS=linux     GOPROXY=https://goproxy.cn,direct     GOTOOLCHAIN=local
+ ---> Using cache
+ ---> 7e5e3589903e
+Step 3/18 : WORKDIR /src
+ ---> Using cache
+ ---> 9abb2725bce3
+Step 4/18 : COPY go.mod go.sum ./
+ ---> Using cache
+ ---> 041a6866f6cf
+Step 5/18 : RUN go mod download
+ ---> Using cache
+ ---> b7b76005cab4
+Step 6/18 : COPY . .
+ ---> 89eb9dcdad60
+Step 7/18 : RUN go build -trimpath -ldflags "-s -w" -o /out/journal ./cmd/journal
+ ---> Running in 2768ae25d582
+ ---> Removed intermediate container 2768ae25d582
+ ---> 14a6646a6aab
+Step 8/18 : RUN mkdir -p /out/zoneinfo &&     unzip -q /usr/local/go/lib/time/zoneinfo.zip -d /out/zoneinfo
+ ---> Running in 85d3af69487a
+ ---> Removed intermediate container 85d3af69487a
+ ---> cfd30d220be6
+Step 9/18 : FROM alpine:3.20
+ ---> bf8527eb54c3
+Step 10/18 : RUN mkdir -p /data
+ ---> Using cache
+ ---> d0763577aec5
+Step 11/18 : COPY --from=build /out/zoneinfo /usr/share/zoneinfo
+ ---> Using cache
+ ---> 75254bf56ffa
+Step 12/18 : ENV TZ=Asia/Shanghai     JOURNAL_ADDR=:8080     JOURNAL_DATA_DIR=/data
+ ---> Using cache
+ ---> b83f43d0353d
+Step 13/18 : COPY --from=build /out/journal /usr/local/bin/journal
+ ---> 3e1f210bf5e9
+Step 14/18 : WORKDIR /data
+ ---> Running in aeaa6738370d
+ ---> Removed intermediate container aeaa6738370d
+ ---> fe56b9d8d897
+Step 15/18 : VOLUME ["/data"]
+ ---> Running in 1689baebf07f
+ ---> Removed intermediate container 1689baebf07f
+ ---> 15ca645481e3
+Step 16/18 : EXPOSE 8080
+ ---> Running in b24f9c3bbc84
+ ---> Removed intermediate container b24f9c3bbc84
+ ---> 30e8b57e79c9
+Step 17/18 : HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3     CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+ ---> Running in 8874dfd64a54
+ ---> Removed intermediate container 8874dfd64a54
+ ---> 92904f1f1900
+Step 18/18 : ENTRYPOINT ["/usr/local/bin/journal"]
+ ---> Running in 62f2aafce132
+ ---> Removed intermediate container 62f2aafce132
+ ---> 9a012c30f532
+Successfully built 9a012c30f532
+Successfully tagged tradejournal:0.19.0

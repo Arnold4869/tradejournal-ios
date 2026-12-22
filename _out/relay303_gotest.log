@@ -1,0 +1,17 @@
+go: downloading golang.org/x/text v0.16.0
+go: downloading modernc.org/sqlite v1.34.5
+go: downloading golang.org/x/sys v0.22.0
+go: downloading modernc.org/libc v1.55.3
+go: downloading github.com/dustin/go-humanize v1.0.1
+go: downloading modernc.org/memory v1.8.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading modernc.org/mathutil v1.6.0
+go: downloading github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+?   	tradejournal/cmd/journal	[no test files]
+ok  	tradejournal/internal/bars	0.304s
+ok  	tradejournal/internal/chart	0.026s
+ok  	tradejournal/internal/portfolio	0.007s
+ok  	tradejournal/internal/position	0.011s
+ok  	tradejournal/internal/quote	0.006s
+ok  	tradejournal/internal/store	11.176s
+ok  	tradejournal/internal/web	15.808s

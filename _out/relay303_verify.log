@@ -1,0 +1,65 @@
+=== 版本与登录 ===
+[PASS] healthz 必须是新版 | GET /healthz -> 200 | {"status": "ok", "version": "0.19.0"}
+[PASS] 登录 | POST /api/v1/login -> 200 | {"expires_at": "2026-12-29T09:18:06+08:00", "long_lived": false, "token": "cff38df75f796c276d0768b8fe6e99042628bc1e255cad850bfa6bc9d3585c01"}
+[PASS] 设置页读本金 | GET /api/v1/account -> 200 | {"initial_capital": 0, "cash": 0, "market_value": 0, "total_assets": 0, "realized": 0, "unrealized": 0, "total_pnl": 0, "pnl_pct": null, "day_pnl": null, "prices_missing": 0, "holdings": [], "quote_no
+
+=== 反馈一：建关注后档案立刻可见（本轮根因修复） ===
+[PASS] App 空态·建关注（带关注理由） | POST /api/v1/watches -> 201 | {"id": 19, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "thesis": "回踩年线分批接", "watch_low": null, "watch_high": null, "trigger_condition": "", "status": "watching", "p
+[PASS] 档案列表回读 | GET /api/v1/dossiers?search=TJPROBEW1 -> 200 | {"total": 1, "page": 1, "page_size": 10, "items": [{"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "day_trade": false, "rounds": 0, "closed_rounds": 0, "wins": 0, "total_pnl": 0, "avg_r": 
+[PASS] 断言 纯关注标的出现在档案列表
+[PASS] 断言 档案字段正确（轮次 0 · 活跃）
+[PASS] 老板已保存的三条关注全部可见 | GET /api/v1/dossiers?page=1&page_size=50 -> 200 | {"total": 4, "page": 1, "page_size": 50, "items": [{"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "day_trade": false, "rounds": 0, "closed_rounds": 0, "wins": 0, "total_pnl": 0, "avg_r": 
+[PASS] 断言 老板的 sz161725 白酒基金LOF 在档案列表里
+[PASS] 纯关注档案·六栏聚合不 404 | GET /api/v1/dossiers/TJPROBEW1/columns -> 200 | {"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "day_trade": false, "current_round": null, "columns": {"thesis": {"plan_id": 0, "text": "回踩年线分批接", "invalidation": "", "snapshot": "", "snap
+[PASS] 断言 档案头 name 来自关注记录
+[PASS] 断言 关注理由进栏目 01 立项
+[PASS] 纯关注档案·轮次表不 404 | GET /api/v1/dossiers/TJPROBEW1/rounds -> 200 | {"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "total": 0, "page": 1, "page_size": 10, "current": null, "history": []}
+[PASS] 断言 轮次为空形状完整
+[PASS] 档案柜汇总计入纯关注标的 | GET /api/v1/dossiers/summary -> 200 | {"total": 4, "total_rounds": 0, "closed_rounds": 0, "wins": 0, "win_rate": null, "avg_r": null, "distribution": {"d1_3": 0, "d4_7": 0, "d8_14": 0, "over_14": 0}, "longest_days": null, "median_days": n
+[PASS] 断言 summary.total ≥ 1
+
+=== 反馈一延伸：关注 → 记成交（App 无轮次时先建轮次） ===
+[PASS] 无轮次记成交·先建计划 | POST /api/v1/plans -> 201 | {"id": 50, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "strategy_id": null, "strategy_name": "", "strategy_kind": "", "timeframe": "1D", "status": "planned", "plan_
+[PASS] 记成交落库 | POST /api/v1/plans/50/trades -> 201 | {"id": 50, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "strategy_id": null, "strategy_name": "", "strategy_kind": "", "timeframe": "1D", "status": "planned", "plan_
+[PASS] 档案列表轮次数更新 | GET /api/v1/dossiers?search=TJPROBEW1 -> 200 | {"total": 1, "page": 1, "page_size": 10, "items": [{"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "day_trade": false, "rounds": 1, "closed_rounds": 0, "wins": 0, "total_pnl": 0, "avg_r": 
+[PASS] 断言 同一档案轮次变 1
+[PASS] 六栏出现建仓批次 | GET /api/v1/dossiers/TJPROBEW1/columns -> 200 | {"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "day_trade": false, "current_round": {"seq": 1, "plan_id": 50, "status": "planned", "entry_at": null, "close_at": null, "holding_days": null
+[PASS] 断言 栏目 02 建仓带真实主键
+
+=== 反馈三：隐藏入口（长按改备注/删除、新增观察、复盘） ===
+[PASS] 长按·改批次备注 | PATCH /api/v1/plans/50/trades/12 -> 200 | {"id": 50, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "strategy_id": null, "strategy_name": "", "strategy_kind": "", "timeframe": "1D", "status": "planned", "plan_
+[PASS] 单栏分页回读备注 | GET /api/v1/dossiers/TJPROBEW1/columns/adds -> 200 | {"name": "adds", "total": 1, "page": 1, "page_size": 10, "items": [{"id": 12, "seq": 1, "side": "buy", "qty": 200, "price": 10, "notional": 2000, "at": "2026-12-22T09:42:00+08:00", "note": "改过的备注"}]}
+[PASS] 断言 改备注落库
+[PASS] 观察栏·新增观察 | POST /api/v1/watches/19/logs -> 201 | {"id": 19, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "thesis": "回踩年线分批接", "watch_low": null, "watch_high": null, "trigger_condition": "", "status": "watching", "p
+[PASS] 观察栏带主键 | GET /api/v1/dossiers/TJPROBEW1/columns/observe -> 200 | {"name": "observe", "total": 1, "page": 1, "page_size": 10, "items": [{"id": 15, "watch_id": 19, "at": "2026-12-22T09:18:06+08:00", "price": 0.61, "note": "首条观察"}]}
+[PASS] 断言 观察日志主键齐全
+[PASS] 长按·改观察备注 | PATCH /api/v1/watches/19/logs/15 -> 200 | {"id": 19, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "thesis": "回踩年线分批接", "watch_low": null, "watch_high": null, "trigger_condition": "", "status": "watching", "p
+[PASS] 观察备注回读 | GET /api/v1/dossiers/TJPROBEW1/columns/observe -> 200 | {"name": "observe", "total": 1, "page": 1, "page_size": 10, "items": [{"id": 15, "watch_id": 19, "at": "2026-12-22T09:18:06+08:00", "price": 0.61, "note": "改过的观察"}]}
+[PASS] 断言 观察改备注落库
+[PASS] 长按·删除观察 | DELETE /api/v1/watches/19/logs/15 -> 200 | {"id": 19, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "thesis": "回踩年线分批接", "watch_low": null, "watch_high": null, "trigger_condition": "", "status": "watching", "p
+[PASS] 复盘·轮次内复盘（open） | PUT /api/v1/plans/50/review -> 200 | {"id": 50, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "strategy_id": null, "strategy_name": "", "strategy_kind": "", "timeframe": "1D", "status": "planned", "plan_
+[PASS] 复盘·轮次结案（loss + R） | PUT /api/v1/plans/50/review -> 200 | {"id": 50, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "strategy_id": null, "strategy_name": "", "strategy_kind": "", "timeframe": "1D", "status": "reviewed", "plan
+[PASS] 结案后六栏保留且 R 正确 | GET /api/v1/dossiers/TJPROBEW1/columns -> 200 | {"symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "day_trade": false, "current_round": null, "columns": {"thesis": {"plan_id": 50, "text": "", "invalidation": "", "snapshot": "{\"account_siz
+[PASS] 断言 复盘栏真实数据
+[PASS] 断言 全平后立项栏不清空（原文快照保留）
+[PASS] 长按·删除批次 | DELETE /api/v1/plans/50/trades/12 -> 200 | {"id": 50, "symbol": "TJPROBEW1", "name": "探针关注一", "market": "stock", "direction": "long", "strategy_id": null, "strategy_name": "", "strategy_kind": "", "timeframe": "1D", "status": "reviewed", "plan
+
+=== 反馈二：设置页数据源 ===
+[PASS] 设置页·修改本金 | PUT /api/v1/account -> 200 | {"initial_capital": 500000, "cash": 500000, "market_value": 0, "total_assets": 500000, "realized": 0, "unrealized": 0, "total_pnl": 0, "pnl_pct": 0, "day_pnl": null, "prices_missing": 0, "holdings": [
+[PASS] 设置页·回读本金 | GET /api/v1/account -> 200 | {"initial_capital": 500000, "cash": 500000, "market_value": 0, "total_assets": 500000, "realized": 0, "unrealized": 0, "total_pnl": 0, "pnl_pct": 0, "day_pnl": null, "prices_missing": 0, "holdings": [
+[PASS] 断言 本金读写一致
+[PASS] 设置页·行情联想可用 | GET /api/v1/quote/search?q=%E8%8C%85%E5%8F%B0 -> 200 | {"results": [{"symbol": "600519", "name": "贵州茅台", "market": "stock", "exchange": "SH"}]}
+[PASS] 净值曲线（账户区数据源） | GET /api/v1/account/equity?days=30 -> 200 | {"days": 30, "points": [{"date": "2026-11-23", "total": 500000, "cash": 500000, "market_value": 0, "pnl": 0, "pnl_pct": 0, "priced": 0, "missing": 0}, {"date": "2026-11-24", "total": 500000, "cash": 5
+
+=== 会话 ===
+[PASS] 另开会话 | POST /api/v1/login -> 200 | {"expires_at": "2026-12-29T09:18:06+08:00", "long_lived": false, "token": "565fa44049238093e016919f902aedf5e8ba87e419250128c1d6bd1113f0e57a"}
+[PASS] 登出 | POST /api/v1/logout -> 200 | {"ok": true}
+[PASS] 登出后令牌失效 | GET /api/v1/me -> 401 | {"error": "登录已过期"}
+
+=== 清理探针数据 ===
+  DELETE /api/v1/plans/50 -> 200
+  DELETE /api/v1/watches/19 -> 200
+  PUT /api/v1/account capital=0 -> 200
+  剩余探针档案 -> 200 total=0
+
+TOTAL FAILURES: 0

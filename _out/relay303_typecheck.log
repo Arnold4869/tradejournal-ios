@@ -1,0 +1,52 @@
+------------------------------------------------------------
+[L1] Models/ 纯 Foundation 文件 -typecheck
+参与 16 个文件
+L1 RC=0
+------------------------------------------------------------
+[L1b] Services/ 纯 Foundation 文件 -typecheck（仅报告，不判失败）
+  warn TradeJournal/Services/APIClient.swift（Linux 平台差异，非本次判定依据）: TradeJournal/Services/APIClient.swift:133:29: error: 'URLSession' is unavailable: This type has moved to the FoundationN
+  warn TradeJournal/Services/ResponseCache.swift（Linux 平台差异，非本次判定依据）: TradeJournal/Services/ResponseCache.swift:1:8: error: no such module 'CryptoKit'
+  warn TradeJournal/Services/SessionStore.swift（Linux 平台差异，非本次判定依据）: TradeJournal/Services/SessionStore.swift:2:8: error: no such module 'Security'
+  warn TradeJournal/Services/UpdateChecker.swift（Linux 平台差异，非本次判定依据）: TradeJournal/Services/UpdateChecker.swift:156:6: error: unknown attribute 'Published'
+------------------------------------------------------------
+[L2] 全部 .swift -parse
+参与 76 个文件
+L2 RC=0
+------------------------------------------------------------
+[L3] 成员初始化器实参顺序：KLinePanel 声明顺序 vs KLineCard 调用点
+work=/tmp/tc3.cOIFAw
+声明顺序 (24): period, series, state, prefs, savingSlot, prefsError, slotWidth, cursor, layout, symbol, name, overlays, fullscreen, isLandscape, onSelectPeriod, onRefresh, onResetSlot, onToggleSlot, onOpenSettings, onExpand, onToggleOrientation, onTapChart, scrollToDate, onConsumeScroll
+调用实参 (24): period, series, state, prefs, savingSlot, prefsError, slotWidth, cursor, layout, symbol, name, overlays, fullscreen, isLandscape, onSelectPeriod, onRefresh, onResetSlot, onToggleSlot, onOpenSettings, onExpand, onToggleOrientation, onTapChart, scrollToDate, onConsumeScroll
+ORDER: MATCH
+L3 RC=0
+L3 OK：KLineCard 调用点实参顺序与 KLinePanel 声明顺序一致
+------------------------------------------------------------
+[L3'] L3 机制自证：已知有错的最小复现必须报错
+_out/tc_repro/repro.swift:18:19: error: incorrect argument labels in call (have 'period:series:scrollToDate:onConsumeScroll:onSelectPeriod:onToggleOrientation:onTapChart:', expected 'period:series:onSelectPeriod:onToggleOrientation:onTapChart:scrollToDate:onConsumeScroll:')
+    KLinePanelStub(period: "day", series: "x",
+                  ^
+L3' RC=1（预期非 0；若为 0 说明 L3 机制失效，不能信）
+------------------------------------------------------------
+[覆盖边界] 这个脚本抓不到什么（务必与 CI 并行，不能替代 CI）
+
+1. 视图层（Views/ Components/ 里 import SwiftUI 的文件）的真实类型错。
+   Linux 无 SwiftUI，L2 只做 -parse，只查语法不查类型。
+   参数顺序、标签、类型不匹配这类错，在视图层整体上仍然只能靠 CI 抓。
+
+2. 例外：L3 专门针对 KLinePanel <- KLineCard 这一对做了成员初始化器顺序检查，
+   所以「本次事故这一类错」在本地是可覆盖的——但只覆盖这一对，不是通用能力。
+   新增其它跨文件调用点不会自动被 L3 保护。
+
+3. L3 只判标签顺序与标签集合，不判实参类型是否兼容（stub 里全部用 Int）。
+
+4. 属性包装器语义不等价：stub 用裸 var，真实 @Binding/@State 的
+   projectedValue / 默认值行为没有模拟。
+
+5. @available / iOS-only API / 条件编译（#if os(iOS)）分支：Linux 上走不到。
+
+6. 链接、Asset catalog、Info.plist、签名、Xcode toolchain 版本差异——全都抓不到。
+
+结论：本地能挡住 Models/Services 的类型错 + 语法错 + KLinePanel 顺序错；
+其余视图层类型错仍然只能靠 CI。
+------------------------------------------------------------
+RESULT: PASS
