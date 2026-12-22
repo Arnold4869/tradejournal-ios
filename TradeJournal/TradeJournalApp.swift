@@ -21,13 +21,13 @@ struct TradeJournalApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DossierRoot()
+            ThingsRoot()
                 .environmentObject(session)
                 .environmentObject(themeStore)
                 .environmentObject(updates)
                 .environment(\.theme, themeStore.theme)
-                .preferredColorScheme(themeStore.theme.isDark ? .dark : .light)
-                .tint(themeStore.theme.accent)
+                .preferredColorScheme(.light)
+                .tint(ThingsTheme.accent)
                 .task {
                     await session.bootstrap()
                     // Launch check is silent by design: it only lights the red
