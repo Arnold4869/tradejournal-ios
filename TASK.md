@@ -2,23 +2,23 @@
 
 ## 一、背景
 
-服务端已完成并在生产运行：Go + SQLite 单二进制，Docker 部署，局域网 `http://192.168.1.28:4900`。
+服务端已完成并在生产运行：Go + SQLite 单二进制，Docker 部署，局域网 `http://<NAS-IP>:4900`。
 
 本次任务是**从零写一个原生 iOS App**（SwiftUI，不是网页壳），对接服务端的 JSON API。
 
 ### 已就绪的服务端
 
-仓库 `/volume1/docker/dev/repos/tradejournal`，已实现完整 JSON API（`internal/web/api.go`），**51 项断言实测全过**。API 契约见第二节，不要改服务端代码。
+仓库 `tradejournal` 仓库，已实现完整 JSON API（`internal/web/api.go`），**51 项断言实测全过**。API 契约见第二节，不要改服务端代码。
 
 ### 你要交付的
 
-新仓库 `/volume1/docker/dev/repos/tradejournal-ios`（目录已建好，`project.yml` 已写好，`VERSION` 还没建）。产出 = GitHub Actions 能编出 `TradeJournal-unsigned.ipa`。
+新仓库 `tradejournal-ios`（目录已建好，`project.yml` 已写好，`VERSION` 尚未创建）。产出 = GitHub Actions 能编出 `TradeJournal-unsigned.ipa`。
 
 ---
 
 ## 二、服务端 API 契约（已实测，照此实现客户端）
 
-Base URL 由用户在 App 里填（默认 `http://192.168.1.28:4900`），所有路径前缀 `/api/v1`。
+Base URL 由用户在 App 里填（默认 `http://<NAS-IP>:4900`），所有路径前缀 `/api/v1`。
 
 ### 认证
 
@@ -363,7 +363,7 @@ tradejournal-ios/
 └── .github/workflows/build.yml # 照 launcher 的 workflow 改
 ```
 
-### CI（照 `/volume1/docker/dev/repos/launcher/.github/workflows/` 抄）
+### CI（参考 `launcher` 仓库的 `.github/workflows/`）
 
 - runner `macos-15`，`xcode-select` 切 `Xcode_26.3.app`
 - `xcodegen generate` → `xcodebuild -sdk iphoneos CODE_SIGNING_ALLOWED=NO`
@@ -410,7 +410,7 @@ tradejournal-ios/
 
 ## 七、禁止清单
 
-- ❌ 不改服务端仓库 `/volume1/docker/dev/repos/tradejournal`
+- ❌ 不改服务端仓库 `tradejournal` 仓库
 - ❌ 不 `git commit` / `git push` / 不建 GitHub 仓库
 - ❌ 不引入第三方依赖
 - ❌ 不用 iOS 17+ API
